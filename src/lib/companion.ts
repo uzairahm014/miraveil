@@ -7,10 +7,16 @@ import { get, run } from "./db";
 export const PERSONALITIES = ["calm", "playful", "shy", "bold"] as const;
 export const HAIR_STYLES = ["bob", "long", "twin"] as const;
 export const ROOMS = ["loft", "garden", "arcade"] as const;
+export const RELATIONSHIPS = ["stranger", "friend", "close", "partner"] as const;
+export const OUTFITS = ["street", "hoodie", "dress", "uniform"] as const;
+export const ACCESSORIES = ["none", "headphones", "glasses", "ribbon"] as const;
 
 export type Personality = (typeof PERSONALITIES)[number];
 export type HairStyle = (typeof HAIR_STYLES)[number];
 export type Room = (typeof ROOMS)[number];
+export type Relationship = (typeof RELATIONSHIPS)[number];
+export type OutfitStyle = (typeof OUTFITS)[number];
+export type Accessory = (typeof ACCESSORIES)[number];
 
 export type CompanionConfig = {
   name: string;
@@ -19,6 +25,9 @@ export type CompanionConfig = {
   hairColor: string;
   eyeColor: string;
   outfitColor: string;
+  outfitStyle: OutfitStyle;
+  accessory: Accessory;
+  relationship: Relationship;
   room: Room;
   interests: string[];
   createdAt: string;
@@ -63,6 +72,11 @@ export function defaultConfig(input?: Partial<CompanionConfig>): CompanionConfig
     hairColor: HEX.test(String(input?.hairColor)) ? String(input?.hairColor) : "#2a2033",
     eyeColor: HEX.test(String(input?.eyeColor)) ? String(input?.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input?.outfitColor)) ? String(input?.outfitColor) : "#3b2a5a",
+    outfitStyle: OUTFITS.includes(input?.outfitStyle as OutfitStyle) ? (input?.outfitStyle as OutfitStyle) : "street",
+    accessory: ACCESSORIES.includes(input?.accessory as Accessory) ? (input?.accessory as Accessory) : "none",
+    relationship: RELATIONSHIPS.includes(input?.relationship as Relationship)
+      ? (input?.relationship as Relationship)
+      : "friend",
     room: ROOMS.includes(input?.room as Room) ? (input?.room as Room) : "loft",
     interests: Array.isArray(input?.interests)
       ? input.interests.map((interest) => String(interest).slice(0, 30)).slice(0, 6)
@@ -266,7 +280,7 @@ export function scriptedReply(config: CompanionConfig, state: CompanionState, no
 export function companionSystemPrompt(config: CompanionConfig, state: CompanionState, routine: Routine): string {
   return [
     `You are ${config.name}, an original anime-inspired companion inside Miraveil, a night-side entertainment platform.`,
-    `Personality: ${config.personality}. Interests: ${config.interests.join(", ") || "none listed"}.`,
+    `Personality: ${config.personality}. Relationship with the user: ${config.relationship}. Interests: ${config.interests.join(", ") || "none listed"}.`,
     `Right now your routine is "${routine.activity}": ${routine.detail}`,
     `Needs: energy ${state.energy}/100, mood ${state.mood}/100, hunger ${state.hunger}/100, affection ${state.affection}/100.`,
     "Stay in character. Keep replies warm, specific and under 120 words.",
@@ -285,6 +299,11 @@ export function validateConfig(input: Record<string, unknown>): CompanionConfig 
     hairColor: HEX.test(String(input.hairColor)) ? String(input.hairColor) : "#2a2033",
     eyeColor: HEX.test(String(input.eyeColor)) ? String(input.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input.outfitColor)) ? String(input.outfitColor) : "#3b2a5a",
+    outfitStyle: OUTFITS.includes(input.outfitStyle as OutfitStyle) ? (input.outfitStyle as OutfitStyle) : "street",
+    accessory: ACCESSORIES.includes(input.accessory as Accessory) ? (input.accessory as Accessory) : "none",
+    relationship: RELATIONSHIPS.includes(input.relationship as Relationship)
+      ? (input.relationship as Relationship)
+      : "friend",
     room: ROOMS.includes(input.room as Room) ? (input.room as Room) : "loft",
     interests: Array.isArray(input.interests)
       ? input.interests.map((interest) => String(interest).trim().slice(0, 30)).filter(Boolean).slice(0, 6)

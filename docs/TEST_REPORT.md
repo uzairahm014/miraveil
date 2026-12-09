@@ -44,6 +44,17 @@ All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/m
 - AI: real Pollinations image returned JPEG; CLI allowlist and path-traversal refusal exercised.
 - Game: save round-trip and validation passed; GLB header checked; Blender 5.3 ran the asset script headless (907 KB GLB).
 
+## Latest verification after the premium and VRM changes
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Pass, 0 errors |
+| `npm run build` | Pass |
+| `node scripts/smoke.mjs` | Pass, 38/38 |
+| Automatic 100k switch | Pass: temporary copy with 100,002 users; `/api/growth` returned phase `premium`; `launch_phase_changed_at` and `launch_notice` written |
+| Signed-in `/settings` and `/ai/companion` | Pass by HTTP with a real session cookie (200, full server HTML) |
+| VRM viewer final framing and blush | Not visually confirmed. The browser tab was hidden and stayed on the loading fallback, so no screenshot review was possible. |
+
 ## Failed
 
 None in the final smoke run.
@@ -55,6 +66,7 @@ None in the final smoke run.
 - The PC PowerShell script was generated but not executed on Windows in this run.
 - Windows EXE and macOS DMG were built on GitHub runners, not on this machine. The iOS IPA was still queued at the end of this run.
 - Vercel reads were validated. Writes were not, and they are not durable on the serverless preview.
+- The latest companion 3D view and blush overlay were not visually reviewed. The model loaded in an earlier build; the final camera and CSS overlay still need a human look.
 
 ## How to repeat
 

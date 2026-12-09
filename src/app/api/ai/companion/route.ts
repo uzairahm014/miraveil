@@ -1,7 +1,6 @@
 import { getSessionUser } from "@/lib/auth";
 import {
   AiError,
-  IMAGE_LIMIT_PER_DAY,
   completeChat,
   getMessages,
   jsonError,
@@ -9,6 +8,7 @@ import {
   resolveActiveConnection,
   saveMessage,
 } from "@/lib/ai";
+import { imageLimitFor } from "@/lib/premium";
 import {
   ACTIONS,
   applyAction,
@@ -29,8 +29,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-function payload(_userPlan: string) {
-  return { plan: "free", imageQuotaPerDay: IMAGE_LIMIT_PER_DAY };
+function payload(userId: string, userPlan: string) {
+  return { plan: userPlan, imageQuotaPerDay: imageLimitFor(userId) };
 }
 
 export async function GET() {
@@ -42,7 +42,7 @@ export async function GET() {
       companion: null,
       routine: routineFor(),
       hasModel: Boolean(resolveActiveConnection(user.id)),
-      account: payload(user.plan),
+      account: payload(user.id, user.plan),
     });
   }
   const now = new Date();
@@ -56,7 +56,7 @@ export async function GET() {
       awaySummary: synced.awaySummary,
     },
     hasModel: Boolean(resolveActiveConnection(user.id)),
-    account: payload(user.plan),
+    account: payload(user.id, user.plan),
   });
 }
 

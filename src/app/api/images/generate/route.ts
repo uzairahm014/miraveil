@@ -1,7 +1,6 @@
 import { getSessionUser } from "@/lib/auth";
 import {
   AiError,
-  IMAGE_LIMIT_PER_DAY,
   SAFETY_MESSAGE,
   checkPromptSafety,
   chooseDimensions,
@@ -14,6 +13,7 @@ import {
   recordImageJob,
   saveGenerated,
 } from "@/lib/ai";
+import { imageLimitFor } from "@/lib/premium";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +22,7 @@ export const maxDuration = 180;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to generate images." }, { status: 401 });
-  const limit = IMAGE_LIMIT_PER_DAY;
+  const limit = imageLimitFor(user.id);
   const used = countImagesToday(user.id);
   return Response.json({
     jobs: listImageJobs(user.id),
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     const safety = checkPromptSafety(prompt);
     if (!safety.ok) throw new AiError(safety.reason, 422);
 
-    const limit = IMAGE_LIMIT_PER_DAY;
+    const limit = imageLimitFor(user.id);
     const used = countImagesToday(user.id);
     if (used >= limit) {
       throw new AiError(

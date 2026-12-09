@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { zipSync } from "fflate";
 import { get } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { premiumAccess } from "@/lib/premium";
 import clips from "@/data/clips.json";
 import tracks from "@/data/music.json";
 
@@ -44,6 +45,17 @@ export async function POST(request: Request) {
   if (ids.length > 80) return NextResponse.json({ error: "Too many files in one archive. Select up to 80." }, { status: 400 });
 
   const user = await getSessionUser();
+  const access = premiumAccess(user?.id ?? null);
+  if (!access.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          access.reason ??
+          "Batch downloads move to the post-launch plan after 100,000 members. Founding members keep access.",
+      },
+      { status: 402 },
+    );
+  }
   const files: Record<string, Uint8Array> = {};
   const total = { bytes: 0 };
   const skipped: string[] = [];

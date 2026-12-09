@@ -1,6 +1,7 @@
-import { get, getMeta, run, setMeta } from "./db";
+import { get, getMeta } from "./db";
+import { MILESTONE, launchPhase, premiumFeatureList } from "./premium";
 
-export const MILESTONE = 100_000;
+export { MILESTONE };
 
 export type LaunchPhase = "free" | "premium";
 
@@ -11,6 +12,7 @@ export type Growth = {
   percent: number;
   phase: LaunchPhase;
   premiumEnabled: boolean;
+  premiumFeatures: { id: string; label: string; freeAfterLaunch: string; fullAllowance: string }[];
   reachedAt: string | null;
   checkedAt: string;
 };
@@ -22,7 +24,7 @@ export function memberCount(): number {
 
 export function getGrowth(): Growth {
   const count = memberCount();
-  const phase = (getMeta("launch_phase") as LaunchPhase | null) ?? "free";
+  const phase = launchPhase();
   const reachedAt = getMeta("launch_phase_changed_at");
   return {
     count,
@@ -31,6 +33,7 @@ export function getGrowth(): Growth {
     percent: Math.min(100, Math.round((count / MILESTONE) * 10000) / 100),
     phase,
     premiumEnabled: phase === "premium",
+    premiumFeatures: premiumFeatureList(),
     reachedAt,
     checkedAt: new Date().toISOString(),
   };
@@ -38,20 +41,10 @@ export function getGrowth(): Growth {
 
 /**
  * Called by the public counter on every request and by the daily Vercel cron.
- * It changes the launch phase exactly once when the real member count reaches the milestone.
- * Nothing is charged here; it only opens the paid plan that the pricing page already describes.
+ * launchPhase() performs the one-time switch when the real member count reaches
+ * the milestone. Nothing is charged here; it only opens the plan that the
+ * pricing page already describes.
  */
 export function advanceLaunchPhase(): Growth {
-  const count = memberCount();
-  const phase = (getMeta("launch_phase") as LaunchPhase | null) ?? "free";
-  if (count >= MILESTONE && phase !== "premium") {
-    const now = new Date().toISOString();
-    setMeta("launch_phase", "premium");
-    setMeta("launch_phase_changed_at", now);
-    run(
-      "INSERT INTO meta (key, value) VALUES ('launch_notice', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      `Miraveil reached ${count.toLocaleString("en-GB")} members on ${now}. The paid plan is now available.`,
-    );
-  }
   return getGrowth();
 }

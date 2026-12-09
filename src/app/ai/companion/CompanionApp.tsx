@@ -25,10 +25,13 @@ import {
 } from "lucide-react";
 import { INTERESTS, jsonFetch } from "../client-data";
 import {
+  ACCESSORY_META,
   DEFAULT_CONFIG,
   DEFAULT_STATE,
   HAIR_META,
+  OUTFIT_META,
   PERSONALITY_META,
+  RELATIONSHIP_META,
   ROOM_META,
   type ApiData,
   type ChatLine,
@@ -37,6 +40,22 @@ import {
   type Routine,
 } from "./types";
 import CompanionScene from "./CompanionScene";
+import CompanionAvatar from "./CompanionAvatar";
+
+const IDLE_QUESTIONS = [
+  "What was the best part of your day?",
+  "If we went out tonight, where would we go?",
+  "Do you want to watch something with me?",
+  "What are you working on at the moment?",
+  "Can I ask you something a little personal?",
+  "What song have you had on repeat?",
+  "Did you eat today? Properly?",
+  "What would your perfect quiet night look like?",
+  "Do you remember the first thing we talked about?",
+  "If you could live anywhere in the city, where would it be?",
+  "Want me to make us something? I am not a great cook.",
+  "You look tired. Do you want to just sit here for a bit?",
+];
 
 const ROUTINE_ICON: Record<Routine["icon"], typeof Moon> = {
   sleep: Moon,
@@ -61,6 +80,8 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const [idleAsk, setIdleAsk] = useState<string | null>(null);
+  const idleCount = useRef(0);
 
   const load = useCallback(
     async (silent = false) => {
@@ -112,6 +133,16 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     const node = chatEnd.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [chat, talking]);
+
+  useEffect(() => {
+    if (!data?.companion || talking) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible" || idleCount.current >= 3) return;
+      setIdleAsk(IDLE_QUESTIONS[Math.floor(Math.random() * IDLE_QUESTIONS.length)]);
+      idleCount.current += 1;
+    }, 42_000);
+    return () => clearInterval(timer);
+  }, [data?.companion, talking]);
 
   const companion = data?.companion ?? null;
 
@@ -175,6 +206,8 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     const text = (textOverride ?? message).trim();
     if (!text || talking || !companion) return;
     setTalking(true);
+    setIdleAsk(null);
+    idleCount.current = 0;
     setChatError(null);
     setChatNotice(null);
     setMessage("");
@@ -294,7 +327,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
         <header className="mb-5 flex items-center justify-between gap-3">
           <div>
             <p className="eyebrow">Edit companion</p>
-            <h1 className="display mt-2 text-3xl">Change her look or her room.</h1>
+            <h1 className="display mt-2 text-3xl">Change her look, bond or room.</h1>
           </div>
           <button className="btn btn-sm" onClick={() => setEditing(false)}>
             Cancel
@@ -326,6 +359,9 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
             <span className="chip chip-accent">{companion.config.personality}</span>
             <span className="chip">{ROOM_META.find((room) => room.id === companion.config.room)?.label}</span>
             <span className="chip">{data?.hasModel ? "Free-form chat · your model" : "Scripted voice · no model"}</span>
+            <span className="chip">
+              {RELATIONSHIP_META.find((item) => item.id === companion.config.relationship)?.label ?? "Friend"}
+            </span>
             <span className="chip">Bond {companion.state.affection}</span>
           </div>
         </div>
@@ -371,7 +407,23 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <div className="relative">
-            <CompanionScene config={companion.config} state={companion.state} routine={companion.routine} />
+            {idleAsk && (
+              <div className="absolute right-2 top-14 z-20 max-w-[78%] rounded-2xl rounded-tr-sm border border-white/10 bg-[#0d0b18]/95 p-3 text-[0.74rem] leading-relaxed text-[#e4e2f0] shadow-xl backdrop-blur-md">
+                <p className="text-[0.58rem] uppercase tracking-[0.16em] text-[color:var(--t-accent-2)]">
+                  {companion.config.name} asks
+                </p>
+                <p className="mt-1">{idleAsk}</p>
+                <div className="mt-2 flex gap-2">
+                  <button className="chip chip-accent" onClick={() => void talk(idleAsk)}>
+                    Answer
+                  </button>
+                  <button className="chip" onClick={() => setIdleAsk(null)}>
+                    Later
+                  </button>
+                </div>
+              </div>
+            )}
+            <CompanionAvatar config={companion.config} state={companion.state} routine={companion.routine} />
             <div className="glass absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: "color-mix(in srgb, var(--t-accent) 22%, transparent)" }}>
                 <RoutineIcon size={15} />
@@ -712,6 +764,69 @@ function Creator({
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Outfit</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {OUTFIT_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() => patch({ outfitStyle: item.id })}
+                    style={{
+                      borderColor: config.outfitStyle === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.outfitStyle === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Accessory</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {ACCESSORY_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() => patch({ accessory: item.id })}
+                    style={{
+                      borderColor: config.accessory === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.accessory === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[0.78rem] text-[#9a9ab0]">Your relationship</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {RELATIONSHIP_META.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => patch({ relationship: item.id })}
+                  className="rounded-xl border p-2.5 text-left transition-colors"
+                  style={{
+                    borderColor:
+                      config.relationship === item.id ? "color-mix(in srgb, var(--t-accent) 55%, transparent)" : "rgba(255,255,255,0.08)",
+                    background: config.relationship === item.id ? "color-mix(in srgb, var(--t-accent) 12%, transparent)" : "transparent",
+                  }}
+                >
+                  <span className="block text-[0.8rem] text-white">{item.label}</span>
+                  <span className="mt-0.5 block text-[0.66rem] leading-snug text-[#7c7d90]">{item.detail}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <ColourField label="Hair" value={config.hairColor} onChange={(value) => patch({ hairColor: value })} />
             <ColourField label="Eyes" value={config.eyeColor} onChange={(value) => patch({ eyeColor: value })} />
@@ -760,8 +875,8 @@ function Creator({
             )}
           </div>
           <p className="text-[0.64rem] leading-relaxed text-[#5f6074]">
-            This is an original character drawn in SVG. No copyrighted character is copied. She is fiction: she does not
-            leave the page or control your device.
+            The 2D art is original. You can also import your own VRM in the companion room; files stay in your browser
+            and no third-party character is bundled. She is fiction: she does not leave the page or control your device.
           </p>
         </form>
       </div>

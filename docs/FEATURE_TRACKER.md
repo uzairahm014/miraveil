@@ -30,7 +30,9 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | AI Studio | OpenAI-compatible connections, encrypted keys, health, streaming, agents | Implemented, not fully tested | Needs the user's model endpoint; no fake answers |
 | Image generation | Free safe-mode generation, daily quota | Implemented, not fully tested | Real Pollinations request returned a JPEG during development |
 | Uncensored generation | — | Not offered | Safety filters stay on; the UI says so |
-| AI companion | Creation, SVG character, needs, routine, chat, persistence | Implemented, not fully tested | Scripted lines labelled when no model is connected |
+| AI companion | Creation, SVG character, needs, routine, chat, persistence, relationship, outfits, accessories, idle questions | Implemented, not fully tested | Scripted lines labelled when no model is connected |
+| AI companion | 3D VRM library and import | Implemented, not fully tested | Local IndexedDB library, drag/zoom, blink and six expressions; one sample VRM loaded earlier, but the final camera/framing and CSS blush were not visually confirmed in this pass |
+| SEO | Sitemap, robots, canonical metadata, generated share image | Complete and tested | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` return 200; Search Console verification and ad budget still need the owner |
 | Computer control | Approved local commands | In progress | Local CLI with allowlist only; no browser control of the OS |
 | Create your own anime | Pipeline design | Coming soon | No fake generate buttons |
 | Nightfall game | City, character, NPCs, quests, shop, pet, saves | Implemented, not fully tested | Three.js vertical slice; not a AAA game |
@@ -40,4 +42,4 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | iOS IPA | Unsigned build | In progress | SwiftUI WebView source + XcodeGen + CI; not built here |
 | GitHub | Repository, CI, releases | In progress | Source and workflows included |
 | Vercel | Live deployment | Live at miraveil.vercel.app | Serverless filesystem cannot persist SQLite; reads work, writes reset |
-| Free until 100k | Counter + automatic phase switch | Complete and tested | Public, not hidden; no charge without checkout |
+| Free until 100k | Counter + automatic phase switch | Complete and tested | The entitlement layer, counter API and daily cron all count real users; tested on a 100,002-user copy, which set `launch_phase=premium`, a timestamp and a notice. No charge without checkout. |

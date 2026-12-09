@@ -4,6 +4,7 @@ import { Check, Clock3, CreditCard, ShieldCheck, Users } from "lucide-react";
 import { getGrowth } from "@/lib/growth";
 import { getSessionUser } from "@/lib/auth";
 import MemberCounter from "@/components/MemberCounter";
+import { PREMIUM_FEATURES } from "@/lib/premium";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "The free plan", description: "Every Miraveil feature is free until the platform reaches 100,000 members." };
@@ -39,7 +40,8 @@ export default async function PricingPage() {
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-[0.88rem] leading-relaxed text-[#b9b9c9]">
           No card. No trial timer. No locked features. Miraveil stays free until the community reaches 100,000 real
-          members. Then a £3/month plan becomes available, and it is shown to everyone before anything changes.
+          members. Then selected features move to the planned £3/month plan. Everyone who joined before the switch keeps
+          full access as a founding member. Nothing is charged automatically.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           {user ? (
@@ -83,7 +85,21 @@ export default async function PricingPage() {
             <CreditCard size={15} className="text-[#8b8b9e]" />
           </div>
           <p className="display mt-2 text-5xl">£3<span className="text-xl text-[#61627a]"> / month</span></p>
-          <p className="mt-1 text-[0.72rem] text-[#8b8b9e]">the planned supporter plan</p>
+          <p className="mt-1 text-[0.72rem] text-[#8b8b9e]">post-launch plan · selected features only</p>
+
+          <div className="mt-4 space-y-2 text-[0.74rem] leading-relaxed text-[#a6a6b8]">
+            {PREMIUM_FEATURES.map((feature) => (
+              <p key={feature.id} className="flex gap-2">
+                <Check size={13} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" />
+                <span>
+                  <span className="text-white">{feature.label}</span>
+                  <span className="block text-[0.66rem] text-[#71728a]">
+                    {growth.phase === "premium" ? `New accounts: ${feature.freeAfterLaunch}` : `Free now. After launch: ${feature.freeAfterLaunch}`}
+                  </span>
+                </span>
+              </p>
+            ))}
+          </div>
 
           <div className="mt-5 space-y-3 text-[0.76rem] leading-relaxed text-[#a6a6b8]">
             <p className="flex gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" /> A scheduled check and every counter request count real accounts. No fake counter.</p>
@@ -98,7 +114,11 @@ export default async function PricingPage() {
             <p className="mt-1">
               {billingConfigured
                 ? "Billing is configured. The checkout appears only after the milestone and only if you choose it."
-                : "Billing is not connected in this build. The plan can open at the milestone, but no payment can be taken until Stripe keys are set."}
+                : "Billing is not connected in this build. The selected features change at the milestone, but no payment can be taken until Stripe keys are set."}
+            </p>
+            <p className="mt-1">
+              Accounts created before the switch are founding members and keep the full allowance. This rule is checked
+              on the server, not in the browser.
             </p>
           </div>
           <p className="mt-3 text-[0.64rem] leading-relaxed text-[#61627a]">

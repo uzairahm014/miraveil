@@ -40,11 +40,15 @@ export function db(): DatabaseSync {
 export type Row = Record<string, unknown>;
 
 export function all<T = Row>(sql: string, ...params: unknown[]): T[] {
-  return db().prepare(sql).all(...(params as never[])) as T[];
+  const rows = db().prepare(sql).all(...(params as never[])) as T[];
+  // node:sqlite returns null-prototype objects. Clone them so they can cross the
+  // server/client boundary as plain data.
+  return rows.map((row) => ({ ...(row as Record<string, unknown>) }) as T);
 }
 
 export function get<T = Row>(sql: string, ...params: unknown[]): T | undefined {
-  return db().prepare(sql).get(...(params as never[])) as T | undefined;
+  const row = db().prepare(sql).get(...(params as never[])) as T | undefined;
+  return row ? (({ ...(row as Record<string, unknown>) }) as T) : undefined;
 }
 
 export function run(sql: string, ...params: unknown[]) {

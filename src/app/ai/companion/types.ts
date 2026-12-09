@@ -1,6 +1,9 @@
 export type Personality = "calm" | "playful" | "shy" | "bold";
 export type HairStyle = "bob" | "long" | "twin";
 export type Room = "loft" | "garden" | "arcade";
+export type Relationship = "stranger" | "friend" | "close" | "partner";
+export type OutfitStyle = "street" | "hoodie" | "dress" | "uniform";
+export type Accessory = "none" | "headphones" | "glasses" | "ribbon";
 
 export type CompanionConfig = {
   name: string;
@@ -9,6 +12,9 @@ export type CompanionConfig = {
   hairColor: string;
   eyeColor: string;
   outfitColor: string;
+  outfitStyle: OutfitStyle;
+  accessory: Accessory;
+  relationship: Relationship;
   room: Room;
   interests: string[];
   createdAt?: string;
@@ -65,6 +71,27 @@ export const HAIR_META: { id: HairStyle; label: string }[] = [
   { id: "twin", label: "Twin tails" },
 ];
 
+export const RELATIONSHIP_META: { id: Relationship; label: string; detail: string }[] = [
+  { id: "stranger", label: "New", detail: "Still learning each other." },
+  { id: "friend", label: "Friend", detail: "Comfortable and warm." },
+  { id: "close", label: "Close", detail: "The late-night calls kind of close." },
+  { id: "partner", label: "Partner", detail: "Together, if you both choose it." },
+];
+
+export const OUTFIT_META: { id: OutfitStyle; label: string }[] = [
+  { id: "street", label: "Street" },
+  { id: "hoodie", label: "Hoodie" },
+  { id: "dress", label: "Dress" },
+  { id: "uniform", label: "Uniform" },
+];
+
+export const ACCESSORY_META: { id: Accessory; label: string }[] = [
+  { id: "none", label: "None" },
+  { id: "headphones", label: "Headphones" },
+  { id: "glasses", label: "Glasses" },
+  { id: "ribbon", label: "Ribbon" },
+];
+
 export const ROOM_META: { id: Room; label: string; detail: string }[] = [
   { id: "loft", label: "City loft", detail: "Night skyline, one lamp, a plant." },
   { id: "garden", label: "Night garden", detail: "String lights and leaves." },
@@ -78,6 +105,9 @@ export const DEFAULT_CONFIG: CompanionConfig = {
   hairColor: "#2a2033",
   eyeColor: "#8b5cf6",
   outfitColor: "#3b2a5a",
+  outfitStyle: "street",
+  accessory: "none",
+  relationship: "friend",
   room: "loft",
   interests: ["night drives", "lo-fi", "ramen"],
 };

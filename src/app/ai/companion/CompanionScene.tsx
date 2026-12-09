@@ -32,7 +32,13 @@ export default function CompanionScene({
   const hair = config.hairColor;
   const eye = config.eyeColor;
   const outfit = config.outfitColor;
-  const blush = Math.min(0.7, 0.16 + state.affection / 180 + (expression === "happy" ? 0.12 : 0));
+  const blush = Math.min(
+    0.74,
+    0.14 +
+      state.affection / 200 +
+      (config.relationship === "partner" ? 0.14 : config.relationship === "close" ? 0.08 : 0) +
+      (expression === "happy" ? 0.12 : 0),
+  );
 
   return (
     <div className={styles.scene}>
@@ -92,7 +98,25 @@ export default function CompanionScene({
           {/* neck and shoulders */}
           <rect x="196" y="262" width="28" height="48" rx="12" fill={skinShade} />
           <path d="M118 460 L138 356 C148 324 176 308 210 308 C244 308 272 324 282 356 L302 460 Z" fill={`url(#${id}-outfit)`} />
-          <path d="M178 312 L210 344 L242 312 L232 304 L210 326 L188 304 Z" fill="#efe9f7" opacity="0.9" />
+          {config.outfitStyle === "dress" && (
+            <path d="M126 402 C140 458 168 474 210 474 C252 474 280 458 294 402 C268 432 244 446 210 446 C176 446 152 432 126 402 Z" fill={`url(#${id}-outfit)`} opacity="0.96" />
+          )}
+          {config.outfitStyle === "hoodie" && (
+            <>
+              <path d="M158 320 C170 348 190 360 210 360 C230 360 250 348 262 320 C244 306 228 300 210 300 C192 300 176 306 158 320 Z" fill={`url(#${id}-outfit)`} />
+              <path d="M170 388 h80 l6 42 h-92 Z" fill="#05050a" opacity="0.22" />
+              <path d="M198 336 l-6 28 M222 336 l6 28" stroke="#f5f1ff" strokeOpacity="0.55" strokeWidth="2" strokeLinecap="round" />
+            </>
+          )}
+          {config.outfitStyle === "uniform" && (
+            <>
+              <path d="M176 310 L210 348 L244 310 L256 322 L226 372 L210 354 L194 372 L164 322 Z" fill="#f5f1ff" opacity="0.92" />
+              <path d="M210 348 l-7 44 h14 Z" fill="#7f1d3a" />
+            </>
+          )}
+          {config.outfitStyle !== "uniform" && (
+            <path d="M178 312 L210 344 L242 312 L232 304 L210 326 L188 304 Z" fill="#efe9f7" opacity="0.9" />
+          )}
           <path d="M148 370 C158 392 176 402 210 402 C244 402 262 392 272 370" fill="none" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="2" />
           <path d="M150 360 L170 460 M270 360 L250 460" stroke="#000000" strokeOpacity="0.18" strokeWidth="2" />
           <circle cx="214" cy="366" r="2.8" fill="#fcd34d" opacity="0.9" />
@@ -174,6 +198,29 @@ export default function CompanionScene({
           {/* blush */}
           <ellipse cx="171" cy="241" rx="12" ry="6" fill="#f472b6" opacity={blush} />
           <ellipse cx="249" cy="241" rx="12" ry="6" fill="#f472b6" opacity={blush} />
+
+          {config.accessory === "glasses" && (
+            <g fill="none" stroke="#d9d5ea" strokeWidth="2.2" opacity="0.9">
+              <rect x="170" y="207" width="34" height="25" rx="7" />
+              <rect x="216" y="207" width="34" height="25" rx="7" />
+              <path d="M204 218 h12 M170 214 l-12 -5 M250 214 l12 -5" />
+            </g>
+          )}
+          {config.accessory === "headphones" && (
+            <g>
+              <path d="M138 214 C138 130 282 130 282 214" fill="none" stroke="#11101c" strokeWidth="10" strokeLinecap="round" />
+              <path d="M138 214 C138 130 282 130 282 214" fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+              <rect x="126" y="206" width="22" height="34" rx="9" fill="#171526" stroke="#22d3ee" strokeOpacity="0.5" />
+              <rect x="272" y="206" width="22" height="34" rx="9" fill="#171526" stroke="#22d3ee" strokeOpacity="0.5" />
+            </g>
+          )}
+          {config.accessory === "ribbon" && (
+            <g transform="translate(262 168) rotate(14)">
+              <path d="M0 0 C-16 -14 -26 2 -8 10 C-22 22 -8 28 0 12 Z" fill="#f472b6" />
+              <path d="M0 0 C16 -14 26 2 8 10 C22 22 8 28 0 12 Z" fill="#f472b6" />
+              <circle cx="0" cy="8" r="4" fill="#fbcfe8" />
+            </g>
+          )}
 
           {/* hairpin */}
           <path

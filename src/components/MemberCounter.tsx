@@ -11,6 +11,7 @@ type Growth = {
   percent: number;
   phase: "free" | "premium";
   premiumEnabled: boolean;
+  premiumFeatures?: { id: string; label: string; freeAfterLaunch: string }[];
 };
 
 export default function MemberCounter({
@@ -44,7 +45,7 @@ export default function MemberCounter({
   if (compact) {
     return (
       <span className="chip" title={`${growth.count.toLocaleString("en-GB")} members`}>
-        <Users size={11} /> {growth.count.toLocaleString("en-GB")} members · free until 100k
+        <Users size={11} /> {growth.count.toLocaleString("en-GB")} members · {growth.premiumEnabled ? "post-launch" : "free until 100k"}
       </span>
     );
   }
@@ -78,7 +79,7 @@ export default function MemberCounter({
       <div className="mt-3 flex items-center justify-between gap-2">
         <p className="text-[0.66rem] leading-relaxed text-[#8b8b9e]">
           {growth.premiumEnabled
-            ? "The paid plan is now open. Nobody is charged without choosing it."
+            ? "Post-launch phase active. Founding members keep full access. Nobody is charged without checkout."
             : "Every feature is free. At 100,000 members the launch phase changes. Nothing is charged automatically."}
         </p>
         <Link href="/pricing" className="shrink-0 text-[0.66rem] text-[color:var(--t-accent-2)] hover:underline">
