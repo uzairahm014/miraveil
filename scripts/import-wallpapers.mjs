@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "data", "wallpapers-live.csv");
-const DB_PATH = path.join(ROOT, "data", "afterhour.db");
+const DB_PATH = process.env.AFTERHOUR_DB ?? path.join(ROOT, "data", "afterhour.db");
 
 if (!fs.existsSync(SRC)) {
   console.error(`Missing ${SRC}. Copy the supplied CSV there first.`);
@@ -24,6 +24,10 @@ function cells(line) {
 }
 
 const header = cells(lines[0]);
+const positiveInt = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 10_000_000 ? Math.floor(n) : 0;
+};
 const rows = lines.slice(1).filter((line) => !/^\|\s*-+/.test(line.trim()));
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -77,8 +81,8 @@ for (const line of rows) {
     record.mature === "True" ? 1 : 0,
     record.featured === "True" ? 1 : 0,
     record.verifiedMedia === "True" ? 1 : 0,
-    Number(record.downloads || 0),
-    Number(record.likes || 0),
+    positiveInt(record.downloads),
+    positiveInt(record.likes),
     "lively-csv",
     created,
   );
