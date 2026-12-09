@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       {
         error:
           access.reason ??
-          "Batch downloads move to the post-launch plan after 100,000 members. Founding members keep access.",
+          "Batch downloads move to the post-launch plan after 800,000 members. Founding members keep access.",
       },
       { status: 402 },
     );

@@ -45,7 +45,7 @@ export default function MemberCounter({
   if (compact) {
     return (
       <span className="chip" title={`${growth.count.toLocaleString("en-GB")} members`}>
-        <Users size={11} /> {growth.count.toLocaleString("en-GB")} members · {growth.premiumEnabled ? "post-launch" : "free until 100k"}
+        <Users size={11} /> {growth.count.toLocaleString("en-GB")} members · {growth.premiumEnabled ? "post-launch" : "free until 800k"}
       </span>
     );
   }
@@ -57,7 +57,7 @@ export default function MemberCounter({
           <Users size={12} /> Members
         </span>
         <span className="text-[0.68rem] text-[#8b8b9e]">
-          {growth.premiumEnabled ? "Milestone reached" : `${growth.percent}% of 100,000`}
+          {growth.premiumEnabled ? "Milestone reached" : `${growth.percent}% of 800,000`}
         </span>
       </div>
       <div className="mt-2 flex items-end gap-2">
@@ -80,7 +80,7 @@ export default function MemberCounter({
         <p className="text-[0.66rem] leading-relaxed text-[#8b8b9e]">
           {growth.premiumEnabled
             ? "Post-launch phase active. Founding members keep full access. Nobody is charged without checkout."
-            : "Every feature is free. At 100,000 members the launch phase changes. Nothing is charged automatically."}
+            : "Every feature is free. At 800,000 members the launch phase changes. Nothing is charged automatically."}
         </p>
         <Link href="/pricing" className="shrink-0 text-[0.66rem] text-[color:var(--t-accent-2)] hover:underline">
           Details

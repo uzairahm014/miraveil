@@ -13,6 +13,15 @@ if (!connection) {
   process.exit(1);
 }
 
+const hosted = /neon\.tech|sslmode=require/i.test(connection);
+if (hosted && !process.argv.includes("--allow-production")) {
+  console.error(
+    "Refusing to insert 800,000 test users into a hosted database without --allow-production.\n" +
+      "Use a separate test database, or pass --allow-production when you accept the temporary counter spike.",
+  );
+  process.exit(1);
+}
+
 const db = new Client({
   connectionString: connection,
   ssl: /neon\.tech|sslmode=require/.test(connection) ? { rejectUnauthorized: false } : undefined,
@@ -86,7 +95,7 @@ async function main() {
     `quota ${foundingQuota.body?.account?.imageQuotaPerDay}`,
   );
 
-  console.log("Inserting 100,000 test members into the hosted database...");
+  console.log("Inserting 800,000 test members into the hosted database...");
   const started = Date.now();
   await db.query(`
     INSERT INTO users (id, email, handle, display_name, password_hash, plan, points, created_at)
@@ -95,13 +104,13 @@ async function main() {
            'stress_' || lpad(g::text, 6, '0'),
            'Stress ' || g,
            'x', 'free', 0, now()::text
-    FROM generate_series(1, 100000) AS g
+    FROM generate_series(1, 800000) AS g
     ON CONFLICT DO NOTHING
   `);
-  console.log(`Inserted 100,000 rows in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  console.log(`Inserted 800,000 rows in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
   const after = await growth();
-  check("counter reads 100,001 real members", after.count === 100001, `count ${after.count}`);
+  check("counter reads 800,001 real members", after.count === 800001, `count ${after.count}`);
   check("automatic switch turns the phase to premium", after.phase === "premium" && after.premiumEnabled === true, `phase ${after.phase}`);
   check("switch timestamp is stored", Boolean(after.reachedAt), after.reachedAt ?? "missing");
 

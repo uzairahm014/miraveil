@@ -13,6 +13,7 @@ import {
   LogOut,
   Monitor,
   Palette,
+  Play,
   Shield,
   Trash2,
   Upload,
@@ -22,6 +23,7 @@ import { THEME_PRESETS, useTheme } from "@/components/Providers";
 import type { PublicUser } from "@/lib/types";
 
 type Still = { id: string; title: string; thumb_url: string | null };
+type Live = { id: string; title: string; thumb_url: string | null; video_url: string | null };
 type Growth = { count: number; milestone: number; phase: string };
 
 const TABS = [
@@ -63,11 +65,13 @@ function psScript(ext: string, accent: string) {
 export default function SettingsClient({
   user,
   stills,
+  live,
   own,
   growth,
 }: {
   user: PublicUser | null;
   stills: Still[];
+  live: Live[];
   own: { id: string; title: string; kind: string; thumb_url: string | null }[];
   growth: Growth;
 }) {
@@ -108,14 +112,18 @@ export default function SettingsClient({
     try {
       const data = new FormData();
       data.append("file", file);
-      const res = await fetch("/api/theme/upload", { method: "POST", body: data });
-      const json = (await res.json().catch(() => ({}))) as { url?: string; kind?: "image" | "video"; error?: string };
-      if (!res.ok || !json.url) {
+      const res = await fetch("/api/wallpapers/upload", { method: "POST", body: data });
+      const json = (await res.json().catch(() => ({}))) as {
+        item?: { kind?: string; thumb?: string | null; video?: string | null };
+        error?: string;
+      };
+      const url = json.item?.kind === "live" ? json.item.video : json.item?.thumb;
+      if (!res.ok || !url) {
         message(json.error ?? "The upload failed.");
         return;
       }
-      setTheme({ ...theme, wallpaper: json.url, wallpaperKind: json.kind ?? "image" });
-      message("Background applied. It is saved to your account.");
+      setTheme({ ...theme, wallpaper: url, wallpaperKind: json.item?.kind === "live" ? "video" : "image" });
+      message("Background applied. The file is saved in your uploads.");
     } catch {
       message("Network error during upload.");
     } finally {
@@ -320,13 +328,47 @@ export default function SettingsClient({
                   className="relative aspect-[4/3] overflow-hidden rounded-lg border border-white/10"
                   title={item.title}
                 >
-                  {item.thumb_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.thumb_url} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
-                  )}
+                  {item.thumb_url &&
+                    (item.kind === "live" ? (
+                      <video src={item.thumb_url} muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={item.thumb_url} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
+                    ))}
                 </button>
               ))}
             </div>
+
+            {live.length > 0 && (
+              <div className="mt-4">
+                <p className="flex items-center gap-1.5 text-[0.66rem] uppercase tracking-[0.14em] text-[#8b8b9e]">
+                  <Play size={10} /> Live wallpapers
+                </p>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {live.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        if (!item.video_url) return;
+                        setTheme({ ...theme, wallpaper: item.video_url, wallpaperKind: "video" });
+                        message(`${item.title} is now your live background.`);
+                      }}
+                      className="relative aspect-[3/4] overflow-hidden rounded-lg border transition-colors"
+                      style={{ borderColor: theme.wallpaper === item.video_url ? "var(--t-accent)" : "rgba(255,255,255,0.08)" }}
+                      title={item.title}
+                    >
+                      {item.thumb_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.thumb_url} alt={item.title} loading="lazy" className="h-full w-full object-cover" />
+                      )}
+                      <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[0.52rem] uppercase tracking-wider text-white/80">
+                        Live
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="mt-3 flex flex-wrap gap-2">
               <label className="btn btn-sm cursor-pointer">

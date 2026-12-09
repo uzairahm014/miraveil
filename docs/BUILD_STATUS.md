@@ -8,11 +8,11 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | `npm run build` | **Pass**, production build completed |
 | `npm start` on 127.0.0.1:4310 | **Pass** |
 | `node scripts/smoke.mjs` | **Pass**, 41/41 checks against the hosted database |
-| `node scripts/test-launch-switch.mjs` | **Pass**, 16/16 checks with 100,000 temporary members |
+| `node scripts/test-launch-switch.mjs --allow-production` | **Pass**, 16/16 checks with 800,000 temporary members |
 | `node scripts/clean-tests.mjs` | **Pass**, 1 official account, 0 sessions, 2 official posts, 0 threads, 0 messages |
 | Member counter after cleanup | **Pass**, count 0, phase `free` |
 | Database durability | **Pass**, accounts and sessions survive a Node server restart against the hosted database |
-| 100k automatic switch | **Pass**, phase `premium`, quotas change, ZIP blocked for new accounts, founding accounts keep full access; no charge |
+| 800k automatic switch | **Pass**, phase `premium`, quotas change, ZIP blocked for new accounts, founding accounts keep full access; no charge |
 | Community | **Pass** in the browser: feed, team posts, like toggle and persistence; trending SQL fixed |
 | Messages | **Pass**: DM create, send and read through the API and the messages page |
 | VRM companion | **Pass** visually: upright full-body sample, Happy expression, cheek blush, scripted chat reply labelled honestly |

@@ -7,7 +7,7 @@ import MemberCounter from "@/components/MemberCounter";
 import { PREMIUM_FEATURES } from "@/lib/premium";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "The free plan", description: "Every Miraveil feature is free until the platform reaches 100,000 members." };
+export const metadata: Metadata = { title: "The free plan", description: "Every Miraveil feature is free until the platform reaches 800,000 members." };
 
 const FEATURES = [
   "Anime catalogue, lists, scores and cross-device progress",
@@ -39,7 +39,7 @@ export default async function PricingPage() {
           <span className="serif block text-gradient">while we grow.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-[0.88rem] leading-relaxed text-[#b9b9c9]">
-          No card. No trial timer. No locked features. Miraveil stays free until the community reaches 100,000 real
+          No card. No trial timer. No locked features. Miraveil stays free until the community reaches 800,000 real
           members. Then selected features move to the planned £3/month plan. Everyone who joined before the switch keeps
           full access as a founding member. Nothing is charged automatically.
         </p>
@@ -64,7 +64,7 @@ export default async function PricingPage() {
           </div>
           <p className="eyebrow">Miraveil Free</p>
           <p className="display mt-2 text-5xl">£0</p>
-          <p className="mt-1 text-[0.72rem] text-[#8b8b9e]">while the member count is below 100,000</p>
+          <p className="mt-1 text-[0.72rem] text-[#8b8b9e]">while the member count is below 800,000</p>
           <ul className="mt-5 space-y-2 text-[0.76rem] text-[#c4c4d2]">
             {FEATURES.map((feature) => (
               <li key={feature} className="flex gap-2">
@@ -81,7 +81,7 @@ export default async function PricingPage() {
 
         <div className="panel p-6">
           <div className="flex items-center justify-between">
-            <p className="eyebrow">After 100,000 members</p>
+            <p className="eyebrow">After 800,000 members</p>
             <CreditCard size={15} className="text-[#8b8b9e]" />
           </div>
           <p className="display mt-2 text-5xl">£3<span className="text-xl text-[#61627a]"> / month</span></p>
@@ -142,7 +142,7 @@ export default async function PricingPage() {
             </div>
             <div>
               <p className="text-white">3 · Switch</p>
-              <p className="mt-1">At 100,000, the phase flips once, is timestamped in the database, and the plan UI opens. No charge happens without checkout.</p>
+              <p className="mt-1">At 800,000, the phase flips once, is timestamped in the database, and the plan UI opens. No charge happens without checkout.</p>
             </div>
           </div>
         </div>

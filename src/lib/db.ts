@@ -7,7 +7,7 @@ import { Pool, types, type PoolClient } from "pg";
  *
  * Everything lives in the hosted Postgres database behind DATABASE_URL. The
  * connection is pooled per server instance, so accounts, sessions, the live
- * member counter and the 100k launch switch survive Vercel cold starts.
+ * member counter and the 800k launch switch survive Vercel cold starts.
  *
  * There is no silent fallback to a temporary database. If DATABASE_URL is
  * missing the app throws a clear error instead of pretending that data is

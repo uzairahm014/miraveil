@@ -52,13 +52,21 @@ function applyVars(theme: ThemeConfig) {
   root.style.setProperty("--t-accent", theme.accent);
   root.style.setProperty("--t-accent-2", theme.accent2);
   root.style.setProperty("--t-bg", theme.bg);
-  root.style.setProperty("--t-wallpaper", theme.wallpaper ? `url("${theme.wallpaper}")` : "none");
+  root.style.setProperty(
+    "--t-wallpaper",
+    theme.wallpaper && theme.wallpaperKind !== "video" ? `url("${theme.wallpaper}")` : "none",
+  );
   root.style.setProperty("--t-wallpaper-opacity", String(theme.opacity ?? 0.28));
   root.dataset.theme = theme.id;
 }
 
 function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeConfig>(THEME_PRESETS[0]);
+  const [videoBroken, setVideoBroken] = useState(false);
+
+  useEffect(() => {
+    setVideoBroken(false);
+  }, [theme.wallpaper]);
 
   useEffect(() => {
     try {
@@ -118,13 +126,19 @@ function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      {theme.wallpaper && theme.wallpaperKind === "video" ? (
-        <div className="wallpaper-layer" aria-hidden>
-          <video src={theme.wallpaper} autoPlay muted loop playsInline />
-        </div>
-      ) : (
-        <div className="wallpaper-layer" aria-hidden />
-      )}
+      <div className="wallpaper-layer" aria-hidden>
+        {theme.wallpaper && theme.wallpaperKind === "video" && !videoBroken ? (
+          <video
+            key={theme.wallpaper}
+            src={theme.wallpaper}
+            autoPlay
+            muted
+            loop
+            playsInline
+            onError={() => setVideoBroken(true)}
+          />
+        ) : null}
+      </div>
       {children}
     </ThemeContext.Provider>
   );

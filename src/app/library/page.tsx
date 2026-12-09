@@ -71,7 +71,7 @@ export default async function LibraryPage({
           <Link href="/login?next=/library" className="btn btn-primary"><LogIn size={14} /> Sign in</Link>
           <Link href="/signup" className="btn">Create an account</Link>
         </div>
-        <p className="mt-4 text-[0.68rem] text-[#61627a]">Free while Miraveil grows to 100,000 members.</p>
+        <p className="mt-4 text-[0.68rem] text-[#61627a]">Free while Miraveil grows to 800,000 members.</p>
       </div>
     );
   }

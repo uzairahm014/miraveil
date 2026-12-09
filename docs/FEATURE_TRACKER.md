@@ -21,7 +21,7 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | Clips | Original transition/overlay library, preview, download | Implemented, not fully tested | 8 real generated MP4s; download path tested via ZIP |
 | Static wallpapers | Library, uploads, filters, downloads | Complete and tested at API level | 4 original stills; older 880-entry static CSV was not supplied |
 | Live wallpapers | 1,790 CSV records, preview, categories, upload, Lively export | Complete and tested at API/SQL level | Third-party files are not rehosted; 4 sampled URLs returned 206 |
-| Themes | Home-screen theme editor, custom colours, image/video background | Implemented, not fully tested | Persists locally and to the signed-in account |
+| Themes | Home-screen theme editor, custom colours, own image/video upload, live wallpapers as themes | Complete and tested | Live wallpaper applied and played (HTTP 206), `POST /api/theme` 200 and persisted after reload; JPEG upload 200 and saved |
 | PC themes | Windows wallpaper + accent pack | Implemented, not fully tested | Real PowerShell + ZIP export; not executed on Windows here |
 | Community | Posts, likes, comments, follows, saves, reports, blocks | Implemented, not fully tested | Feed, team posts, like toggle and persistence tested in the browser; groups/attachments not fully exercised |
 | Messages | DMs, groups, polling, typing, receipts, attachments | Implemented, not fully tested | DM create, send and read tested through the API and the messages page; groups/attachments/polling not fully exercised |
@@ -31,7 +31,7 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | Image generation | Free safe-mode generation, daily quota | Implemented, not fully tested | Real Pollinations request returned a JPEG during development |
 | Uncensored generation | — | Not offered | Safety filters stay on; the UI says so |
 | AI companion | Creation, SVG character, needs, routine, chat, persistence, relationship, outfits, accessories, idle questions | Implemented, not fully tested | Scripted lines labelled when no model is connected |
-| AI companion | 3D VRM library and import | Complete and tested visually | Local IndexedDB library, drag/zoom, upright full-body render, six expressions, Happy expression and cheek blush verified in the browser. VRM 0.x models receive the standard 180° rotation. Body walking/eating/sleeping animations are not implemented |
+| AI companion | 3D VRM library and import | Complete and tested visually | Local IndexedDB library, drag/zoom, textured 3D room with window city, desk, bed and rug; idle arm, shoulder and hip animation (implemented; motion not recorded); pointer eye contact; six expressions, Happy and cheek blush verified. VRM 0.x models receive the standard 180° rotation. Walking/eating/sleeping body animation is not implemented |
 | SEO | Sitemap, robots, canonical metadata, generated share image | Complete and tested | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` return 200; Search Console verification and ad budget still need the owner |
 | Computer control | Approved local commands | In progress | Local CLI with allowlist only; no browser control of the OS |
 | Create your own anime | Pipeline design | Coming soon | No fake generate buttons |
@@ -43,4 +43,4 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | GitHub | Repository, CI, releases | Complete | Source, workflows and release assets published at `uzairahm014/miraveil` |
 | Vercel | Live deployment | Live at miraveil.vercel.app | Neon Postgres backs accounts, sessions, posts and the counter. Production register, session, theme write, counter and pages were verified; the test account was removed. Uploaded media is still ephemeral |
 | Data durability | Accounts, sessions, counter, progress | Complete and tested | Hosted Postgres (schema v3); sessions survived a server restart against the same database; 41/41 smoke checks pass |
-| Free until 100k | Counter + automatic phase switch | Complete and tested | 16/16 checks on the hosted database with 100,000 temporary members: counter 100,001, phase `premium`, timestamp and notice stored, quotas switched, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. Cleanup returned the real count to 0. No charge. |
+| Free until 800k | Counter + automatic phase switch | Complete and tested | 16/16 checks on the hosted database with 800,000 temporary members: counter 800,001, phase `premium`, timestamp and notice stored, quotas switched, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. Cleanup returned the real count to 0. No charge. |

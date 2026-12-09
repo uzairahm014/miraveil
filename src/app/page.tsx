@@ -479,7 +479,7 @@ export default async function HomePage() {
           { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
           { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Free image generation with safe mode.", href: "/ai" },
           { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
-          { icon: Users, title: "Free until 100k", body: "Every feature is open now. At 100,000 members the launch phase changes. Nothing is charged automatically.", href: "/pricing" },
+          { icon: Users, title: "Free until 800k", body: "Every feature is open now. At 800,000 members the launch phase changes. Nothing is charged automatically.", href: "/pricing" },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -504,7 +504,7 @@ export default async function HomePage() {
             <span>© {new Date().getFullYear()} · Your world after dark.</span>
           </div>
           <div className="flex flex-wrap gap-4">
-            <Link href="/pricing" className="hover:text-white">Free-until-100k policy</Link>
+            <Link href="/pricing" className="hover:text-white">Free-until-800k policy</Link>
             <Link href="/settings" className="hover:text-white">Settings</Link>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" className="hover:text-white">Metadata: AniList</a>
           </div>

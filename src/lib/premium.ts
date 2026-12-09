@@ -2,13 +2,13 @@ import { get, getMeta, run, setMeta } from "./db";
 
 /**
  * The free launch phase ends automatically when the real member count reaches
- * 100,000. The switch is visible in /pricing and on the live counter.
+ * 800,000. The switch is visible in /pricing and on the live counter.
  *
  * Accounts created before the switch are founding members and keep the full
  * allowance. Accounts created after it get the free allowance until a real
  * checkout exists. Nothing is charged without an explicit payment.
  */
-export const MILESTONE = 100_000;
+export const MILESTONE = 800_000;
 
 /** The official team account is not a member, so it does not count. */
 export const MEMBER_COUNT_SQL = "SELECT COUNT(*) AS c FROM users WHERE handle <> 'miraveil'";
@@ -87,7 +87,7 @@ export async function premiumAccess(userId: string | null): Promise<PremiumAcces
     allowed: false,
     phase,
     founding: false,
-    reason: "This feature moves to the post-launch plan after 100,000 members. No charge can happen without checkout.",
+    reason: "This feature moves to the post-launch plan after 800,000 members. No charge can happen without checkout.",
   };
 }
 

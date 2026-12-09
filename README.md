@@ -4,11 +4,11 @@
 
 - Product name: **Miraveil** (development folder: `afterhour/`).
 - Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, PostgreSQL via `pg` (Neon in production).
-- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 100k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media still uses the local filesystem and is not durable on Vercel.
+- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media still uses the local filesystem and is not durable on Vercel.
 - Default local URL: <http://127.0.0.1:4310>
 - Live preview: <https://miraveil.vercel.app> (Postgres-backed accounts and counter; uploads are not durable there)
 - Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
-- Everything is free while the platform grows. A public counter tracks real members. At 100,000 members a visible, automatic phase change opens the planned £3/month plan. Nobody is charged automatically.
+- Everything is free while the platform grows. A public counter tracks real members. At 800,000 members a visible, automatic phase change opens the planned £3/month plan. Nobody is charged automatically.
 
 ## Quick start
 
@@ -50,17 +50,17 @@ Environment variables (all optional for local use; see `.env.example`):
 | Manga catalogue (96 titles) and CBZ/ZIP reader | Implemented; reader not browser-tested. CBR and PDF are not supported. |
 | Editor: multi-track timeline, keyframes, effects, presets, export | Implemented and typechecked; **MediaRecorder export not exercised in this run** |
 | Wallpapers: 1,790 live records, 4 original stills, uploads, likes | Complete and tested at the API and SQL level; visual layout checked in preview |
-| Theme editor + PC PowerShell pack export | Implemented and typechecked; Windows script not run on this machine* |
+| Theme editor, own image/video uploads, live wallpapers as themes, PC PowerShell pack | Tested: upload 200, live video 206 and playing, theme persisted after reload. The Windows PowerShell pack was generated but not run on this machine* |
 | Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Feed, live like counts and persistence tested in the browser; group chat, attachments and moderation flows not fully exercised |
 | Messages | DM creation, send and read tested through the API and the signed-in messages page; polling, groups and attachments not fully exercised |
 | AI Studio | Real OpenAI-compatible proxy and real Pollinations image generation; needs your endpoint for chat |
-| AI companion | 2D art, relationship and outfit editing, idle questions, needs and a routine. Scripted fallback is clearly labelled. |
-| 3D VRM avatars | Import your own `.vrm` into a browser-local library, then drag, zoom, blink and use six facial expressions. Visually verified: upright full-body render, Happy expression and blush sprites on the cheeks. No third-party character files are bundled. |
+| AI companion | 2D creation art, relationship and outfit editing, idle questions, needs and a routine. Scripted fallback is clearly labelled. |
+| 3D VRM avatars | Import your own `.vrm` into a browser-local library. Visually verified: upright full-body render in a textured 3D room with window city, desk, bed and rug; idle arm, shoulder and hip animation (implemented; not recorded as a video); pointer eye contact; six facial expressions, Happy and cheek blush. No third-party character files are bundled. |
 | Music and mini-player | 5 original tracks; playback not browser-tested in this run |
 | Nightfall game | Playable Three.js vertical slice; not browser-tested in this run |
 | Downloads | Real server-built ZIP for originals, clips, music and user-owned files; tested (702 KB archive) |
 | Auth | Real scrypt passwords, HTTP-only session cookies; tested |
-| Member counter and 100k switch | Tested on the hosted database with 100,000 inserted members: counter 100,001, phase `premium`, timestamp and notice stored, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. No charge. Cleanup returned the real count to 0. |
+| Member counter and 800k switch | Tested on the hosted database with 800,000 inserted members: counter 800,001, phase `premium`, timestamp and notice stored, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. No charge. Cleanup returned the real count to 0. |
 | Windows EXE / macOS DMG | **Built** by GitHub Actions: portable EXE, setup EXE and arm64 DMG in `dist/` and the GitHub release |
 | iOS IPA | **Built** unsigned by GitHub Actions; an Apple certificate is needed to install it |
 | Vercel | **Live** at <https://miraveil.vercel.app>; the app reads and writes the Neon Postgres database, so accounts, sessions and the counter survive cold starts. Production register, session and theme writes were verified, then the test account was removed. Uploaded media is still ephemeral there. |

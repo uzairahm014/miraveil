@@ -6,6 +6,18 @@ export const dynamic = "force-dynamic";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
+function safeWallpaper(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  if (value.startsWith("/")) return value.slice(0, 500);
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.toString().slice(0, 500);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ theme: null });
@@ -24,7 +36,7 @@ export async function POST(request: Request) {
     accent: HEX.test(body.accent) ? body.accent : "#8b5cf6",
     accent2: HEX.test(body.accent2) ? body.accent2 : "#22d3ee",
     bg: HEX.test(body.bg) ? body.bg : "#05050a",
-    wallpaper: typeof body.wallpaper === "string" && body.wallpaper.startsWith("/") ? body.wallpaper.slice(0, 500) : null,
+    wallpaper: safeWallpaper(body.wallpaper),
     wallpaperKind: body.wallpaperKind === "video" ? "video" : body.wallpaperKind === "image" ? "image" : null,
     opacity: Math.min(0.85, Math.max(0, Number(body.opacity ?? 0.28))),
   };

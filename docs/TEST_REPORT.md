@@ -10,7 +10,7 @@ Run: 2026-12-09, Windows 11, Node 26.13.0. Database: hosted Neon Postgres (schem
 | Production build | `npm run build` | Success; all routes compiled |
 | Server start | `npm start` | Ready on 127.0.0.1:4310 |
 | Route and API smoke | `node scripts/smoke.mjs` | **41/41 passed** |
-| Automatic 100k switch | `node scripts/test-launch-switch.mjs` | **16/16 passed** on the hosted database |
+| Automatic 800k switch | `node scripts/test-launch-switch.mjs --allow-production` | **16/16 passed** on the hosted database |
 | Test-data cleanup | `node scripts/clean-tests.mjs` | 1 official account, 0 sessions, 2 official posts, 0 threads, 0 messages |
 | Member counter | `GET /api/growth` after cleanup | count 0, phase `free`, milestone 100000 |
 | GitHub CI | `.github/workflows/ci.yml` on `ef56f29` | Pass: Postgres 16 service, `db:seed`, build, server start, 41/41 smoke |
@@ -43,14 +43,14 @@ After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
 | Public feed API | 200 with the two official team posts |
 | Cleanup | 1 test account removed; counter returned to 0, phase `free` |
 
-## 100k switch test
+## 800k switch test
 
-`node scripts/test-launch-switch.mjs` inserts 100,000 temporary member rows on the hosted database, checks the switch, and removes them.
+`node scripts/test-launch-switch.mjs --allow-production` inserts 800,000 temporary member rows on the hosted database, checks the switch, and removes them.
 
 | Check | Result |
 | --- | --- |
-| 100,000 members inserted | Pass (~1.3 s) |
-| Counter after insert | 100,001 (includes the test member) |
+| 800,000 members inserted | Pass (8.5 s) |
+| Counter after insert | 800,001 (includes the test member) |
 | Phase | `premium` |
 | Switch timestamp and notice | Stored |
 | Founding account image quota | 120/day |
@@ -59,7 +59,7 @@ After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
 | New account batch ZIP | 402 |
 | Cleanup | Phase `free`, real count 0, no test sessions or companions |
 
-Nothing is charged. The switch only changes the advertised daily allowance and ZIP access after 100,000 real members.
+Nothing is charged. The switch only changes the advertised daily allowance and ZIP access after 800,000 real members.
 
 ## Browser checks (Chromium, local production server)
 
@@ -68,7 +68,9 @@ Nothing is charged. The switch only changes the advertised daily allowance and Z
 | Home | Rendered; live member counter showed the hosted count; no console errors |
 | Signup through the form | Account created and redirected home |
 | Settings signed in | Rendered; "Neon Tokyo" theme changed the accent to `#f472b6`; `POST /api/theme` returned 200 |
-| AI companion, 3D VRM | Sample VRM loaded upright and full-body; Happy expression rendered; blush sprites appeared on both cheeks |
+| Live wallpaper theme | Selected a live wallpaper; the MP4 returned HTTP 206 and played, `POST /api/theme` returned 200, and it was still applied after reload |
+| Theme upload | JPEG upload returned 201 and appeared in the account's uploads; `POST /api/theme` saved the background (200) |
+| AI companion, 3D VRM | Sample VRM loaded upright and full-body in the textured 3D room (city window, desk, bed, rug); idle bone animation implemented (screenshots confirm the room and poses; motion was not recorded); Happy expression rendered; blush sprites appeared on both cheeks |
 | Companion chat | "hello Yoru" returned a reply labelled `SCRIPTED LINE — NOT AI-GENERATED`; no model was connected |
 | Companion action | Eat button posted to `/api/ai/companion` (200) and the needs view updated |
 | Community feed | Team posts appeared; the earlier `column "likes" does not exist` banner is gone |
@@ -76,6 +78,7 @@ Nothing is charged. The switch only changes the advertised daily allowance and Z
 | Messages | Existing DM appeared, opened in the two-pane desktop layout and showed the sent message; no console errors |
 | Library | Signed-in empty state and tabs rendered at desktop width |
 | Mobile companion and community | Rendered at ~660 px with bottom navigation; companion idle question and routine strip no longer overlap |
+| 800k copy | Sidebar badge shows `800k`; `/api/growth` returns milestone 800000 |
 
 ## Fixes made in this pass
 
@@ -87,6 +90,9 @@ Nothing is charged. The switch only changes the advertised daily allowance and Z
 - Moved the companion idle question and routine strip into normal flow to stop overlap.
 - Replaced the DOM blush overlay with 3D sprites anchored to the head bone.
 - Extended `clean-tests.mjs` to remove `verify_*` accounts and threads with fewer than two members.
+- Raised the automatic switch from 100,000 to 800,000 members and re-ran the hosted test with 800,000 temporary rows.
+- Added live wallpapers and external video URLs as selectable theme backgrounds, and allowed saved themes to reference HTTPS media.
+- Built a textured 3D companion room and added idle arm, shoulder, hip and eye-contact animation to imported VRMs.
 
 ## Failed
 
@@ -113,7 +119,7 @@ npm run db:seed
 npm run build
 npm start
 node scripts/smoke.mjs
-node scripts/test-launch-switch.mjs
+node scripts/test-launch-switch.mjs --allow-production
 node scripts/clean-tests.mjs
 ```
 

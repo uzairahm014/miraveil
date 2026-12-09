@@ -11,7 +11,7 @@ npm run db:seed        # apply schema + load db/catalogue.json into Postgres
 npm run db:migrate     # schema only
 npm run db:export      # refresh the committed catalogue snapshot
 npm run clean:tests    # remove tester/verify/persist/switch/stress accounts
-npm run test:launch    # 16-check hosted-database 100k switch test
+npm run test:launch -- --allow-production  # 16-check 800k switch test (temp rows)
 npm run validate:media # sample-link script if present
 npm run music          # regenerate original tracks (needs ffmpeg)
 node scripts/make-clips.mjs

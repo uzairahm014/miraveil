@@ -23,13 +23,13 @@
 7. **AI** — built; needs the user's model endpoint.
 8. **Game** — playable Three.js vertical slice; Blender assets generated; Unreal blocked.
 9. **Applications** — source and CI workflows; EXE, DMG and unsigned IPA built by GitHub Actions.
-10. **Testing** — typecheck, build, 41 route/API checks, 16-check hosted 100k test, browser review of the VRM companion and signed-in pages.
+10. **Testing** — typecheck, build, 41 route/API checks, 16-check hosted 800k test, browser review of the VRM companion and signed-in pages.
 11. **Release** — source ZIP, checksums, GitHub push, Vercel production deploy.
 
 ## Scope decisions
 
 - Official streaming links only. No unlicensed episode hosting or downloads.
 - The supplied live-wallpaper CSV is an index; third-party files are linked, not rehosted.
-- All features are free during growth. The 100,000-member switch is public and automatic, not hidden.
+- All features are free during growth. The 800,000-member switch is public and automatic, not hidden.
 - "Uncensored" image generation is not offered. Safety filters stay on.
 - Production uses Neon Postgres. Uploaded media still needs object storage and is stated as ephemeral on Vercel.
