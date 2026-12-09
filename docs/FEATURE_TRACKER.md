@@ -31,7 +31,7 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | Image generation | Free safe-mode generation, daily quota | Implemented, not fully tested | Real Pollinations request returned a JPEG during development |
 | Uncensored generation | — | Not offered | Safety filters stay on; the UI says so |
 | AI companion | Creation, SVG character, needs, routine, chat, persistence, relationship, outfits, accessories, idle questions | Implemented, not fully tested | Scripted lines labelled when no model is connected |
-| AI companion | 3D VRM library and import | Implemented, not fully tested | Local IndexedDB library, drag/zoom, blink and six expressions; one sample VRM loaded earlier, but the final camera/framing and CSS blush were not visually confirmed in this pass |
+| AI companion | 3D VRM library and import | Implemented, not fully tested | Local IndexedDB library, drag/zoom, blink and six expressions. VRM 0.x models receive the standard 180° rotation; the final view and CSS blush still need a visual pass |
 | SEO | Sitemap, robots, canonical metadata, generated share image | Complete and tested | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` return 200; Search Console verification and ad budget still need the owner |
 | Computer control | Approved local commands | In progress | Local CLI with allowlist only; no browser control of the OS |
 | Create your own anime | Pipeline design | Coming soon | No fake generate buttons |

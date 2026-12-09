@@ -80,6 +80,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const messageInput = useRef<HTMLInputElement>(null);
   const [idleAsk, setIdleAsk] = useState<string | null>(null);
   const idleCount = useRef(0);
 
@@ -414,8 +415,14 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
                 </p>
                 <p className="mt-1">{idleAsk}</p>
                 <div className="mt-2 flex gap-2">
-                  <button className="chip chip-accent" onClick={() => void talk(idleAsk)}>
-                    Answer
+                  <button
+                    className="chip chip-accent"
+                    onClick={() => {
+                      setMessage("");
+                      messageInput.current?.focus();
+                    }}
+                  >
+                    Reply
                   </button>
                   <button className="chip" onClick={() => setIdleAsk(null)}>
                     Later
@@ -506,6 +513,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
 
             <div className="flex items-end gap-2 border-t border-white/[0.07] p-3">
               <input
+                ref={messageInput}
                 className="input py-2.5 text-[0.82rem]"
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}

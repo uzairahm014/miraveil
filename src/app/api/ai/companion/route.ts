@@ -1,6 +1,7 @@
 import { getSessionUser } from "@/lib/auth";
 import {
   AiError,
+  clearMessages,
   completeChat,
   getMessages,
   jsonError,
@@ -157,6 +158,7 @@ export async function POST(request: Request) {
         hasModel: Boolean(connection),
       });
     } else if (action === "reset") {
+      clearMessages(user.id, "companion");
       deleteCompanion(user.id);
       return Response.json({ companion: null, hasModel: Boolean(resolveActiveConnection(user.id)) });
     } else {

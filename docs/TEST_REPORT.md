@@ -54,6 +54,8 @@ All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/m
 | Automatic 100k switch | Pass: temporary copy with 100,002 users; `/api/growth` returned phase `premium`; `launch_phase_changed_at` and `launch_notice` written |
 | Signed-in `/settings` and `/ai/companion` | Pass by HTTP with a real session cookie (200, full server HTML) |
 | VRM viewer final framing and blush | Not visually confirmed. The browser tab was hidden and stayed on the loading fallback, so no screenshot review was possible. |
+| Audit fixes | VRM 0.x rotation now uses `VRMUtils.rotateVRM0`; idle questions focus the reply box instead of sending the question; companion reset also clears the chat thread. Typecheck, build and the 38-check smoke pass again. |
+| Seed cleanliness | After cleaning the test accounts, the local counter returned 1 (official account only). Production was rebuilt with that clean seed. |
 
 ## Failed
 

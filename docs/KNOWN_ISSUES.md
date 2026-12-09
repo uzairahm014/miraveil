@@ -18,6 +18,6 @@
 16. **Moderation.** Reports and blocks exist. A full human moderation queue is not built.
 17. **Test coverage.** 38 route/API smoke checks passed. Real browser interaction for the editor export, game WebGL, audio, DM, uploads and mobile breakpoints remains untested.
 18. **Brand clearance.** Preliminary name checks only. Formal UKIPO/WIPO clearance and domain purchase are still required.
-19. **VRM visual state.** One sample VRM rendered, then an orientation/camera change left the viewer blank. The latest patch centres the model and faces the camera, but the final view and the CSS blush overlay were not visually confirmed. Imported VRMs live in IndexedDB for one browser only.
+19. **VRM visual state.** One sample VRM rendered, then an orientation/camera change left the viewer blank. The latest patch centres the model and uses `VRMUtils.rotateVRM0` so VRM 0.x faces the camera, but the final view and the CSS blush overlay were not visually confirmed. Imported VRMs live in IndexedDB for one browser only.
 20. **No bundled VRM library.** A large licensed character library cannot be redistributed. The app ships no third-party character files; users import their own `.vrm`.
 21. **Companion movement.** The 3D avatar blinks, sways and changes expression. It does not walk, eat, sleep or sit on a windowsill as an animation. Those states are shown by the routine and needs, not by skeletal animation.

@@ -34,14 +34,13 @@ export type PremiumAccess = {
   reason: string | null;
 };
 
-export function launchPhase(): "free" | "premium" {
+export function launchPhase(knownCount?: number): "free" | "premium" {
   const stored = getMeta("launch_phase");
   if (stored === "premium") return "premium";
 
   // Count here as well as in /api/growth. A bulk import or a restored database
   // must not leave the paid phase asleep until somebody opens the counter.
-  const row = get<{ c: number }>("SELECT COUNT(*) AS c FROM users");
-  const count = Number(row?.c ?? 0);
+  const count = knownCount ?? Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM users")?.c ?? 0);
   if (count < MILESTONE) return "free";
 
   const now = new Date().toISOString();

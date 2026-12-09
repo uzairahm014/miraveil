@@ -24,7 +24,7 @@ export function memberCount(): number {
 
 export function getGrowth(): Growth {
   const count = memberCount();
-  const phase = launchPhase();
+  const phase = launchPhase(count);
   const reachedAt = getMeta("launch_phase_changed_at");
   return {
     count,

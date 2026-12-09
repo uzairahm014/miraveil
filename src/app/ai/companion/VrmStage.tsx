@@ -122,6 +122,9 @@ export default function VrmStage({
         }
 
         vrm.scene.rotation.y = 0;
+        // VRM 0.x uses the opposite forward axis. The helper applies the 180°
+        // turn only when metaVersion is "0"; VRM 1 files are left as they are.
+        VRMUtils.rotateVRM0(vrm as never);
         vrm.scene.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(vrm.scene);
         const size = box.getSize(new THREE.Vector3());

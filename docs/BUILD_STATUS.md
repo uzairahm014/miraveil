@@ -11,7 +11,7 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Automatic 100k switch | **Pass** on a copy with 100,002 users: `/api/growth` returned `phase: premium`, and the timestamp and notice were written |
 | Signed-in server render | **Pass** by HTTP: `/settings` and `/ai/companion` returned 200 with a real session cookie |
 | VRM viewer | **Not visually confirmed** after the last camera/framing patch; one sample VRM did render earlier |
-| Database seed | **Pass**, 140 anime, 96 manga, 1,790 live wallpapers + 4 original stills |
+| Database seed | **Pass**, 140 anime, 96 manga, 1,790 live wallpapers + 4 original stills; production seed has one official account and no test sessions |
 | ZIP download | **Pass**, 702,829 bytes, valid ZIP magic |
 | Auth register/login/me | **Pass** for register and session; login route smoke-tested by code path, not separately |
 | AniList live detail | **Pass** (page 200; response served) |

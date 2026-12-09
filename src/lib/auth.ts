@@ -103,11 +103,3 @@ export function publicUser(user: User) {
     createdAt: user.created_at,
   };
 }
-
-export const FREE_IMAGE_QUOTA = 6;
-export const PREMIUM_IMAGE_QUOTA = 120;
-
-export function imageQuota(_plan: string): number {
-  // Everything is free during the growth phase. The plan changes automatically at 100,000 members.
-  return PREMIUM_IMAGE_QUOTA;
-}
