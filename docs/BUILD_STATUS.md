@@ -18,7 +18,7 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Audio playback | **Not run** |
 | Mobile layouts | **Not run** at each breakpoint; responsive CSS is present |
 | Windows EXE / macOS DMG | **Built by GitHub Actions** — portable EXE, setup EXE and arm64 DMG downloaded and checksummed |
-| iOS IPA | **Building** — unsigned workflow; needs signing to install |
+| iOS IPA | **Built by GitHub Actions** — unsigned IPA (176 KB); needs signing to install |
 | Vercel production | **Live** at <https://miraveil.vercel.app>; home, anime, wallpapers, game and growth API returned 200 |
 | Serverless persistence | **Not durable** — database resets on cold start; see `KNOWN_ISSUES.md` |
 | Local visual check | **Pass** — styled homepage viewed in the browser at 1440px and 660px-wide panel |

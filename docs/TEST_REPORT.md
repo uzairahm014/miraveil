@@ -31,7 +31,7 @@ Run: 2026-12-09, Windows 11, Node 26.13.0.
 | Release package workflow | `.github/workflows/release.yml` | Pass; source ZIP and checksums verified |
 | Windows desktop build | `.github/workflows/desktop.yml` | Pass; portable EXE and setup EXE produced |
 | macOS desktop build | `.github/workflows/desktop.yml` | Pass; arm64 DMG produced |
-| iOS build | `.github/workflows/ios.yml` | Queued on a macOS runner; see the Actions tab |
+| iOS build | `.github/workflows/ios.yml` | Pass on the Intel macOS runner; unsigned IPA produced |
 
 All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/manga`, `/wallpapers`, `/wallpapers/live`, `/clips`, `/music`, `/editor`, `/games`, `/games/nightfall`, `/community`, `/messages`, `/ai`, `/ai/companion`, `/settings`, `/pricing`, `/library`, `/downloads`, `/studio`, `/studio/anime`, `/login`, `/signup`, anime detail, anime watch.
 
