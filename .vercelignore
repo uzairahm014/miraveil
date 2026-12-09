@@ -1,0 +1,7 @@
+dist
+screenshots
+desktop
+ios
+game/blender
+*.log
+*.tsbuildinfo
