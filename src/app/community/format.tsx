@@ -55,7 +55,8 @@ export function BodyText({ text, className = "" }: { text: string; className?: s
 }
 
 export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const res = await fetch(url, { cache: method === "GET" ? "no-store" : undefined, ...init });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;

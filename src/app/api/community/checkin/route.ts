@@ -10,8 +10,8 @@ export async function POST() {
       return Response.json({ error: "Wait a moment, then try again." }, { status: 429 });
     }
     const today = new Date().toISOString().slice(0, 10);
-    const awarded = awardPoints(user.id, "checkin", 5, "Daily check-in", today);
-    return Response.json({ awarded, points: awarded ? 5 : 0, rewards: rewardsFor(user.id) });
+    const awarded = await awardPoints(user.id, "checkin", 5, "Daily check-in", today);
+    return Response.json({ awarded, points: awarded ? 5 : 0, rewards: await rewardsFor(user.id) });
   } catch (error) {
     return jsonError(error);
   }

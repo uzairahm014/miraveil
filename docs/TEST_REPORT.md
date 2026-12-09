@@ -1,83 +1,105 @@
 # Test report
 
-Run: 2026-12-09, Windows 11, Node 26.13.0.
+Run: 2026-12-09, Windows 11, Node 26.13.0. Database: hosted Neon Postgres (schema v3).
 
-## Passed
+## Final automated checks
 
 | Check | Command | Result |
 | --- | --- | --- |
-| TypeScript | `npx tsc --noEmit` | 0 errors |
+| TypeScript | `npx tsc --noEmit` (after removing `tsconfig.tsbuildinfo`) | 0 errors |
 | Production build | `npm run build` | Success; all routes compiled |
-| Server start | `npm start` | Ready in 230 ms on 127.0.0.1:4310 |
-| Route smoke | `node scripts/smoke.mjs` | 38/38 passed |
-| Account creation | POST `/api/auth/register` | 201, session cookie set |
-| Session read | GET `/api/auth/me` | 200 |
-| Watchlist write | POST `/api/watchlist` | 200 |
-| Progress write | POST `/api/progress` | 200 |
-| Data export | GET `/api/account/export` | 200 JSON attachment |
-| Theme save | POST `/api/theme` | 200 |
-| Global search | GET `/api/search?q=one` | 200, real anime hits |
-| Growth counter | GET `/api/growth` | 200, real count, phase `free` |
-| Growth tick | GET `/api/growth/tick` | 200, no premature switch |
-| Batch ZIP | POST `/api/downloads/zip` | 200, 702,829 bytes, `PK` magic |
-| Static originals | GET `/wallpapers?kind=static` | 4 originals rendered |
-| AniList detail cache | GET `/anime/21` | 200 |
-| 404 | GET `/does-not-exist` | 404 page |
-| Local browser view | Chromium at 127.0.0.1:4310 | Styled homepage, counter `1`, navigation and hero rendered; earlier blank view was a stale server process, fixed by restarting |
-| Vercel home | GET `https://miraveil.vercel.app/` | 200 |
-| Vercel anime, wallpapers, game | GET each route | 200 |
-| Vercel growth API | GET `/api/growth` | 200, count 1, phase `free` |
-| GitHub CI | `.github/workflows/ci.yml` | Pass after fixing the fresh-database wallpaper import |
-| Release package workflow | `.github/workflows/release.yml` | Pass; source ZIP and checksums verified |
-| Windows desktop build | `.github/workflows/desktop.yml` | Pass; portable EXE and setup EXE produced |
-| macOS desktop build | `.github/workflows/desktop.yml` | Pass; arm64 DMG produced |
-| iOS build | `.github/workflows/ios.yml` | Pass on the Intel macOS runner; unsigned IPA produced |
+| Server start | `npm start` | Ready on 127.0.0.1:4310 |
+| Route and API smoke | `node scripts/smoke.mjs` | **41/41 passed** |
+| Automatic 100k switch | `node scripts/test-launch-switch.mjs` | **16/16 passed** on the hosted database |
+| Test-data cleanup | `node scripts/clean-tests.mjs` | 1 official account, 0 sessions, 2 official posts, 0 threads, 0 messages |
+| Member counter | `GET /api/growth` after cleanup | count 0, phase `free`, milestone 100000 |
 
-All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/manga`, `/wallpapers`, `/wallpapers/live`, `/clips`, `/music`, `/editor`, `/games`, `/games/nightfall`, `/community`, `/messages`, `/ai`, `/ai/companion`, `/settings`, `/pricing`, `/library`, `/downloads`, `/studio`, `/studio/anime`, `/login`, `/signup`, anime detail, anime watch.
+The smoke test now reads every page body and fails on PostgreSQL error text (`column ... does not exist`, `relation ... does not exist`, syntax errors, invalid input, missing `DATABASE_URL`). It covers 41 checks including `/community` trending and following tabs, `/u/miraveil`, search, growth, growth tick, register, session, watchlist, progress, library, account export, theme, community feed, batch ZIP and static originals.
 
-## Module-level checks reported by the build agents
-
-- Wallpapers: 1,790 live rows in SQL, four sampled media URLs returned HTTP 206 with correct MIME; importer repaired.
-- Manga: CBZ parser test with a real ZIP returned three images in natural order; PDF/CBR refused.
-- Editor: keyframe easing, speed curves, 14 presets, template round-trip, project SQL CRUD.
-- Community: 10 SQLite permission and points checks passed.
-- AI: real Pollinations image returned JPEG; CLI allowlist and path-traversal refusal exercised.
-- Game: save round-trip and validation passed; GLB header checked; Blender 5.3 ran the asset script headless (907 KB GLB).
-
-## Latest verification after the premium and VRM changes
+## Database durability
 
 | Check | Result |
 | --- | --- |
-| `npx tsc --noEmit` | Pass, 0 errors |
-| `npm run build` | Pass |
-| `node scripts/smoke.mjs` | Pass, 38/38 |
-| Automatic 100k switch | Pass: temporary copy with 100,002 users; `/api/growth` returned phase `premium`; `launch_phase_changed_at` and `launch_notice` written |
-| Signed-in `/settings` and `/ai/companion` | Pass by HTTP with a real session cookie (200, full server HTML) |
-| VRM viewer final framing and blush | Not visually confirmed. The browser tab was hidden and stayed on the loading fallback, so no screenshot review was possible. |
-| Audit fixes | VRM 0.x rotation now uses `VRMUtils.rotateVRM0`; idle questions focus the reply box instead of sending the question; companion reset also clears the chat thread. Typecheck, build and the 38-check smoke pass again. |
-| Seed cleanliness | After cleaning the test accounts, the local counter returned 1 (official account only). Production was rebuilt with that clean seed. |
+| Hosted schema applied | Pass: `meta` schema version 3 |
+| Catalogue seeded | Pass: 140 anime, 96 manga, 1,794 live wallpapers |
+| Real members after cleanup | 0 (official `miraveil` team account is excluded from the public count) |
+| Session survives server restart | Pass: `/api/auth/me` returned the same user after stopping and restarting the Node server against the hosted database |
+| Account, watchlist, progress and theme writes | Pass against the hosted database |
+| Community like write and read | Pass: count and `liked` state persisted after reload |
+| DM create, send and read | Pass: thread `201`, message `201`, thread GET returned the message with the sender |
+
+## 100k switch test
+
+`node scripts/test-launch-switch.mjs` inserts 100,000 temporary member rows on the hosted database, checks the switch, and removes them.
+
+| Check | Result |
+| --- | --- |
+| 100,000 members inserted | Pass (~1.3 s) |
+| Counter after insert | 100,001 (includes the test member) |
+| Phase | `premium` |
+| Switch timestamp and notice | Stored |
+| Founding account image quota | 120/day |
+| New account image quota | 10/day |
+| Founding account batch ZIP | 200 |
+| New account batch ZIP | 402 |
+| Cleanup | Phase `free`, real count 0, no test sessions or companions |
+
+Nothing is charged. The switch only changes the advertised daily allowance and ZIP access after 100,000 real members.
+
+## Browser checks (Chromium, local production server)
+
+| Page or action | Result |
+| --- | --- |
+| Home | Rendered; live member counter showed the hosted count; no console errors |
+| Signup through the form | Account created and redirected home |
+| Settings signed in | Rendered; "Neon Tokyo" theme changed the accent to `#f472b6`; `POST /api/theme` returned 200 |
+| AI companion, 3D VRM | Sample VRM loaded upright and full-body; Happy expression rendered; blush sprites appeared on both cheeks |
+| Companion chat | "hello Yoru" returned a reply labelled `SCRIPTED LINE — NOT AI-GENERATED`; no model was connected |
+| Companion action | Eat button posted to `/api/ai/companion` (200) and the needs view updated |
+| Community feed | Team posts appeared; the earlier `column "likes" does not exist` banner is gone |
+| Community like | Like toggled 0 → 1 → 0 in place and persisted after reload |
+| Messages | Existing DM appeared, opened in the two-pane desktop layout and showed the sent message; no console errors |
+| Library | Signed-in empty state and tabs rendered at desktop width |
+| Mobile companion and community | Rendered at ~660 px with bottom navigation; companion idle question and routine strip no longer overlap |
+
+## Fixes made in this pass
+
+- Moved the whole data layer from `node:sqlite` to async PostgreSQL (`pg` Pool), including accounts, sessions, community, messages, editor projects, AI, companion, game saves and the member counter.
+- Added `db/schema.pg.sql` (v3) and `scripts/migrate.mjs` with `--seed` and `--clean-tests`.
+- Fixed PostgreSQL `ORDER BY` aliases in the community trending query (aliases are not visible inside an expression).
+- Disabled client caching for community API reads so likes and counts are fresh after navigation.
+- Awaited `ensureTeamAccount()` on the community page.
+- Moved the companion idle question and routine strip into normal flow to stop overlap.
+- Replaced the DOM blush overlay with 3D sprites anchored to the head bone.
+- Extended `clean-tests.mjs` to remove `verify_*` accounts and threads with fewer than two members.
 
 ## Failed
 
-None in the final smoke run.
+None in the final automated runs.
 
 ## Not tested (honest gaps)
 
-- Browser interaction for the editor export, game rendering/input, audio playback, DM polling, upload round-trip, and every mobile breakpoint.
-- Login was exercised by code review and the register/session pair; a separate login request was not run in the final smoke.
-- The PC PowerShell script was generated but not executed on Windows in this run.
-- Windows EXE and macOS DMG were built on GitHub runners, not on this machine. The iOS IPA was still queued at the end of this run.
-- Vercel reads were validated. Writes were not, and they are not durable on the serverless preview.
-- The latest companion 3D view and blush overlay were not visually reviewed. The model loaded in an earlier build; the final camera and CSS overlay still need a human look.
+- Editor export via MediaRecorder, and importing real media into a project.
+- Nightfall WebGL gameplay, input, quests and saves in the browser (saves are API-tested).
+- Music and clip playback in the browser.
+- Upload round-trip through the UI and object storage; uploads remain local-filesystem only.
+- Group DMs, message attachments, typing indicators and read receipts in the browser.
+- Every mobile breakpoint and tablet layout; only ~660 px and desktop widths were viewed.
+- The Windows PowerShell theme pack was generated but not executed.
+- Vercel cold-start behaviour was not directly observed; durability was verified by restarting a Node server against the same hosted database.
+- Google Search Console verification, indexing requests and advertising need the owner's account and budget.
 
 ## How to repeat
 
 ```bash
 cd afterhour
-npm run seed && npm run import:wallpapers && node scripts/import-originals.mjs
+# .env.local must contain DATABASE_URL (Neon or local Postgres)
+npm run db:seed
 npm run build
-npm start &
+npm start
 node scripts/smoke.mjs
+node scripts/test-launch-switch.mjs
+node scripts/clean-tests.mjs
 ```
 
-The smoke test creates one account with a random handle in the local database. It does not delete that account. Remove `data/afterhour.db` to reset local data, then re-run the seeds.
+The smoke test creates one `tester_*` account; `clean-tests.mjs` removes it, all `verify_*`/`persist_*`/`switch_*`/`stress_*` accounts and empty threads.

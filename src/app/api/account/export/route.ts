@@ -8,6 +8,36 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
+  const [
+    animeList,
+    progress,
+    mangaProgress,
+    favourites,
+    posts,
+    comments,
+    messages,
+    library,
+    projects,
+    theme,
+    aiMessages,
+    companion,
+    imageJobs,
+  ] = await Promise.all([
+    all("SELECT * FROM watchlist WHERE user_id = ?", user.id),
+    all("SELECT * FROM progress WHERE user_id = ?", user.id),
+    all("SELECT * FROM manga_progress WHERE user_id = ?", user.id),
+    all("SELECT * FROM favourites WHERE user_id = ?", user.id),
+    all("SELECT * FROM posts WHERE user_id = ?", user.id),
+    all("SELECT * FROM comments WHERE user_id = ?", user.id),
+    all("SELECT * FROM messages WHERE sender_id = ?", user.id),
+    all("SELECT * FROM library_items WHERE user_id = ?", user.id),
+    all("SELECT id, name, updated_at, created_at FROM editor_projects WHERE user_id = ?", user.id),
+    get("SELECT config, updated_at FROM themes WHERE user_id = ?", user.id),
+    all("SELECT role, content, created_at FROM ai_messages WHERE user_id = ?", user.id),
+    get("SELECT name, config, state, updated_at FROM companions WHERE user_id = ?", user.id),
+    all("SELECT prompt, status, url, created_at FROM image_jobs WHERE user_id = ?", user.id),
+  ]);
+
   const payload = {
     exportedAt: new Date().toISOString(),
     account: {
@@ -20,19 +50,19 @@ export async function GET() {
       points: user.points,
       createdAt: user.created_at,
     },
-    animeList: all("SELECT * FROM watchlist WHERE user_id = ?", user.id),
-    progress: all("SELECT * FROM progress WHERE user_id = ?", user.id),
-    mangaProgress: all("SELECT * FROM manga_progress WHERE user_id = ?", user.id),
-    favourites: all("SELECT * FROM favourites WHERE user_id = ?", user.id),
-    posts: all("SELECT * FROM posts WHERE user_id = ?", user.id),
-    comments: all("SELECT * FROM comments WHERE user_id = ?", user.id),
-    messages: all("SELECT * FROM messages WHERE sender_id = ?", user.id),
-    library: all("SELECT * FROM library_items WHERE user_id = ?", user.id),
-    projects: all("SELECT id, name, updated_at, created_at FROM editor_projects WHERE user_id = ?", user.id),
-    theme: get("SELECT config, updated_at FROM themes WHERE user_id = ?", user.id) ?? null,
-    aiMessages: all("SELECT role, content, created_at FROM ai_messages WHERE user_id = ?", user.id),
-    companion: get("SELECT name, config, state, updated_at FROM companions WHERE user_id = ?", user.id) ?? null,
-    imageJobs: all("SELECT prompt, status, url, created_at FROM image_jobs WHERE user_id = ?", user.id),
+    animeList,
+    progress,
+    mangaProgress,
+    favourites,
+    posts,
+    comments,
+    messages,
+    library,
+    projects,
+    theme: theme ?? null,
+    aiMessages,
+    companion: companion ?? null,
+    imageJobs,
   };
 
   return new NextResponse(JSON.stringify(payload, null, 2), {

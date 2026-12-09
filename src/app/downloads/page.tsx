@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, ExternalLink, ShieldCheck, Film, Music2, Image as ImageIcon, Sparkles, Upload } from "lucide-react";
-import { all, get } from "@/lib/db";
+import { all } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import DownloadManager, { type DownloadItem } from "@/components/downloads/DownloadManager";
 import clips from "@/data/clips.json";
@@ -14,7 +14,7 @@ export default async function DownloadsPage() {
   const user = await getSessionUser();
   const items: DownloadItem[] = [];
 
-  const originals = all<{ id: string; title: string; kind: string; thumb_url: string | null; video_url: string | null }>(
+  const originals = await all<{ id: string; title: string; kind: string; thumb_url: string | null; video_url: string | null }>(
     "SELECT id, title, kind, thumb_url, video_url FROM wallpapers WHERE origin = 'miraveil-original' ORDER BY featured DESC",
   );
   for (const item of originals) {
@@ -29,7 +29,7 @@ export default async function DownloadsPage() {
   }
 
   if (user) {
-    const uploads = all<{ id: string; title: string; kind: string }>(
+    const uploads = await all<{ id: string; title: string; kind: string }>(
       "SELECT id, title, kind FROM wallpapers WHERE origin = 'upload' AND uploaded_by = ? ORDER BY created_at DESC",
       user.id,
     );
@@ -44,7 +44,7 @@ export default async function DownloadsPage() {
       });
     }
 
-    const generated = all<{ id: string; prompt: string; url: string | null }>(
+    const generated = await all<{ id: string; prompt: string; url: string | null }>(
       "SELECT id, prompt, url FROM image_jobs WHERE user_id = ? AND status = 'complete' AND url LIKE '/generated/%' ORDER BY created_at DESC LIMIT 40",
       user.id,
     );
@@ -82,7 +82,7 @@ export default async function DownloadsPage() {
     });
   }
 
-  const providerRows = all<{ id: number; title: string; title_english: string | null; streaming: string }>(
+  const providerRows = await all<{ id: number; title: string; title_english: string | null; streaming: string }>(
     "SELECT id, title, title_english, streaming FROM anime WHERE streaming LIKE '%http%' ORDER BY popularity DESC LIMIT 5",
   );
 

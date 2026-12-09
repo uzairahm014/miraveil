@@ -10,7 +10,7 @@ import {
   normaliseFilters,
   SORT_OPTIONS,
 } from "./queries";
-import { formatCount, mangaTitle, statusLabel } from "@/lib/manga";
+import { formatCount, mangaTitle, statusLabel, type MangaSummary } from "@/lib/manga";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ function pageHref(filters: ReturnType<typeof normaliseFilters>, page: number) {
   return `/manga${query ? `?${query}` : ""}`;
 }
 
-function MangaCard({ manga, index }: { manga: ReturnType<typeof listManga>["items"][number]; index: number }) {
+function MangaCard({ manga, index }: { manga: MangaSummary; index: number }) {
   return (
     <Link href={`/manga/${manga.id}`} className="media-card group reveal" style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}>
       <div className="poster glow-ring">
@@ -74,11 +74,13 @@ export default async function MangaPage({
 }) {
   const params = await searchParams;
   const filters = normaliseFilters(params);
-  const { items, total, pages } = listManga(filters);
+  const [{ items, total, pages }, genres, featured, count] = await Promise.all([
+    listManga(filters),
+    getGenres(),
+    featuredManga(),
+    catalogueCount(),
+  ]);
   const currentPage = Math.min(filters.page, pages);
-  const genres = getGenres();
-  const featured = featuredManga();
-  const count = catalogueCount();
 
   return (
     <div className="pt-4">

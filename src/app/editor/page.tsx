@@ -12,12 +12,18 @@ export const metadata = {
 
 export default async function EditorPage() {
   const user = await getSessionUser();
-  const projects: ProjectSummary[] = user
-    ? all<{ id: string; name: string; thumb: string | null; updated_at: string }>(
+  const rows = user
+    ? await all<{ id: string; name: string; thumb: string | null; updated_at: string }>(
         "SELECT id, name, thumb, updated_at FROM editor_projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 40",
         user.id,
-      ).map((row) => ({ id: row.id, name: row.name, thumb: row.thumb, updatedAt: row.updated_at }))
+      )
     : [];
+  const projects: ProjectSummary[] = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    thumb: row.thumb,
+    updatedAt: row.updated_at,
+  }));
 
   return <EditorDashboard signedIn={Boolean(user)} initialProjects={projects} />;
 }

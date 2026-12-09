@@ -45,10 +45,12 @@ export default function VrmStage({
   const mount = useRef<HTMLDivElement>(null);
   const vrmRef = useRef<VrmCore | null>(null);
   const expressionRef = useRef(expression);
+  const blushRef = useRef(blush);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   expressionRef.current = expression;
+  blushRef.current = blush;
 
   useEffect(() => {
     const host = mount.current;
@@ -95,6 +97,39 @@ export default function VrmStage({
     floor.position.y = 0.001;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    // Cheek blush is drawn in the 3D scene, not at a fixed page position, so it
+    // follows the head bone for every imported model.
+    const MODEL_HEIGHT = 1.66;
+    const blushCanvas = document.createElement("canvas");
+    blushCanvas.width = 128;
+    blushCanvas.height = 128;
+    const blushContext = blushCanvas.getContext("2d");
+    if (blushContext) {
+      const gradient = blushContext.createRadialGradient(64, 64, 3, 64, 64, 62);
+      gradient.addColorStop(0, "rgba(255, 128, 158, 0.95)");
+      gradient.addColorStop(0.55, "rgba(255, 96, 140, 0.5)");
+      gradient.addColorStop(1, "rgba(255, 96, 140, 0)");
+      blushContext.fillStyle = gradient;
+      blushContext.fillRect(0, 0, 128, 128);
+    }
+    const blushTexture = new THREE.CanvasTexture(blushCanvas);
+    blushTexture.colorSpace = THREE.SRGBColorSpace;
+    const blushMaterial = new THREE.SpriteMaterial({
+      map: blushTexture,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const blushSprites = [-1, 1].map(() => {
+      const sprite = new THREE.Sprite(blushMaterial);
+      sprite.renderOrder = 30;
+      sprite.scale.setScalar(MODEL_HEIGHT * 0.032);
+      sprite.visible = false;
+      scene.add(sprite);
+      return sprite;
+    });
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -170,6 +205,8 @@ export default function VrmStage({
 
     const clock = new THREE.Clock();
     let lastExpression = "";
+    const headWorld = new THREE.Vector3();
+    const headQuaternion = new THREE.Quaternion();
 
     function animate() {
       frame = requestAnimationFrame(animate);
@@ -205,6 +242,26 @@ export default function VrmStage({
           }
         }
         vrm.update(dt);
+
+        const blushHead = head();
+        if (blushHead) {
+          blushHead.updateWorldMatrix(true, false);
+          blushHead.getWorldPosition(headWorld);
+          blushHead.getWorldQuaternion(headQuaternion);
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(headQuaternion);
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(headQuaternion);
+          const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(headQuaternion);
+          for (let index = 0; index < blushSprites.length; index++) {
+            blushSprites[index].position
+              .copy(headWorld)
+              .addScaledVector(up, MODEL_HEIGHT * 0.04)
+              .addScaledVector(forward, MODEL_HEIGHT * 0.055)
+              .addScaledVector(right, (index === 0 ? -1 : 1) * MODEL_HEIGHT * 0.031);
+          }
+          const opacity = blushRef.current * 0.95;
+          blushMaterial.opacity = opacity;
+          for (const sprite of blushSprites) sprite.visible = opacity > 0.02;
+        }
       }
       renderer.render(scene, camera);
     }
@@ -258,6 +315,8 @@ export default function VrmStage({
       host.removeEventListener("pointercancel", up);
       host.removeEventListener("wheel", wheel);
       vrmRef.current = null;
+      blushMaterial.dispose();
+      blushTexture.dispose();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry?.dispose();
@@ -278,14 +337,6 @@ export default function VrmStage({
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[20px] border border-white/[0.08] bg-[radial-gradient(circle_at_50%_12%,#1c1740_0%,#090812_58%,#05050a_100%)]">
       <div ref={mount} className="absolute inset-0 touch-none" aria-label={`${name} in 3D`} />
-      <div
-        className="pointer-events-none absolute left-1/2 top-[32%] flex -translate-x-1/2 gap-[4.6rem] transition-opacity duration-500"
-        style={{ opacity: blush }}
-        aria-hidden
-      >
-        <span className="h-3 w-5 rounded-full bg-[#fb7185] blur-[5px]" />
-        <span className="h-3 w-5 rounded-full bg-[#fb7185] blur-[5px]" />
-      </div>
       {!ready && !failed && (
         <div className="absolute inset-0 grid place-items-center">
           <div className="flex flex-col items-center gap-3">

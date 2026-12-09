@@ -109,24 +109,12 @@ declare global {
   var __mvRate: Map<string, number[]> | undefined;
 }
 
-export function ensureSocialSchema() {
-  if (globalThis.__mvSocialReady) return;
-  run(`CREATE TABLE IF NOT EXISTS profile_settings (
-    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    private INTEGER NOT NULL DEFAULT 0,
-    favourite_anime_id INTEGER,
-    updated_at TEXT NOT NULL
-  )`);
-  run(`CREATE TABLE IF NOT EXISTS post_saves (
-    post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (post_id, user_id)
-  )`);
-  const columns = all<{ name: string }>("PRAGMA table_info(comments)");
-  if (!columns.some((column) => column.name === "parent_id")) {
-    run("ALTER TABLE comments ADD COLUMN parent_id TEXT");
-  }
+/**
+ * The social tables and the comments.parent_id column now live in
+ * db/schema.pg.sql and are created by the data layer. This stays as an async
+ * guard so callers keep one clear entry point.
+ */
+export async function ensureSocialSchema(): Promise<void> {
   globalThis.__mvSocialReady = true;
 }
 
@@ -199,8 +187,8 @@ export function jsonError(error: unknown) {
   return Response.json({ error: message }, { status: 400 });
 }
 
-export function touchPresence(userId: string) {
-  run("UPDATE users SET last_seen = ? WHERE id = ?", new Date().toISOString(), userId);
+export async function touchPresence(userId: string) {
+  await run("UPDATE users SET last_seen = ? WHERE id = ?", new Date().toISOString(), userId);
 }
 
 export function isOnline(lastSeen: string | null | undefined): boolean {
@@ -222,15 +210,15 @@ export function extractTags(body: string): string[] {
 /* team account                                                               */
 /* -------------------------------------------------------------------------- */
 
-export function ensureTeamAccount(): string {
-  ensureSocialSchema();
-  const existing = get<{ id: string }>("SELECT id FROM users WHERE handle = ?", TEAM_HANDLE);
+export async function ensureTeamAccount(): Promise<string> {
+  const existing = await get<{ id: string }>("SELECT id FROM users WHERE handle = ?", TEAM_HANDLE);
   let teamId = existing?.id;
   if (!teamId) {
     teamId = uid("u_");
-    run(
+    await run(
       `INSERT INTO users (id, email, handle, display_name, password_hash, avatar_url, banner_url, bio, plan, points, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+       ON CONFLICT (handle) DO NOTHING`,
       teamId,
       "team@miraveil.local",
       TEAM_HANDLE,
@@ -242,21 +230,28 @@ export function ensureTeamAccount(): string {
       "free",
       new Date().toISOString(),
     );
+    const created = await get<{ id: string }>("SELECT id FROM users WHERE handle = ?", TEAM_HANDLE);
+    if (!created) throw new Error("The official account could not be created.");
+    teamId = created.id;
   }
-  const postCount = get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", teamId)?.count ?? 0;
+  const postCount = Number(
+    (await get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", teamId))?.count ?? 0,
+  );
   if (postCount === 0) {
     const now = new Date().toISOString();
-    run(
-      `INSERT INTO posts (id, user_id, kind, title, body, created_at) VALUES (?, ?, 'text', ?, ?, ?)`,
-      uid("p_"),
+    await run(
+      `INSERT INTO posts (id, user_id, kind, title, body, created_at) VALUES (?, ?, 'text', ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING`,
+      `${teamId}_welcome`,
       teamId,
       "Welcome to Miraveil",
       "This is the public feed. Post an edit, share a wallpaper, or start a conversation.\n\nEverything here is written by a real account. Likes, comments and follows are counted from real actions only — there are no seeded numbers and no bot engagement. #welcome #miraveil",
       now,
     );
-    run(
-      `INSERT INTO posts (id, user_id, kind, title, body, created_at) VALUES (?, ?, 'text', ?, ?, ?)`,
-      uid("p_"),
+    await run(
+      `INSERT INTO posts (id, user_id, kind, title, body, created_at) VALUES (?, ?, 'text', ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING`,
+      `${teamId}_rewards`,
       teamId,
       "Creator rewards, explained",
       "Every real action earns points on a public ledger: a post you publish (+10, capped at 50 a day), the first like another person gives it (+1), a new follower (+2), and a daily check-in (+5).\n\nSelf-likes earn nothing. Unliking reverses the point. The ledger on your profile shows every entry. #rewards",
@@ -281,9 +276,15 @@ export const ACHIEVEMENT_KEYS = [
 
 export type AchievementKey = (typeof ACHIEVEMENT_KEYS)[number];
 
-export function awardPoints(userId: string, kind: string, points: number, note: string, ref: string | null = null) {
+export async function awardPoints(
+  userId: string,
+  kind: string,
+  points: number,
+  note: string,
+  ref: string | null = null,
+): Promise<boolean> {
   if (ref) {
-    const existing = get<{ id: string }>(
+    const existing = await get<{ id: string }>(
       "SELECT id FROM points_ledger WHERE user_id = ? AND kind = ? AND ref = ?",
       userId,
       kind,
@@ -293,7 +294,7 @@ export function awardPoints(userId: string, kind: string, points: number, note: 
   }
   const id = uid("pt_");
   const createdAt = new Date().toISOString();
-  run(
+  await run(
     "INSERT INTO points_ledger (id, user_id, kind, points, note, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     id,
     userId,
@@ -303,25 +304,37 @@ export function awardPoints(userId: string, kind: string, points: number, note: 
     ref,
     createdAt,
   );
-  run("UPDATE users SET points = MAX(0, points + ?) WHERE id = ?", points, userId);
+  await run("UPDATE users SET points = GREATEST(0, points + ?) WHERE id = ?", points, userId);
   return true;
 }
 
-export function checkAchievements(userId: string): AchievementKey[] {
-  ensureSocialSchema();
-  const posts = get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", userId)?.count ?? 0;
-  const followers = get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE following_id = ?", userId)?.count ?? 0;
-  const receivedLikes =
-    get<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM post_likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND l.user_id != p.user_id",
-      userId,
-    )?.count ?? 0;
-  const saved =
-    get<{ count: number }>("SELECT COUNT(*) AS count FROM post_saves WHERE user_id = ?", userId)?.count ?? 0;
-  const night = get<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM posts WHERE user_id = ? AND CAST(strftime('%H', created_at) AS INTEGER) BETWEEN 0 AND 5",
-    userId,
-  )?.count ?? 0;
+export async function checkAchievements(userId: string): Promise<AchievementKey[]> {
+  await ensureSocialSchema();
+  const posts = Number(
+    (await get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", userId))?.count ?? 0,
+  );
+  const followers = Number(
+    (await get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE following_id = ?", userId))?.count ?? 0,
+  );
+  const receivedLikes = Number(
+    (
+      await get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM post_likes l JOIN posts p ON p.id = l.post_id WHERE p.user_id = ? AND l.user_id != p.user_id",
+        userId,
+      )
+    )?.count ?? 0,
+  );
+  const saved = Number(
+    (await get<{ count: number }>("SELECT COUNT(*) AS count FROM post_saves WHERE user_id = ?", userId))?.count ?? 0,
+  );
+  const night = Number(
+    (
+      await get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM posts WHERE user_id = ? AND EXTRACT(HOUR FROM created_at::timestamptz) BETWEEN 0 AND 5",
+        userId,
+      )
+    )?.count ?? 0,
+  );
 
   const earned: AchievementKey[] = [];
   if (posts >= 1) earned.push("first_post");
@@ -333,8 +346,9 @@ export function checkAchievements(userId: string): AchievementKey[] {
 
   const unlocked: AchievementKey[] = [];
   for (const key of earned) {
-    const result = run(
-      "INSERT OR IGNORE INTO achievements (user_id, key, created_at) VALUES (?, ?, ?)",
+    const result = await run(
+      `INSERT INTO achievements (user_id, key, created_at) VALUES (?, ?, ?)
+       ON CONFLICT (user_id, key) DO NOTHING`,
       userId,
       key,
       new Date().toISOString(),
@@ -344,8 +358,8 @@ export function checkAchievements(userId: string): AchievementKey[] {
   return unlocked;
 }
 
-export function notify(userId: string, kind: string, body: string, href: string) {
-  run(
+export async function notify(userId: string, kind: string, body: string, href: string) {
+  await run(
     "INSERT INTO notifications (id, user_id, kind, body, href, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     uid("n_"),
     userId,
@@ -356,12 +370,16 @@ export function notify(userId: string, kind: string, body: string, href: string)
   );
 }
 
-export function notifyMentions(body: string, actor: { id: string; display_name: string }, href: string) {
+export async function notifyMentions(
+  body: string,
+  actor: { id: string; display_name: string },
+  href: string,
+): Promise<void> {
   for (const handle of extractMentions(body)) {
-    const target = get<{ id: string }>("SELECT id FROM users WHERE handle = ?", handle);
+    const target = await get<{ id: string }>("SELECT id FROM users WHERE handle = ?", handle);
     if (!target || target.id === actor.id) continue;
-    if (isBlocked(actor.id, target.id)) continue;
-    notify(target.id, "mention", `${actor.display_name} mentioned you`, href);
+    if (await isBlocked(actor.id, target.id)) continue;
+    await notify(target.id, "mention", `${actor.display_name} mentioned you`, href);
   }
 }
 
@@ -369,10 +387,10 @@ export function notifyMentions(body: string, actor: { id: string; display_name: 
 /* blocks and follows                                                         */
 /* -------------------------------------------------------------------------- */
 
-export function isBlocked(a: string, b: string): boolean {
+export async function isBlocked(a: string, b: string): Promise<boolean> {
   if (!a || !b) return false;
   return Boolean(
-    get<{ one: number }>(
+    await get<{ one: number }>(
       "SELECT 1 AS one FROM blocks WHERE (user_id = ? AND blocked_id = ?) OR (user_id = ? AND blocked_id = ?)",
       a,
       b,
@@ -382,18 +400,23 @@ export function isBlocked(a: string, b: string): boolean {
   );
 }
 
-export function isFollowing(followerId: string, followingId: string): boolean {
+export async function isFollowing(followerId: string, followingId: string): Promise<boolean> {
   if (!followerId || !followingId) return false;
   return Boolean(
-    get<{ one: number }>("SELECT 1 AS one FROM follows WHERE follower_id = ? AND following_id = ?", followerId, followingId),
+    await get<{ one: number }>(
+      "SELECT 1 AS one FROM follows WHERE follower_id = ? AND following_id = ?",
+      followerId,
+      followingId,
+    ),
   );
 }
 
-export function followerCounts(userId: string) {
-  return {
-    followers: get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE following_id = ?", userId)?.count ?? 0,
-    following: get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE follower_id = ?", userId)?.count ?? 0,
-  };
+export async function followerCounts(userId: string): Promise<{ followers: number; following: number }> {
+  const [followers, following] = await Promise.all([
+    get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE following_id = ?", userId),
+    get<{ count: number }>("SELECT COUNT(*) AS count FROM follows WHERE follower_id = ?", userId),
+  ]);
+  return { followers: Number(followers?.count ?? 0), following: Number(following?.count ?? 0) };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -415,8 +438,8 @@ type PostRow = {
   plan: string;
   likes: number;
   comments: number;
-  liked: number;
-  saved: number;
+  liked: number | boolean;
+  saved: number | boolean;
 };
 
 function mapPost(row: PostRow, viewerId: string): FeedPost {
@@ -463,27 +486,31 @@ const VISIBILITY = `
     WHERE (b.user_id = ? AND b.blocked_id = p.user_id) OR (b.user_id = p.user_id AND b.blocked_id = ?))
 `;
 
-export function getFeedPosts(
+export async function getFeedPosts(
   viewerId: string,
   tab: "new" | "trending" | "following" | "edits",
   limit = 20,
   offset = 0,
-): FeedPost[] {
-  ensureSocialSchema();
-  ensureTeamAccount();
+): Promise<FeedPost[]> {
+  await ensureSocialSchema();
+  await ensureTeamAccount();
   const params: unknown[] = [viewerId, viewerId, viewerId, viewerId, viewerId, viewerId];
   let filter = "";
   if (tab === "following") {
-    filter = " AND (p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?) OR p.user_id = ? OR u.handle = 'miraveil')";
+    filter =
+      " AND (p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?) OR p.user_id = ? OR u.handle = 'miraveil')";
     params.push(viewerId, viewerId);
   } else if (tab === "edits") {
     filter = " AND (p.kind = 'edit' OR p.kind = 'video')";
   }
   const order =
     tab === "trending"
-      ? " ORDER BY (likes * 2 + comments * 3) DESC, p.created_at DESC"
+      ? ` ORDER BY (
+            (SELECT COUNT(*) FROM post_likes tl WHERE tl.post_id = p.id) * 2 +
+            (SELECT COUNT(*) FROM comments tc WHERE tc.post_id = p.id) * 3
+          ) DESC, p.created_at DESC`
       : " ORDER BY p.created_at DESC";
-  const rows = all<PostRow>(
+  const rows = await all<PostRow>(
     `${POST_SELECT} WHERE ${VISIBILITY} ${filter} ${order} LIMIT ? OFFSET ?`,
     ...params,
     limit,
@@ -492,9 +519,9 @@ export function getFeedPosts(
   return rows.map((row) => mapPost(row, viewerId));
 }
 
-export function getPostById(id: string, viewerId: string): FeedPost | null {
-  ensureSocialSchema();
-  const row = get<PostRow>(
+export async function getPostById(id: string, viewerId: string): Promise<FeedPost | null> {
+  await ensureSocialSchema();
+  const row = await get<PostRow>(
     `${POST_SELECT} WHERE p.id = ? AND ${VISIBILITY}`,
     viewerId,
     viewerId,
@@ -507,9 +534,9 @@ export function getPostById(id: string, viewerId: string): FeedPost | null {
   return row ? mapPost(row, viewerId) : null;
 }
 
-export function postComments(postId: string, viewerId: string): FeedComment[] {
-  ensureSocialSchema();
-  const rows = all<{
+export async function postComments(postId: string, viewerId: string): Promise<FeedComment[]> {
+  await ensureSocialSchema();
+  const rows = await all<{
     id: string;
     body: string;
     parent_id: string | null;
@@ -545,81 +572,92 @@ export function postComments(postId: string, viewerId: string): FeedComment[] {
 /* profiles                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export function findUserByHandle(handle: string): User | null {
-  return (
-    get<User>("SELECT * FROM users WHERE handle = ?", handle.toLowerCase()) ?? null
-  );
+export async function findUserByHandle(handle: string): Promise<User | null> {
+  return (await get<User>("SELECT * FROM users WHERE handle = ?", handle.toLowerCase())) ?? null;
 }
 
-export function getProfile(handle: string, viewerId: string): ProfileData | null {
-  ensureSocialSchema();
-  if (handle === TEAM_HANDLE) ensureTeamAccount();
-  const user = findUserByHandle(handle);
+export async function getProfile(handle: string, viewerId: string): Promise<ProfileData | null> {
+  await ensureSocialSchema();
+  if (handle === TEAM_HANDLE) await ensureTeamAccount();
+  const user = await findUserByHandle(handle);
   if (!user) return null;
-  const settings = get<{ private: number; favourite_anime_id: number | null }>(
-    "SELECT private, favourite_anime_id FROM profile_settings WHERE user_id = ?",
-    user.id,
-  );
+
+  const [settings, isFollowingUser, blocked] = await Promise.all([
+    get<{ private: number; favourite_anime_id: number | null }>(
+      "SELECT private, favourite_anime_id FROM profile_settings WHERE user_id = ?",
+      user.id,
+    ),
+    isFollowing(viewerId, user.id),
+    isBlocked(viewerId, user.id),
+  ]);
+
   const isOwn = viewerId === user.id;
-  const isFollowingUser = isFollowing(viewerId, user.id);
-  const blocked = isBlocked(viewerId, user.id);
   const isPrivate = Number(settings?.private ?? 0) === 1;
   const canViewPosts = (!isPrivate || isOwn || isFollowingUser) && !blocked;
 
-  let posts: FeedPost[] = [];
-  if (canViewPosts) {
-    const rows = all<PostRow>(
-      `${POST_SELECT} WHERE p.user_id = ? ORDER BY p.created_at DESC LIMIT 30`,
-      viewerId,
-      viewerId,
-      user.id,
-    );
-    posts = rows.map((row) => mapPost(row, viewerId));
-  }
-
-  const achievements = all<{ key: string; created_at: string }>(
-    "SELECT key, created_at FROM achievements WHERE user_id = ? ORDER BY created_at DESC",
-    user.id,
-  ).map((row) => ({ key: row.key, createdAt: row.created_at }));
-
-  const ledger = all<{ id: string; kind: string; points: number; note: string | null; created_at: string }>(
-    "SELECT id, kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 12",
-    user.id,
-  ).map((row) => ({ id: row.id, kind: row.kind, points: Number(row.points), note: row.note, createdAt: row.created_at }));
-
-  const favourite = settings?.favourite_anime_id
-    ? get<{ id: number; title: string; cover: string | null; year: number | null }>(
-        "SELECT id, title, cover, year FROM anime WHERE id = ?",
-        settings.favourite_anime_id,
+  const postsPromise = canViewPosts
+    ? all<PostRow>(
+        `${POST_SELECT} WHERE p.user_id = ? ORDER BY p.created_at DESC LIMIT 30`,
+        viewerId,
+        viewerId,
+        user.id,
       )
-    : undefined;
+    : Promise.resolve([] as PostRow[]);
 
-  const followerList = all<{ id: string; handle: string; display_name: string; avatar_url: string | null; plan: string }>(
-    `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan FROM follows f JOIN users u ON u.id = f.follower_id
-     WHERE f.following_id = ? ORDER BY f.created_at DESC LIMIT 24`,
-    user.id,
-  ).map((row) => ({
+  const [postRows, achievementRows, ledgerRows, favourite, followerRows, followingRows, counts, postCount] =
+    await Promise.all([
+      postsPromise,
+      all<{ key: string; created_at: string }>(
+        "SELECT key, created_at FROM achievements WHERE user_id = ? ORDER BY created_at DESC",
+        user.id,
+      ),
+      all<{ id: string; kind: string; points: number; note: string | null; created_at: string }>(
+        "SELECT id, kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 12",
+        user.id,
+      ),
+      settings?.favourite_anime_id
+        ? get<{ id: number; title: string; cover: string | null; year: number | null }>(
+            "SELECT id, title, cover, year FROM anime WHERE id = ?",
+            settings.favourite_anime_id,
+          )
+        : Promise.resolve(undefined),
+      all<{ id: string; handle: string; display_name: string; avatar_url: string | null; plan: string }>(
+        `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan FROM follows f JOIN users u ON u.id = f.follower_id
+         WHERE f.following_id = ? ORDER BY f.created_at DESC LIMIT 24`,
+        user.id,
+      ),
+      all<{ id: string; handle: string; display_name: string; avatar_url: string | null; plan: string }>(
+        `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan FROM follows f JOIN users u ON u.id = f.following_id
+         WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 24`,
+        user.id,
+      ),
+      followerCounts(user.id),
+      get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", user.id),
+    ]);
+
+  const posts = postRows.map((row) => mapPost(row, viewerId));
+  const achievements = achievementRows.map((row) => ({ key: row.key, createdAt: row.created_at }));
+  const ledger = ledgerRows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    points: Number(row.points),
+    note: row.note,
+    createdAt: row.created_at,
+  }));
+  const followerList = followerRows.map((row) => ({
     id: row.id,
     handle: row.handle,
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
     plan: row.plan,
   }));
-
-  const followingList = all<{ id: string; handle: string; display_name: string; avatar_url: string | null; plan: string }>(
-    `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan FROM follows f JOIN users u ON u.id = f.following_id
-     WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 24`,
-    user.id,
-  ).map((row) => ({
+  const followingList = followingRows.map((row) => ({
     id: row.id,
     handle: row.handle,
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
     plan: row.plan,
   }));
-
-  const counts = followerCounts(user.id);
-  const postCount = get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", user.id)?.count ?? 0;
 
   return {
     user: {
@@ -638,11 +676,13 @@ export function getProfile(handle: string, viewerId: string): ProfileData | null
     isBlocked: blocked,
     isPrivate,
     canViewPosts,
-    counts: { posts: postCount, ...counts },
+    counts: { posts: Number(postCount?.count ?? 0), ...counts },
     posts,
     achievements,
     ledger,
-    favouriteAnime: favourite ? { id: favourite.id, title: favourite.title, cover: favourite.cover, year: favourite.year } : null,
+    favouriteAnime: favourite
+      ? { id: favourite.id, title: favourite.title, cover: favourite.cover, year: favourite.year }
+      : null,
     followers: followerList,
     following: followingList,
     messagesBlocked: blocked,
@@ -653,12 +693,20 @@ export function getProfile(handle: string, viewerId: string): ProfileData | null
 /* notifications and rewards                                                  */
 /* -------------------------------------------------------------------------- */
 
-export function notificationsFor(userId: string, limit = 30) {
-  return all<{ id: string; kind: string; body: string; href: string | null; read_at: string | null; created_at: string }>(
+export async function notificationsFor(userId: string, limit = 30) {
+  const rows = await all<{
+    id: string;
+    kind: string;
+    body: string;
+    href: string | null;
+    read_at: string | null;
+    created_at: string;
+  }>(
     "SELECT id, kind, body, href, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
     userId,
     limit,
-  ).map((row) => ({
+  );
+  return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
     body: row.body,
@@ -668,38 +716,53 @@ export function notificationsFor(userId: string, limit = 30) {
   }));
 }
 
-export function unreadNotificationCount(userId: string): number {
-  return get<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND read_at IS NULL",
-    userId,
-  )?.count ?? 0;
+export async function unreadNotificationCount(userId: string): Promise<number> {
+  return Number(
+    (
+      await get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND read_at IS NULL",
+        userId,
+      )
+    )?.count ?? 0,
+  );
 }
 
-export function rewardsFor(userId: string) {
+export async function rewardsFor(userId: string) {
   const today = new Date().toISOString().slice(0, 10);
-  const claimed = Boolean(
+  const [claimedRow, totalRow, ledgerRows, achievementRows] = await Promise.all([
     get<{ one: number }>(
       "SELECT 1 AS one FROM points_ledger WHERE user_id = ? AND kind = 'checkin' AND ref = ?",
       userId,
       today,
     ),
-  );
-  const total = get<{ points: number }>("SELECT points FROM users WHERE id = ?", userId)?.points ?? 0;
-  const ledger = all<{ id: string; kind: string; points: number; note: string | null; created_at: string }>(
-    "SELECT id, kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 10",
-    userId,
-  ).map((row) => ({ id: row.id, kind: row.kind, points: Number(row.points), note: row.note, createdAt: row.created_at }));
-  const achievements = all<{ key: string; created_at: string }>(
-    "SELECT key, created_at FROM achievements WHERE user_id = ? ORDER BY created_at DESC",
-    userId,
-  ).map((row) => ({ key: row.key, createdAt: row.created_at }));
-  return { points: total, claimedToday: claimed, ledger, achievements };
+    get<{ points: number }>("SELECT points FROM users WHERE id = ?", userId),
+    all<{ id: string; kind: string; points: number; note: string | null; created_at: string }>(
+      "SELECT id, kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 10",
+      userId,
+    ),
+    all<{ key: string; created_at: string }>(
+      "SELECT key, created_at FROM achievements WHERE user_id = ? ORDER BY created_at DESC",
+      userId,
+    ),
+  ]);
+  return {
+    points: Number(totalRow?.points ?? 0),
+    claimedToday: Boolean(claimedRow),
+    ledger: ledgerRows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      points: Number(row.points),
+      note: row.note,
+      createdAt: row.created_at,
+    })),
+    achievements: achievementRows.map((row) => ({ key: row.key, createdAt: row.created_at })),
+  };
 }
 
-export function suggestedCreators(viewerId: string) {
-  ensureSocialSchema();
-  ensureTeamAccount();
-  return all<{
+export async function suggestedCreators(viewerId: string) {
+  await ensureSocialSchema();
+  await ensureTeamAccount();
+  const rows = await all<{
     id: string;
     handle: string;
     display_name: string;
@@ -707,7 +770,7 @@ export function suggestedCreators(viewerId: string) {
     plan: string;
     followers: number;
     posts: number;
-    following: number;
+    following: number | boolean;
   }>(
     `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan,
        (SELECT COUNT(*) FROM follows f WHERE f.following_id = u.id) AS followers,
@@ -721,7 +784,8 @@ export function suggestedCreators(viewerId: string) {
     viewerId,
     viewerId,
     viewerId,
-  ).map((row) => ({
+  );
+  return rows.map((row) => ({
     id: row.id,
     handle: row.handle,
     displayName: row.display_name,
@@ -733,8 +797,8 @@ export function suggestedCreators(viewerId: string) {
   }));
 }
 
-export function trendingTags(limit = 10) {
-  const rows = all<{ body: string }>("SELECT body FROM posts ORDER BY created_at DESC LIMIT 400");
+export async function trendingTags(limit = 10) {
+  const rows = await all<{ body: string }>("SELECT body FROM posts ORDER BY created_at DESC LIMIT 400");
   const counts = new Map<string, number>();
   for (const row of rows) {
     for (const tag of extractTags(row.body)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
@@ -749,12 +813,12 @@ export function trendingTags(limit = 10) {
 /* messages                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export function canMessage(a: string, b: string): boolean {
-  return !isBlocked(a, b);
+export async function canMessage(a: string, b: string): Promise<boolean> {
+  return !(await isBlocked(a, b));
 }
 
-function memberRows(threadId: string): ThreadMember[] {
-  return all<{
+async function memberRows(threadId: string): Promise<ThreadMember[]> {
+  const rows = await all<{
     id: string;
     handle: string;
     display_name: string;
@@ -766,7 +830,8 @@ function memberRows(threadId: string): ThreadMember[] {
     `SELECT u.id, u.handle, u.display_name, u.avatar_url, u.plan, m.last_read_at, u.last_seen
      FROM thread_members m JOIN users u ON u.id = m.user_id WHERE m.thread_id = ?`,
     threadId,
-  ).map((row) => ({
+  );
+  return rows.map((row) => ({
     id: row.id,
     handle: row.handle,
     displayName: row.display_name,
@@ -777,42 +842,51 @@ function memberRows(threadId: string): ThreadMember[] {
   }));
 }
 
-function displayNameFor(thread: { id: string; kind: string; title: string | null }, members: ThreadMember[], viewerId: string) {
+function displayNameFor(
+  thread: { id: string; kind: string; title: string | null },
+  members: ThreadMember[],
+  viewerId: string,
+) {
   if (thread.kind === "group") return thread.title || "Group chat";
   const other = members.find((member) => member.id !== viewerId);
   return other?.displayName ?? "Conversation";
 }
 
-export function listThreads(viewerId: string): ThreadSummary[] {
-  const rows = all<{ id: string; kind: string; title: string | null; updated_at: string }>(
+export async function listThreads(viewerId: string): Promise<ThreadSummary[]> {
+  const rows = await all<{ id: string; kind: string; title: string | null; updated_at: string }>(
     "SELECT t.id, t.kind, t.title, t.updated_at FROM threads t JOIN thread_members m ON m.thread_id = t.id WHERE m.user_id = ?",
     viewerId,
   );
   const result: ThreadSummary[] = [];
   for (const thread of rows) {
-    const members = memberRows(thread.id);
+    const members = await memberRows(thread.id);
     if (thread.kind === "dm") {
       const otherMember = members.find((member) => member.id !== viewerId);
-      if (otherMember && isBlocked(viewerId, otherMember.id)) continue;
+      if (otherMember && (await isBlocked(viewerId, otherMember.id))) continue;
     }
-    const last = get<{ body: string; created_at: string }>(
-      "SELECT body, created_at FROM messages WHERE thread_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1",
-      thread.id,
-    );
-    const membership = get<{ last_read_at: string | null }>(
-      "SELECT last_read_at FROM thread_members WHERE thread_id = ? AND user_id = ?",
-      thread.id,
-      viewerId,
-    );
-    const unread =
-      get<{ count: number }>(
-        `SELECT COUNT(*) AS count FROM messages
-         WHERE thread_id = ? AND sender_id != ? AND deleted_at IS NULL
-           AND created_at > COALESCE(?, '')`,
+    const [last, membership] = await Promise.all([
+      get<{ body: string; created_at: string }>(
+        "SELECT body, created_at FROM messages WHERE thread_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        thread.id,
+      ),
+      get<{ last_read_at: string | null }>(
+        "SELECT last_read_at FROM thread_members WHERE thread_id = ? AND user_id = ?",
         thread.id,
         viewerId,
-        membership?.last_read_at ?? "",
-      )?.count ?? 0;
+      ),
+    ]);
+    const unread = Number(
+      (
+        await get<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM messages
+           WHERE thread_id = ? AND sender_id != ? AND deleted_at IS NULL
+             AND created_at > COALESCE(?, '')`,
+          thread.id,
+          viewerId,
+          membership?.last_read_at ?? "",
+        )
+      )?.count ?? 0,
+    );
     result.push({
       id: thread.id,
       kind: thread.kind,
@@ -828,36 +902,38 @@ export function listThreads(viewerId: string): ThreadSummary[] {
   return result.sort((a, b) => (b.lastAt ?? b.updatedAt).localeCompare(a.lastAt ?? a.updatedAt));
 }
 
-export function getThread(viewerId: string, threadId: string) {
-  const membership = get<{ one: number }>(
+export async function getThread(viewerId: string, threadId: string) {
+  const membership = await get<{ one: number }>(
     "SELECT 1 AS one FROM thread_members WHERE thread_id = ? AND user_id = ?",
     threadId,
     viewerId,
   );
   if (!membership) return null;
-  const thread = get<{ id: string; kind: string; title: string | null; updated_at: string }>(
+  const thread = await get<{ id: string; kind: string; title: string | null; updated_at: string }>(
     "SELECT id, kind, title, updated_at FROM threads WHERE id = ?",
     threadId,
   );
   if (!thread) return null;
-  const members = memberRows(threadId);
-  const rows = all<{
-    id: string;
-    body: string;
-    media_url: string | null;
-    created_at: string;
-    deleted_at: string | null;
-    user_id: string;
-    handle: string;
-    display_name: string;
-    avatar_url: string | null;
-    plan: string;
-  }>(
-    `SELECT m.id, m.body, m.media_url, m.created_at, m.deleted_at, u.id AS user_id, u.handle, u.display_name, u.avatar_url, u.plan
-     FROM messages m JOIN users u ON u.id = m.sender_id
-     WHERE m.thread_id = ? ORDER BY m.created_at ASC LIMIT 400`,
-    threadId,
-  );
+  const [members, rows] = await Promise.all([
+    memberRows(threadId),
+    all<{
+      id: string;
+      body: string;
+      media_url: string | null;
+      created_at: string;
+      deleted_at: string | null;
+      user_id: string;
+      handle: string;
+      display_name: string;
+      avatar_url: string | null;
+      plan: string;
+    }>(
+      `SELECT m.id, m.body, m.media_url, m.created_at, m.deleted_at, u.id AS user_id, u.handle, u.display_name, u.avatar_url, u.plan
+       FROM messages m JOIN users u ON u.id = m.sender_id
+       WHERE m.thread_id = ? ORDER BY m.created_at ASC LIMIT 400`,
+      threadId,
+    ),
+  ]);
   const messages: ChatMessage[] = rows.map((row) => ({
     id: row.id,
     body: row.deleted_at ? "" : row.body,

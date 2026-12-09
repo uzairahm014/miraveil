@@ -13,4 +13,4 @@ The GitHub workflow `.github/workflows/ios.yml` builds an **unsigned** IPA on a 
 
 **Signing is required to install on a real iPhone.** An unsigned IPA is not installable by itself. Use an Apple Developer certificate and a provisioning profile, then re-sign (for example with `zsign` or Xcode). There is no App Store distribution here and no certificate is included.
 
-The app is a web wrapper, not an offline build. A native offline app would need the API and SQLite embedded on the device.
+The app is a web wrapper, not an offline build. A native offline app would need the API and a local database embedded on the device.

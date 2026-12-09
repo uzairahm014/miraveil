@@ -7,7 +7,11 @@ npm run dev            # Next dev server on 127.0.0.1:4310
 npm run typecheck      # tsc --noEmit
 npm run build          # production build
 npm start              # production server
-npm run seed           # AniList catalogue
+npm run db:seed        # apply schema + load db/catalogue.json into Postgres
+npm run db:migrate     # schema only
+npm run db:export      # refresh the committed catalogue snapshot
+npm run clean:tests    # remove tester/verify/persist/switch/stress accounts
+npm run test:launch    # 16-check hosted-database 100k switch test
 npm run import:wallpapers
 npm run validate:media # sample-link script if present
 npm run music          # regenerate original tracks (needs ffmpeg)
@@ -17,7 +21,7 @@ node scripts/smoke.mjs # expects a running server
 
 ## Conventions
 
-- Server components read SQLite with `all/get/run` from `@/lib/db`. Never construct SQL with raw user text; use placeholders.
+- Server components await Postgres with `all/get/run/transaction` from `@/lib/db`. Never construct SQL with raw user text; use `$1`/`?` placeholders through the helpers. PostgreSQL does not accept a SELECT alias inside an ORDER BY expression.
 - Route handlers that read cookies or the database export `dynamic = "force-dynamic"`.
 - Client components use the design classes in `globals.css` (`panel`, `glass`, `btn`, `chip`, `poster`, `display`, `serif`).
 - Images are plain `<img loading="lazy">` for remote art. Next image hosts are limited.
@@ -37,7 +41,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
 ## Database changes
 
-Add tables to `db/schema.sql` with `IF NOT EXISTS`, or add them in a migration module. Existing databases apply the schema on connection. Back up `data/afterhour.db` before destructive changes.
+Add tables to `db/schema.pg.sql` with `IF NOT EXISTS`. Existing databases apply the schema on connection through `ensureReady`; `npm run db:migrate` applies it explicitly. Keep `db/catalogue.json` in sync with `npm run db:export` after catalogue changes. Never test destructive statements against production data; use a separate database or a temporary test account.
+
+`db/schema.sql` is the legacy SQLite mirror and is only used by the catalogue export path. New work belongs in `db/schema.pg.sql`.
 
 ## Adding a page
 

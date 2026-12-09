@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Choose at least one live wallpaper." }, { status: 400 });
   }
 
-  const rows = listLivelyRows(ids);
+  const rows = await listLivelyRows(ids);
   if (!rows.length) {
     return NextResponse.json(
       {

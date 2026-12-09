@@ -88,7 +88,7 @@ public/uploads/wallpapers/                  runtime uploads (not committed)
 1. `npm run dev`, open `/wallpapers`. Confirm 1,790 live records, tabs, counts and masonry.
 2. Search `zenitsu`, filter Demon Slayer and 4K. Confirm URL updates and Load more appends without duplicates.
 3. Open a preview: video plays, mute toggles, note appears for third-party files, Copy link works.
-4. Sign in, like a card, reload, confirm the count and filled heart persist in SQLite.
+4. Sign in, like a card, reload, confirm the count and filled heart persist in PostgreSQL.
 5. Upload a small PNG and a short MP4. Confirm they appear under Your uploads, play/download, then delete each.
 6. With a free account, press a live download: the UI offers `/pricing`; call the API directly and confirm 402.
 7. Set a test user's plan to `premium`, export a Lively playlist for an own live upload, open the JSON and check the fields.

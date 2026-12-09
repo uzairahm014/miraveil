@@ -1,6 +1,5 @@
--- AFTERHOUR database schema (SQLite, node:sqlite)
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
+-- Miraveil database schema (libSQL / SQLite compatible, hosted durable database)
+-- Applied by src/lib/db.ts on cold start and by scripts/migrate.mjs on deploy.
 
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
@@ -22,6 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_seen TEXT,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS users_handle_idx ON users(handle);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS anime (
   id INTEGER PRIMARY KEY,
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS posts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS posts_created_idx ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS posts_user_idx ON posts(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS post_likes (
   post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -101,8 +103,24 @@ CREATE TABLE IF NOT EXISTS comments (
   id TEXT PRIMARY KEY,
   post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  parent_id TEXT,
   body TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS comments_post_idx ON comments(post_id, created_at);
+
+CREATE TABLE IF NOT EXISTS post_saves (
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS profile_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  private INTEGER NOT NULL DEFAULT 0,
+  favourite_anime_id INTEGER,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS follows (
@@ -111,6 +129,7 @@ CREATE TABLE IF NOT EXISTS follows (
   created_at TEXT NOT NULL,
   PRIMARY KEY (follower_id, following_id)
 );
+CREATE INDEX IF NOT EXISTS follows_following_idx ON follows(following_id);
 
 CREATE TABLE IF NOT EXISTS threads (
   id TEXT PRIMARY KEY,
@@ -147,6 +166,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   read_at TEXT,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS points_ledger (
   id TEXT PRIMARY KEY,
@@ -157,6 +177,7 @@ CREATE TABLE IF NOT EXISTS points_ledger (
   ref TEXT,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS points_user_idx ON points_ledger(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS achievements (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -193,6 +214,7 @@ CREATE TABLE IF NOT EXISTS wallpapers (
 );
 CREATE INDEX IF NOT EXISTS wallpapers_kind_idx ON wallpapers(kind);
 CREATE INDEX IF NOT EXISTS wallpapers_cat_idx ON wallpapers(category);
+CREATE INDEX IF NOT EXISTS wallpapers_mature_idx ON wallpapers(mature, kind);
 
 CREATE TABLE IF NOT EXISTS wallpaper_likes (
   wallpaper_id TEXT NOT NULL REFERENCES wallpapers(id) ON DELETE CASCADE,
@@ -248,6 +270,7 @@ CREATE TABLE IF NOT EXISTS editor_projects (
   updated_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS editor_projects_user_idx ON editor_projects(user_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS themes (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -266,6 +289,33 @@ CREATE TABLE IF NOT EXISTS ai_connections (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ai_secrets (
+  connection_id TEXT PRIMARY KEY,
+  iv TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_preferences (
+  user_id TEXT PRIMARY KEY,
+  connection_id TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_tasks (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  goal TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  status TEXT NOT NULL,
+  logs TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_tasks_user_idx ON ai_tasks(user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS ai_messages (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -274,6 +324,7 @@ CREATE TABLE IF NOT EXISTS ai_messages (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS ai_messages_user_idx ON ai_messages(user_id, thread, created_at);
 
 CREATE TABLE IF NOT EXISTS companions (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

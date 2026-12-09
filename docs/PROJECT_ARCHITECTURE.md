@@ -2,29 +2,30 @@
 
 ## Chosen stack
 
-Next.js 16 App Router + React 19 + TypeScript + Tailwind v4 + SQLite (`node:sqlite`) on a single Node server.
+Next.js 16 App Router + React 19 + TypeScript + Tailwind v4 + PostgreSQL (`pg`), with Neon as the hosted database in production and Vercel for deployment.
 
 ## Why
 
 - One codebase covers the site, API, server rendering and route-level code splitting.
-- `node:sqlite` is built into Node 26: no native module install, no external account for local development, real durable storage on a normal host.
-- A single process keeps auth, community, messages and progress simple and transactional.
+- A hosted Postgres database removes the Vercel serverless disk limit. Accounts, sessions, posts, messages and the member counter survive cold starts and are shared by every instance.
+- Neon's Vercel Marketplace integration supplies `DATABASE_URL` for Production, Preview and Development without a separate account setup step.
+- A relational schema fits lists, messages, follows, ledgers and ownership checks.
 - Three.js and MediaRecorder cover the game and editor without desktop-only runtimes.
 
 ## Rejected
 
-- **Serverless-only database via Vercel KV/Postgres**: would work, but requires an external account and a full async data-layer rewrite. The local build prioritises a working product.
+- **SQLite on Vercel**: the filesystem is ephemeral and per-instance. It was the first local build, then replaced with Postgres for production.
 - **Supabase**: available credentials exist in the machine environment from another project, but using another project's database without explicit permission would be unsafe. Not used.
 - **MongoDB/Firebase**: weaker relational guarantees for lists, messages, follows and ledgers.
 - **A native Electron-first editor**: browser export is real and portable; native encoding can be added later.
 
 ## Risks
 
-1. SQLite is single-host. Horizontal scaling needs Postgres and object storage.
-2. Media uploads on a read-only serverless filesystem fail. Use object storage.
-3. MediaRecorder formats vary. The export UI reports what the browser supports.
-4. Third-party anime APIs can rate-limit. Detail requests use a disk cache and local fallback.
-5. Third-party wallpaper links rot. The UI does not claim all links were re-verified.
+1. Uploaded media still needs object storage. The database is durable; `public/uploads` and `public/generated` are not durable on Vercel.
+2. MediaRecorder formats vary. The export UI reports what the browser supports.
+3. Third-party anime APIs can rate-limit. Detail requests use a disk cache and local fallback.
+4. Third-party wallpaper links rot. The UI does not claim all links were re-verified.
+5. Cold starts open a new database connection; the pool is small and queries are parameterised.
 
 ## Security model
 

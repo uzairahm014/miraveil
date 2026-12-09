@@ -10,7 +10,7 @@ const MAX_BYTES = 220_000;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ signedIn: false, save: null });
-  const row = get<{ data: string; updated_at: string }>("SELECT data, updated_at FROM game_saves WHERE user_id = ?", user.id);
+  const row = await get<{ data: string; updated_at: string }>("SELECT data, updated_at FROM game_saves WHERE user_id = ?", user.id);
   if (!row) return NextResponse.json({ signedIn: true, save: null, savedAt: null });
   let parsed: unknown = null;
   try {
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "This save is not a valid Nightfall save (version 1)." }, { status: 400 });
   }
   const now = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO game_saves (user_id, data, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
     user.id,

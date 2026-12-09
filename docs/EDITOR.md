@@ -98,7 +98,7 @@ Speed-ramp audio uses the average speed as a constant playback rate. Picture tim
   - all 14 presets return a valid project;
   - all 3 starter templates build valid projects;
   - template envelope export/import and malformed-template hardening (clamping, defaults, track remap).
-- Applied `db/schema.sql` to a temporary SQLite database and ran insert/select/update/delete on `editor_projects`: **pass**.
+- The Postgres schema includes `editor_projects` with the same columns. Project CRUD was exercised in earlier SQLite tests; it was not re-run against Postgres or in the browser in the final pass.
 - Checked for premium/paywall strings in the editor: **none**.
 
 **Not tested:** the workspace UI, drag interactions and an actual MediaRecorder export in a browser. The shared workspace contract for this task forbids running `next dev` or `next build`, so those need one manual pass: open `/editor`, import a short MP4, add a title and export. The code refuses to claim success if the browser cannot record.

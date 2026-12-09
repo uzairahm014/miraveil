@@ -22,15 +22,15 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const handle = isHandle(body?.handle);
     if (!handle) return Response.json({ error: "Invalid account." }, { status: 400 });
-    const target = get<{ id: string; handle: string; display_name: string }>(
+    const target = await get<{ id: string; handle: string; display_name: string }>(
       "SELECT id, handle, display_name FROM users WHERE handle = ?",
       handle,
     );
     if (!target) return Response.json({ error: "Account not found." }, { status: 404 });
     if (target.id === user.id) return Response.json({ error: "You cannot follow yourself." }, { status: 400 });
-    if (isBlocked(user.id, target.id)) return Response.json({ error: "This account is blocked." }, { status: 403 });
+    if (await isBlocked(user.id, target.id)) return Response.json({ error: "This account is blocked." }, { status: 403 });
 
-    const existing = get<{ one: number }>(
+    const existing = await get<{ one: number }>(
       "SELECT 1 AS one FROM follows WHERE follower_id = ? AND following_id = ?",
       user.id,
       target.id,
@@ -38,10 +38,10 @@ export async function POST(request: Request) {
 
     let following: boolean;
     if (existing) {
-      run("DELETE FROM follows WHERE follower_id = ? AND following_id = ?", user.id, target.id);
+      await run("DELETE FROM follows WHERE follower_id = ? AND following_id = ?", user.id, target.id);
       following = false;
     } else {
-      run(
+      await run(
         "INSERT INTO follows (follower_id, following_id, created_at) VALUES (?, ?, ?)",
         user.id,
         target.id,
@@ -49,13 +49,13 @@ export async function POST(request: Request) {
       );
       following = true;
       if (target.handle !== "miraveil") {
-        awardPoints(target.id, "follower_gained", 2, `New follower: @${user.handle}`, user.id);
-        checkAchievements(target.id);
+        await awardPoints(target.id, "follower_gained", 2, `New follower: @${user.handle}`, user.id);
+        await checkAchievements(target.id);
       }
-      notify(target.id, "follow", `${user.display_name} started following you`, `/u/${user.handle}`);
+      await notify(target.id, "follow", `${user.display_name} started following you`, `/u/${user.handle}`);
     }
 
-    return Response.json({ following, counts: followerCounts(target.id) });
+    return Response.json({ following, counts: await followerCounts(target.id) });
   } catch (error) {
     return jsonError(error);
   }

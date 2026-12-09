@@ -14,23 +14,23 @@ export async function POST(request: Request) {
   if (!id || typeof id !== "string") {
     return NextResponse.json({ error: "Missing wallpaper id." }, { status: 400 });
   }
-  const wallpaper = get<{ id: string; likes: number }>("SELECT id, likes FROM wallpapers WHERE id = ?", id);
+  const wallpaper = await get<{ id: string; likes: number }>("SELECT id, likes FROM wallpapers WHERE id = ?", id);
   if (!wallpaper) return NextResponse.json({ error: "Wallpaper not found." }, { status: 404 });
 
-  const existing = get("SELECT 1 AS x FROM wallpaper_likes WHERE wallpaper_id = ? AND user_id = ?", id, user.id);
+  const existing = await get("SELECT 1 AS x FROM wallpaper_likes WHERE wallpaper_id = ? AND user_id = ?", id, user.id);
   if (existing) {
-    run("DELETE FROM wallpaper_likes WHERE wallpaper_id = ? AND user_id = ?", id, user.id);
-    run("UPDATE wallpapers SET likes = MAX(likes - 1, 0) WHERE id = ?", id);
+    await run("DELETE FROM wallpaper_likes WHERE wallpaper_id = ? AND user_id = ?", id, user.id);
+    await run("UPDATE wallpapers SET likes = GREATEST(likes - 1, 0) WHERE id = ?", id);
   } else {
-    run(
+    await run(
       "INSERT INTO wallpaper_likes (wallpaper_id, user_id, created_at) VALUES (?, ?, ?)",
       id,
       user.id,
       new Date().toISOString(),
     );
-    run("UPDATE wallpapers SET likes = likes + 1 WHERE id = ?", id);
+    await run("UPDATE wallpapers SET likes = likes + 1 WHERE id = ?", id);
   }
 
-  const next = get<{ likes: number }>("SELECT likes FROM wallpapers WHERE id = ?", id);
+  const next = await get<{ likes: number }>("SELECT likes FROM wallpapers WHERE id = ?", id);
   return NextResponse.json({ liked: !existing, likes: Number(next?.likes ?? 0) });
 }

@@ -52,7 +52,7 @@ const ORDERS: Record<string, string> = {
   featured: "w.featured DESC, w.likes DESC, w.created_at DESC, w.id ASC",
   popular: "w.likes DESC, w.created_at DESC, w.id ASC",
   newest: "w.created_at DESC, w.id ASC",
-  title: "w.title COLLATE NOCASE ASC, w.id ASC",
+  title: "lower(w.title) ASC, w.id ASC",
 };
 
 function str(value: unknown): string {
@@ -114,7 +114,7 @@ function likeable(userId: string | null | undefined) {
   };
 }
 
-export function listWallpapers(options: ListOptions = {}): WallpaperList {
+export async function listWallpapers(options: ListOptions = {}): Promise<WallpaperList> {
   const where: string[] = ["w.mature = 0"];
   const params: unknown[] = [];
 
@@ -153,7 +153,7 @@ export function listWallpapers(options: ListOptions = {}): WallpaperList {
   const liked = likeable(options.userId);
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const rows = all<Row>(
+  const rows = await all<Row>(
     `SELECT w.*, ${liked.select} FROM wallpapers w ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
     ...liked.params,
     ...params,
@@ -161,19 +161,19 @@ export function listWallpapers(options: ListOptions = {}): WallpaperList {
     offset,
   );
 
-  const total = Number(get<{ c: number }>(`SELECT COUNT(*) AS c FROM wallpapers w ${clause}`, ...params)?.c ?? 0);
+  const total = Number((await get<{ c: number }>(`SELECT COUNT(*) AS c FROM wallpapers w ${clause}`, ...params))?.c ?? 0);
 
   return { items: rows.map(mapCard), total, page, pageSize };
 }
 
-export function getWallpaper(id: string, userId?: string | null): WallpaperCardData | null {
+export async function getWallpaper(id: string, userId?: string | null): Promise<WallpaperCardData | null> {
   const liked = likeable(userId);
-  const row = get<Row>(`SELECT w.*, ${liked.select} FROM wallpapers w WHERE w.id = ?`, ...liked.params, id);
+  const row = await get<Row>(`SELECT w.*, ${liked.select} FROM wallpapers w WHERE w.id = ?`, ...liked.params, id);
   return row ? mapCard(row) : null;
 }
 
-export function kindCounts(): { live: number; static: number; total: number } {
-  const rows = all<{ kind: string; c: number }>(
+export async function kindCounts(): Promise<{ live: number; static: number; total: number }> {
+  const rows = await all<{ kind: string; c: number }>(
     "SELECT kind, COUNT(*) AS c FROM wallpapers WHERE mature = 0 GROUP BY kind",
   );
   const live = Number(rows.find((r) => r.kind === "live")?.c ?? 0);
@@ -189,26 +189,26 @@ export type Facets = {
   styles: Facet[];
 };
 
-export function getFacets(kind: WallpaperKindFilter = "all"): Facets {
+export async function getFacets(kind: WallpaperKindFilter = "all"): Promise<Facets> {
   const clause = kind === "all" ? "mature = 0" : "mature = 0 AND kind = ?";
   const params = kind === "all" ? [] : [kind];
 
-  const categories = all<{ value: string; count: number }>(
+  const categories = await all<{ value: string; count: number }>(
     `SELECT category AS value, COUNT(*) AS count FROM wallpapers WHERE ${clause} AND category != ''
      GROUP BY category ORDER BY count DESC`,
     ...params,
   );
-  const anime = all<{ value: string; count: number }>(
+  const anime = await all<{ value: string; count: number }>(
     `SELECT anime AS value, COUNT(*) AS count FROM wallpapers WHERE ${clause} AND anime != ''
      GROUP BY anime ORDER BY count DESC`,
     ...params,
   );
-  const orientations = all<{ value: string; count: number }>(
+  const orientations = await all<{ value: string; count: number }>(
     `SELECT orientation AS value, COUNT(*) AS count FROM wallpapers WHERE ${clause} AND orientation != ''
      GROUP BY orientation ORDER BY count DESC`,
     ...params,
   );
-  const styles = all<{ value: string; count: number }>(
+  const styles = await all<{ value: string; count: number }>(
     `SELECT style AS value, COUNT(*) AS count FROM wallpapers WHERE ${clause} AND style != ''
      GROUP BY style ORDER BY count DESC`,
     ...params,
@@ -216,8 +216,8 @@ export function getFacets(kind: WallpaperKindFilter = "all"): Facets {
   return { categories, anime, orientations, styles };
 }
 
-export function getFeaturedLive(): WallpaperCardData | null {
-  const row = get<Row>(
+export async function getFeaturedLive(): Promise<WallpaperCardData | null> {
+  const row = await get<Row>(
     `SELECT w.*, 0 AS liked FROM wallpapers w
      WHERE w.kind = 'live' AND w.mature = 0 AND w.video_url IS NOT NULL
      ORDER BY w.featured DESC, w.likes DESC, w.created_at DESC LIMIT 1`,
@@ -227,7 +227,7 @@ export function getFeaturedLive(): WallpaperCardData | null {
 
 export type CategoryRail = { category: string; count: number; thumb: string | null };
 
-export function getCategoryRails(limit = 8): CategoryRail[] {
+export async function getCategoryRails(limit = 8): Promise<CategoryRail[]> {
   return all<{ category: string; count: number; thumb: string | null }>(
     `SELECT w.category AS category, COUNT(*) AS count,
        (SELECT thumb_url FROM wallpapers x WHERE x.category = w.category AND x.thumb_url IS NOT NULL
@@ -238,11 +238,12 @@ export function getCategoryRails(limit = 8): CategoryRail[] {
   );
 }
 
-export function listLivelyRows(ids: string[]): Row[] {
+export async function listLivelyRows(ids: string[]): Promise<Row[]> {
   if (!ids.length) return [];
   const clean = ids.slice(0, 40);
   const marks = clean.map(() => "?").join(",");
-  return all<Row>(`SELECT * FROM wallpapers WHERE id IN (${marks})`, ...clean).filter(canExportToLively);
+  const rows = await all<Row>(`SELECT * FROM wallpapers WHERE id IN (${marks})`, ...clean);
+  return rows.filter(canExportToLively);
 }
 
 export function isPremium(plan: string | null | undefined): boolean {

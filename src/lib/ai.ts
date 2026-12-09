@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { all, db, get, run, uid } from "./db";
+import { all, get, run, uid } from "./db";
 import type { User } from "./auth";
 
 /* ------------------------------------------------------------------ */
@@ -19,36 +19,13 @@ declare global {
   var __miraveilRates: Map<string, number[]> | undefined;
 }
 
-let ready = false;
-
-export function initAi() {
-  if (ready) return;
-  db().exec(`
-    CREATE TABLE IF NOT EXISTS ai_secrets (
-      connection_id TEXT PRIMARY KEY,
-      iv TEXT NOT NULL,
-      tag TEXT NOT NULL,
-      ciphertext TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS ai_preferences (
-      user_id TEXT PRIMARY KEY,
-      connection_id TEXT,
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS ai_tasks (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      role TEXT NOT NULL,
-      goal TEXT NOT NULL,
-      plan TEXT NOT NULL,
-      status TEXT NOT NULL,
-      logs TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-  `);
-  ready = true;
+/**
+ * AI tables now live in db/schema.pg.sql, which the data layer applies once per
+ * server instance. This stays as an async hook so callers keep one shape and
+ * future AI-only migrations have a single place to run.
+ */
+export async function initAi() {
+  // Schema is created by src/lib/db.ts (ensureReady).
 }
 
 function serverKey(): Buffer {
@@ -178,19 +155,25 @@ function rowToPublic(row: ConnectionRow, hasKey: boolean): PublicConnection {
   };
 }
 
-export function listConnections(userId: string): PublicConnection[] {
-  initAi();
-  const rows = all<ConnectionRow>("SELECT * FROM ai_connections WHERE user_id = ? ORDER BY created_at ASC", userId);
-  return rows.map((row) =>
-    rowToPublic(row, Boolean(get("SELECT connection_id FROM ai_secrets WHERE connection_id = ?", row.id))),
+export async function listConnections(userId: string): Promise<PublicConnection[]> {
+  await initAi();
+  const rows = await all<ConnectionRow>(
+    "SELECT * FROM ai_connections WHERE user_id = ? ORDER BY created_at ASC",
+    userId,
   );
+  const result: PublicConnection[] = [];
+  for (const row of rows) {
+    const secret = await get("SELECT connection_id FROM ai_secrets WHERE connection_id = ?", row.id);
+    result.push(rowToPublic(row, Boolean(secret)));
+  }
+  return result;
 }
 
-export function getConnection(userId: string, id: string): ResolvedConnection | null {
-  initAi();
-  const row = get<ConnectionRow>("SELECT * FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
+export async function getConnection(userId: string, id: string): Promise<ResolvedConnection | null> {
+  await initAi();
+  const row = await get<ConnectionRow>("SELECT * FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
   if (!row) return null;
-  const secret = get<{ iv: string; tag: string; ciphertext: string }>(
+  const secret = await get<{ iv: string; tag: string; ciphertext: string }>(
     "SELECT iv, tag, ciphertext FROM ai_secrets WHERE connection_id = ?",
     id,
   );
@@ -205,8 +188,8 @@ export type CreateConnectionInput = {
   apiKey?: string;
 };
 
-export function createConnection(userId: string, input: CreateConnectionInput): PublicConnection {
-  initAi();
+export async function createConnection(userId: string, input: CreateConnectionInput): Promise<PublicConnection> {
+  await initAi();
   const label = String(input.label ?? "").trim().slice(0, 48) || "My model";
   const kind = CONNECTION_KINDS.includes(input.kind as ConnectionKind) ? String(input.kind) : "custom";
   const baseUrl = normalizeBaseUrl(String(input.baseUrl ?? ""));
@@ -215,7 +198,7 @@ export function createConnection(userId: string, input: CreateConnectionInput): 
   const apiKey = String(input.apiKey ?? "").trim().slice(0, 500);
   const id = uid("con_");
   const now = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO ai_connections (id, user_id, label, kind, base_url, model, api_key_hash, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -229,8 +212,11 @@ export function createConnection(userId: string, input: CreateConnectionInput): 
   );
   if (apiKey) {
     const secret = encryptSecret(apiKey);
-    run(
-      "INSERT OR REPLACE INTO ai_secrets (connection_id, iv, tag, ciphertext, created_at) VALUES (?, ?, ?, ?, ?)",
+    await run(
+      `INSERT INTO ai_secrets (connection_id, iv, tag, ciphertext, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (connection_id) DO UPDATE SET
+         iv = excluded.iv, tag = excluded.tag, ciphertext = excluded.ciphertext, created_at = excluded.created_at`,
       id,
       secret.iv,
       secret.tag,
@@ -238,21 +224,24 @@ export function createConnection(userId: string, input: CreateConnectionInput): 
       now,
     );
   }
-  const pref = get<{ connection_id: string | null }>("SELECT connection_id FROM ai_preferences WHERE user_id = ?", userId);
-  if (!pref?.connection_id) setActiveConnection(userId, id);
+  const pref = await get<{ connection_id: string | null }>(
+    "SELECT connection_id FROM ai_preferences WHERE user_id = ?",
+    userId,
+  );
+  if (!pref?.connection_id) await setActiveConnection(userId, id);
   return rowToPublic(
     { id, user_id: userId, label, kind, base_url: baseUrl, model, api_key_hash: null, created_at: now },
     Boolean(apiKey),
   );
 }
 
-export function updateConnection(
+export async function updateConnection(
   userId: string,
   id: string,
   patch: { label?: string; model?: string; baseUrl?: string; apiKey?: string; kind?: string },
-): PublicConnection {
-  initAi();
-  const row = get<ConnectionRow>("SELECT * FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
+): Promise<PublicConnection> {
+  await initAi();
+  const row = await get<ConnectionRow>("SELECT * FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
   if (!row) throw new AiError("Connection not found.", 404);
   const label = patch.label !== undefined ? String(patch.label).trim().slice(0, 48) || row.label : row.label;
   const model = patch.model !== undefined ? String(patch.model).trim().slice(0, 160) : row.model;
@@ -262,7 +251,7 @@ export function updateConnection(
     patch.kind !== undefined && CONNECTION_KINDS.includes(patch.kind as ConnectionKind) ? patch.kind : row.kind;
   const apiKey = patch.apiKey !== undefined ? String(patch.apiKey).trim().slice(0, 500) : undefined;
 
-  run(
+  await run(
     "UPDATE ai_connections SET label = ?, model = ?, base_url = ?, kind = ? WHERE id = ? AND user_id = ?",
     label,
     model,
@@ -274,46 +263,55 @@ export function updateConnection(
 
   if (apiKey !== undefined && apiKey !== "") {
     const secret = encryptSecret(apiKey);
-    run(
-      "INSERT OR REPLACE INTO ai_secrets (connection_id, iv, tag, ciphertext, created_at) VALUES (?, ?, ?, ?, ?)",
+    await run(
+      `INSERT INTO ai_secrets (connection_id, iv, tag, ciphertext, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (connection_id) DO UPDATE SET
+         iv = excluded.iv, tag = excluded.tag, ciphertext = excluded.ciphertext, created_at = excluded.created_at`,
       id,
       secret.iv,
       secret.tag,
       secret.ciphertext,
       new Date().toISOString(),
     );
-    run(
+    await run(
       "UPDATE ai_connections SET api_key_hash = ? WHERE id = ?",
       crypto.createHash("sha256").update(apiKey).digest("hex").slice(0, 16),
       id,
     );
   }
 
-  const hasKey = Boolean(get("SELECT connection_id FROM ai_secrets WHERE connection_id = ?", id));
+  const hasKey = Boolean(await get("SELECT connection_id FROM ai_secrets WHERE connection_id = ?", id));
   return rowToPublic({ ...row, label, model, base_url: baseUrl, kind }, hasKey);
 }
 
-export function deleteConnection(userId: string, id: string): boolean {
-  initAi();
-  const row = get<{ id: string }>("SELECT id FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
+export async function deleteConnection(userId: string, id: string): Promise<boolean> {
+  await initAi();
+  const row = await get<{ id: string }>("SELECT id FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
   if (!row) return false;
-  run("DELETE FROM ai_secrets WHERE connection_id = ?", id);
-  run("DELETE FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
-  const pref = get<{ connection_id: string | null }>("SELECT connection_id FROM ai_preferences WHERE user_id = ?", userId);
+  await run("DELETE FROM ai_secrets WHERE connection_id = ?", id);
+  await run("DELETE FROM ai_connections WHERE id = ? AND user_id = ?", id, userId);
+  const pref = await get<{ connection_id: string | null }>(
+    "SELECT connection_id FROM ai_preferences WHERE user_id = ?",
+    userId,
+  );
   if (pref?.connection_id === id) {
-    const next = get<{ id: string }>("SELECT id FROM ai_connections WHERE user_id = ? ORDER BY created_at ASC LIMIT 1", userId);
-    setActiveConnection(userId, next?.id ?? null);
+    const next = await get<{ id: string }>(
+      "SELECT id FROM ai_connections WHERE user_id = ? ORDER BY created_at ASC LIMIT 1",
+      userId,
+    );
+    await setActiveConnection(userId, next?.id ?? null);
   }
   return true;
 }
 
-export function setActiveConnection(userId: string, connectionId: string | null) {
-  initAi();
+export async function setActiveConnection(userId: string, connectionId: string | null) {
+  await initAi();
   if (connectionId) {
-    const owned = get("SELECT id FROM ai_connections WHERE id = ? AND user_id = ?", connectionId, userId);
+    const owned = await get("SELECT id FROM ai_connections WHERE id = ? AND user_id = ?", connectionId, userId);
     if (!owned) throw new AiError("That connection does not belong to this account.", 403);
   }
-  run(
+  await run(
     `INSERT INTO ai_preferences (user_id, connection_id, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET connection_id = excluded.connection_id, updated_at = excluded.updated_at`,
     userId,
@@ -322,19 +320,22 @@ export function setActiveConnection(userId: string, connectionId: string | null)
   );
 }
 
-export function getActiveConnectionId(userId: string): string | null {
-  initAi();
-  const pref = get<{ connection_id: string | null }>("SELECT connection_id FROM ai_preferences WHERE user_id = ?", userId);
+export async function getActiveConnectionId(userId: string): Promise<string | null> {
+  await initAi();
+  const pref = await get<{ connection_id: string | null }>(
+    "SELECT connection_id FROM ai_preferences WHERE user_id = ?",
+    userId,
+  );
   return pref?.connection_id ?? null;
 }
 
-export function resolveActiveConnection(userId: string): ResolvedConnection | null {
-  const activeId = getActiveConnectionId(userId);
+export async function resolveActiveConnection(userId: string): Promise<ResolvedConnection | null> {
+  const activeId = await getActiveConnectionId(userId);
   if (activeId) {
-    const active = getConnection(userId, activeId);
+    const active = await getConnection(userId, activeId);
     if (active) return active;
   }
-  const connections = listConnections(userId);
+  const connections = await listConnections(userId);
   return connections.length ? getConnection(userId, connections[0].id) : null;
 }
 
@@ -563,9 +564,9 @@ export function isRoleId(value: unknown): value is RoleId {
 /* chat persistence                                                    */
 /* ------------------------------------------------------------------ */
 
-export function saveMessage(userId: string, thread: string, role: "user" | "assistant", content: string) {
-  initAi();
-  run(
+export async function saveMessage(userId: string, thread: string, role: "user" | "assistant", content: string) {
+  await initAi();
+  await run(
     "INSERT INTO ai_messages (id, user_id, thread, role, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     uid("msg_"),
     userId,
@@ -576,20 +577,21 @@ export function saveMessage(userId: string, thread: string, role: "user" | "assi
   );
 }
 
-export function getMessages(userId: string, thread: string, limit = 80) {
-  initAi();
-  return all<{ id: string; role: string; content: string; created_at: string }>(
+export async function getMessages(userId: string, thread: string, limit = 80) {
+  await initAi();
+  const rows = await all<{ id: string; role: string; content: string; created_at: string }>(
     `SELECT id, role, content, created_at FROM ai_messages
      WHERE user_id = ? AND thread = ? ORDER BY created_at DESC LIMIT ?`,
     userId,
     thread.slice(0, 40),
     limit,
-  ).reverse();
+  );
+  return rows.reverse();
 }
 
-export function clearMessages(userId: string, thread: string) {
-  initAi();
-  run("DELETE FROM ai_messages WHERE user_id = ? AND thread = ?", userId, thread.slice(0, 40));
+export async function clearMessages(userId: string, thread: string) {
+  await initAi();
+  await run("DELETE FROM ai_messages WHERE user_id = ? AND thread = ?", userId, thread.slice(0, 40));
 }
 
 /* ------------------------------------------------------------------ */
@@ -650,27 +652,28 @@ function toTask(row: TaskRow): TaskDto {
   };
 }
 
-export function getTask(userId: string, id: string): TaskDto | null {
-  initAi();
-  const row = get<TaskRow>("SELECT * FROM ai_tasks WHERE id = ? AND user_id = ?", id, userId);
+export async function getTask(userId: string, id: string): Promise<TaskDto | null> {
+  await initAi();
+  const row = await get<TaskRow>("SELECT * FROM ai_tasks WHERE id = ? AND user_id = ?", id, userId);
   return row ? toTask(row) : null;
 }
 
-export function listTasks(userId: string, limit = 20): TaskDto[] {
-  initAi();
-  return all<TaskRow>(
+export async function listTasks(userId: string, limit = 20): Promise<TaskDto[]> {
+  await initAi();
+  const rows = await all<TaskRow>(
     "SELECT * FROM ai_tasks WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
     userId,
     limit,
-  ).map(toTask);
+  );
+  return rows.map(toTask);
 }
 
-export function createTaskRow(userId: string, role: RoleId, goal: string, steps: TaskStep[]): TaskDto {
-  initAi();
+export async function createTaskRow(userId: string, role: RoleId, goal: string, steps: TaskStep[]): Promise<TaskDto> {
+  await initAi();
   const id = uid("task_");
   const now = new Date().toISOString();
   const logs = [{ at: now, text: "Plan created. No step runs until you press Run." }];
-  run(
+  await run(
     `INSERT INTO ai_tasks (id, user_id, role, goal, plan, status, logs, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -683,12 +686,14 @@ export function createTaskRow(userId: string, role: RoleId, goal: string, steps:
     now,
     now,
   );
-  return getTask(userId, id) as TaskDto;
+  const created = await getTask(userId, id);
+  if (!created) throw new AiError("The task could not be saved.", 500);
+  return created;
 }
 
-export function saveTask(task: TaskDto) {
-  initAi();
-  run(
+export async function saveTask(task: TaskDto) {
+  await initAi();
+  await run(
     "UPDATE ai_tasks SET status = ?, plan = ?, logs = ?, updated_at = ? WHERE id = ?",
     task.status,
     JSON.stringify({ steps: task.steps }),
@@ -751,11 +756,11 @@ export function checkPromptSafety(prompt: string): { ok: true } | { ok: false; r
   return { ok: true };
 }
 
-export function countImagesToday(userId: string): number {
-  initAi();
+export async function countImagesToday(userId: string): Promise<number> {
+  await initAi();
   const start = new Date();
   start.setUTCHours(0, 0, 0, 0);
-  const row = get<{ count: number }>(
+  const row = await get<{ count: number }>(
     "SELECT COUNT(*) AS count FROM image_jobs WHERE user_id = ? AND status = 'complete' AND created_at >= ?",
     userId,
     start.toISOString(),
@@ -871,16 +876,16 @@ export function saveGenerated(buffer: Buffer, contentType: string): string {
   return `/generated/${name}`;
 }
 
-export function recordImageJob(
+export async function recordImageJob(
   userId: string,
   prompt: string,
   status: "complete" | "failed",
   url: string | null,
   error: string | null,
 ) {
-  initAi();
+  await initAi();
   const id = uid("job_");
-  run(
+  await run(
     "INSERT INTO image_jobs (id, user_id, prompt, status, url, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     id,
     userId,
@@ -893,8 +898,8 @@ export function recordImageJob(
   return id;
 }
 
-export function listImageJobs(userId: string, limit = 24) {
-  initAi();
+export async function listImageJobs(userId: string, limit = 24) {
+  await initAi();
   return all<{ id: string; prompt: string; status: string; url: string | null; error: string | null; created_at: string }>(
     "SELECT id, prompt, status, url, error, created_at FROM image_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
     userId,

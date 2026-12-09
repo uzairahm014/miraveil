@@ -20,7 +20,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to use AI Studio." }, { status: 401 });
   const { id } = await context.params;
-  const task = getTask(user.id, id);
+  const task = await getTask(user.id, id);
   if (!task) return Response.json({ error: "Task not found." }, { status: 404 });
   return Response.json({ task });
 }
@@ -33,14 +33,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const { id } = await context.params;
-    const task = getTask(user.id, id);
+    const task = await getTask(user.id, id);
     if (!task) throw new AiError("Task not found.", 404);
     if (task.status === "complete") return Response.json({ task, done: true });
 
     const stepIndex = task.steps.findIndex((step) => step.status === "pending");
     if (stepIndex === -1) {
       task.status = "complete";
-      saveTask(task);
+      await saveTask(task);
       return Response.json({ task, done: true });
     }
     const step = task.steps[stepIndex];
@@ -52,23 +52,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         `Step ${stepIndex + 1} "${step.title}" was not executed. It needs your computer (commands, apps or files). Miraveil cannot do that from the browser. Use agent/miraveil-agent.mjs yourself.`,
       );
       task.status = task.steps.every((item) => item.status !== "pending") ? "complete-partial" : "ready";
-      saveTask(task);
+      await saveTask(task);
       return Response.json({ task, skipped: true });
     }
 
-    const connection = resolveActiveConnection(user.id);
+    const connection = await resolveActiveConnection(user.id);
     if (!connection) throw new AiError("Connect a model before running steps.", 409);
 
     const body = (await request.json().catch(() => ({}))) as { connectionId?: unknown };
     const selected =
       typeof body.connectionId === "string" && body.connectionId
-        ? getConnection(user.id, body.connectionId)
+        ? await getConnection(user.id, body.connectionId)
         : connection;
     if (!selected) throw new AiError("That connection is not available.", 404);
 
     step.status = "running";
     logTask(task, `Running step ${stepIndex + 1}: ${step.title}`);
-    saveTask(task);
+    await saveTask(task);
 
     const previous = task.steps
       .filter((item) => item.status === "done" && item.result)
@@ -109,7 +109,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       logTask(task, `Step ${stepIndex + 1} failed: ${message}`);
       task.status = "error";
       task.updatedAt = new Date().toISOString();
-      saveTask(task);
+      await saveTask(task);
       return Response.json({ task, error: message });
     }
 
@@ -119,7 +119,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         ? "complete"
         : "ready";
     task.updatedAt = new Date().toISOString();
-    saveTask(task);
+    await saveTask(task);
     return Response.json({ task, done: task.status === "complete" });
   } catch (error) {
     return jsonError(error);

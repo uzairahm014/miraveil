@@ -12,12 +12,12 @@ export async function POST(request: Request) {
   const ref = String(body?.ref ?? "").slice(0, 80);
   if (!kind || !ref) return NextResponse.json({ error: "Missing item." }, { status: 400 });
 
-  const existing = get("SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = ? AND ref = ?", user.id, kind, ref);
+  const existing = await get("SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = ? AND ref = ?", user.id, kind, ref);
   if (existing) {
-    run("DELETE FROM favourites WHERE user_id = ? AND kind = ? AND ref = ?", user.id, kind, ref);
+    await run("DELETE FROM favourites WHERE user_id = ? AND kind = ? AND ref = ?", user.id, kind, ref);
     return NextResponse.json({ ok: true, saved: false });
   }
-  run(
+  await run(
     "INSERT INTO favourites (user_id, kind, ref, created_at) VALUES (?, ?, ?, ?)",
     user.id,
     kind,

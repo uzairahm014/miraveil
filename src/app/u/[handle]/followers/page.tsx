@@ -22,7 +22,7 @@ export default async function PeoplePage({
   const { handle } = await params;
   const { tab } = await searchParams;
   const viewer = await getSessionUser();
-  const data = getProfile(handle.toLowerCase().replace(/[^a-z0-9_]/g, ""), viewer?.id ?? "");
+  const data = await getProfile(handle.toLowerCase().replace(/[^a-z0-9_]/g, ""), viewer?.id ?? "");
   if (!data) notFound();
   const showing = tab === "following" ? "following" : "followers";
   const people = showing === "following" ? data.following : data.followers;

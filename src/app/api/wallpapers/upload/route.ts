@@ -38,7 +38,7 @@ async function sniff(file: File): Promise<string | null> {
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ items: [] });
-  const rows = all<Row>(
+  const rows = await all<Row>(
     "SELECT * FROM wallpapers WHERE uploaded_by = ? ORDER BY created_at DESC LIMIT 60",
     user.id,
   );
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   const info = TYPES[detected];
 
   const title = String(form.get("title") ?? "").trim().slice(0, 90) || file.name.replace(/\.[^.]+$/, "").slice(0, 90);
-  const own = get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE uploaded_by = ?", user.id);
+  const own = await get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE uploaded_by = ?", user.id);
   if (Number(own?.c ?? 0) >= 100) {
     return NextResponse.json({ error: "You have reached the 100-upload limit for this account." }, { status: 429 });
   }
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
 
   const url = `/uploads/wallpapers/${filename}`;
   const now = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO wallpapers
      (id, title, kind, category, style, orientation, anime, character, colours, effect, tags,
       thumb_url, video_url, source_url, external_url, asset_type, mature, featured, verified_media,
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     user.id,
   );
 
-  const row = get<Row>("SELECT * FROM wallpapers WHERE id = ?", id);
+  const row = await get<Row>("SELECT * FROM wallpapers WHERE id = ?", id);
   return NextResponse.json({ item: row ? mapCard(row) : null }, { status: 201 });
 }
 
@@ -118,7 +118,7 @@ export async function DELETE(request: Request) {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
 
-  const row = get<{ uploaded_by: string | null; video_url: string | null; thumb_url: string | null }>(
+  const row = await get<{ uploaded_by: string | null; video_url: string | null; thumb_url: string | null }>(
     "SELECT uploaded_by, video_url, thumb_url FROM wallpapers WHERE id = ?",
     id,
   );
@@ -132,6 +132,6 @@ export async function DELETE(request: Request) {
     if (!target.startsWith(root)) continue;
     await fs.unlink(target).catch(() => undefined);
   }
-  run("DELETE FROM wallpapers WHERE id = ?", id);
+  await run("DELETE FROM wallpapers WHERE id = ?", id);
   return NextResponse.json({ ok: true });
 }

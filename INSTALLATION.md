@@ -4,35 +4,48 @@
 
 - Node.js 22 or newer. Tested on Node 26.13.
 - npm 10+.
+- A PostgreSQL database. The free Neon tier works, locally or hosted.
 - ffmpeg on PATH only if you want to regenerate the original music and clips. They are already included.
-- Network access for the AniList seed and image generation.
+- Network access for AI image generation and optional AniList refreshes.
 - Blender 5.3 only for the optional game asset script.
 
 ## Steps
 
-```bash
-cd afterhour
-npm install
-npm run seed
-npm run import:wallpapers
-node scripts/import-originals.mjs
-npm run music
-node scripts/make-clips.mjs
-npm run build
-npm start
-```
+1. Create `.env.local` and set the database URL:
 
-Open <http://127.0.0.1:4310>.
+   ```bash
+   DATABASE_URL=postgresql://user:password@host/database?sslmode=require
+   # Optional, for direct migrations:
+   DATABASE_URL_UNPOOLED=postgresql://...
+   ```
 
-The seed commands are idempotent. `npm run seed -- --force` refreshes the AniList catalogue. The wallpaper importer reads `data/wallpapers-live.csv`, which is the supplied dataset copied into the project.
+   With a linked Vercel project, `npx vercel env pull .env.local` fills the same variables.
 
-## Reset local data
+2. Install and seed:
 
-Stop the server, delete `data/afterhour.db*`, then run the seed commands again. This removes all accounts and user content.
+   ```bash
+   cd afterhour
+   npm install
+   npm run db:seed            # schema + catalogue snapshot (no network)
+   npm run import:wallpapers  # optional: refresh the live wallpaper CSV
+   node scripts/import-originals.mjs
+   npm run music
+   node scripts/make-clips.mjs
+   npm run build
+   npm start
+   ```
+
+3. Open <http://127.0.0.1:4310>.
+
+The seed commands are idempotent. `npm run db:migrate` applies the schema without seeding. `npm run db:export` regenerates `db/catalogue.json` from the current catalogue. The wallpaper importer reads `data/wallpapers-live.csv`, which is the supplied dataset copied into the project.
+
+## Reset data
+
+The database is shared and durable, so there is no local file to delete. To reset a development database, drop and recreate it, then run `npm run db:seed`. To remove only test accounts and their content, run `npm run clean:tests`.
 
 ## First account
 
-Open `/signup`. The first real account is the start of the member counter. Use a handle of 3–20 letters, numbers or underscores and a password of at least 8 characters.
+Open `/signup`. The first real account is the start of the member counter. Use a handle of 3–20 letters, numbers or underscores and a password of at least 8 characters. The official `miraveil` team account is excluded from the public member count.
 
 ## AI model (optional)
 
@@ -43,6 +56,12 @@ Open `/signup`. The first real account is the start of the member counter. Use a
 5. Press Test. Chat streams only after a real health check.
 
 Cloud endpoints work if they are OpenAI-compatible. A key is encrypted at rest. Never use an endpoint you do not trust: the server can call it.
+
+## Vercel
+
+The project is linked to Vercel. Production environment variables are `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `AFTERHOUR_SECRET` and `CRON_SECRET`. `vercel-build` runs the migration and seed before the Next build. Deploy with `npx vercel --prod`.
+
+Uploaded media is stored on the local filesystem and is not durable on Vercel. Connect object storage before relying on uploads in production.
 
 ## Desktop and mobile builds
 

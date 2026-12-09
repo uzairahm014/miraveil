@@ -26,7 +26,7 @@ const FEATURES = [
 ];
 
 export default async function PricingPage() {
-  const growth = getGrowth();
+  const growth = await getGrowth();
   const user = await getSessionUser();
   const billingConfigured = Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID);
 

@@ -10,6 +10,9 @@ import { get, getMeta, run, setMeta } from "./db";
  */
 export const MILESTONE = 100_000;
 
+/** The official team account is not a member, so it does not count. */
+export const MEMBER_COUNT_SQL = "SELECT COUNT(*) AS c FROM users WHERE handle <> 'miraveil'";
+
 export const PREMIUM_FEATURES = [
   {
     id: "ai-images",
@@ -34,29 +37,29 @@ export type PremiumAccess = {
   reason: string | null;
 };
 
-export function launchPhase(knownCount?: number): "free" | "premium" {
-  const stored = getMeta("launch_phase");
+export async function launchPhase(knownCount?: number): Promise<"free" | "premium"> {
+  const stored = await getMeta("launch_phase");
   if (stored === "premium") return "premium";
 
   // Count here as well as in /api/growth. A bulk import or a restored database
   // must not leave the paid phase asleep until somebody opens the counter.
-  const count = knownCount ?? Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM users")?.c ?? 0);
+  const count = knownCount ?? Number((await get<{ c: number }>(MEMBER_COUNT_SQL))?.c ?? 0);
   if (count < MILESTONE) return "free";
 
   const now = new Date().toISOString();
-  setMeta("launch_phase", "premium");
-  setMeta("launch_phase_changed_at", now);
-  run(
-    "INSERT INTO meta (key, value) VALUES ('launch_notice', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  await setMeta("launch_phase", "premium");
+  await setMeta("launch_phase_changed_at", now);
+  await run(
+    "INSERT INTO meta (key, value) VALUES ('launch_notice', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     `Miraveil reached ${count.toLocaleString("en-GB")} members on ${now}. The post-launch phase is active. Founding members keep full access; no charge happens without checkout.`,
   );
   return "premium";
 }
 
-export function isFoundingMember(userId: string): boolean {
-  const reachedAt = getMeta("launch_phase_changed_at");
+export async function isFoundingMember(userId: string): Promise<boolean> {
+  const reachedAt = await getMeta("launch_phase_changed_at");
   if (!reachedAt) return false;
-  const row = get<{ plan: string; created_at: string }>("SELECT plan, created_at FROM users WHERE id = ?", userId);
+  const row = await get<{ plan: string; created_at: string }>("SELECT plan, created_at FROM users WHERE id = ?", userId);
   if (!row) return false;
   if (row.plan !== "free") return true;
   const joined = new Date(row.created_at).getTime();
@@ -64,8 +67,8 @@ export function isFoundingMember(userId: string): boolean {
   return Number.isFinite(joined) && Number.isFinite(switched) && joined <= switched;
 }
 
-export function premiumAccess(userId: string | null): PremiumAccess {
-  const phase = launchPhase();
+export async function premiumAccess(userId: string | null): Promise<PremiumAccess> {
+  const phase = await launchPhase();
   if (phase === "free") {
     return { allowed: true, phase, founding: false, reason: null };
   }
@@ -77,7 +80,7 @@ export function premiumAccess(userId: string | null): PremiumAccess {
       reason: "Sign in to use this feature in the post-launch phase.",
     };
   }
-  if (isFoundingMember(userId)) {
+  if (await isFoundingMember(userId)) {
     return { allowed: true, phase, founding: true, reason: null };
   }
   return {
@@ -92,9 +95,9 @@ export function premiumAccess(userId: string | null): PremiumAccess {
  * Before the switch every account gets 120 images a day. After it, founding
  * members keep 120 and new accounts get 10 until a paid plan is connected.
  */
-export function imageLimitFor(userId: string | null): number {
-  if (launchPhase() === "free") return 120;
-  return premiumAccess(userId).allowed ? 120 : 10;
+export async function imageLimitFor(userId: string | null): Promise<number> {
+  if ((await launchPhase()) === "free") return 120;
+  return (await premiumAccess(userId)).allowed ? 120 : 10;
 }
 
 /** A compact public description for the pricing page and API clients. */

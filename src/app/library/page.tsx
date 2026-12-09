@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Bookmark, BookOpen, Clock3, Heart, History, LibraryBig, LogIn, Star } from "lucide-react";
-import { all, get } from "@/lib/db";
+import { all } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { rowToAnime } from "@/lib/media";
 import type { Anime } from "@/lib/types";
@@ -76,54 +76,69 @@ export default async function LibraryPage({
     );
   }
 
-  const watchRows = all<{ anime_id: number; status: string; score: number | null; updated_at: string }>(
-    "SELECT anime_id, status, score, updated_at FROM watchlist WHERE user_id = ? ORDER BY updated_at DESC",
-    user.id,
-  );
-  const animeById = new Map<number, Anime>();
-  for (const row of watchRows) {
-    const animeRow = get("SELECT * FROM anime WHERE id = ?", row.anime_id);
-    if (animeRow) animeById.set(row.anime_id, rowToAnime(animeRow));
-  }
-  const favourites = all<{ ref: string; created_at: string }>(
-    "SELECT ref, created_at FROM favourites WHERE user_id = ? AND kind = 'anime' ORDER BY created_at DESC",
-    user.id,
-  );
-  for (const fav of favourites) {
-    const id = Number(fav.ref);
-    if (!animeById.has(id)) {
-      const animeRow = get("SELECT * FROM anime WHERE id = ?", id);
-      if (animeRow) animeById.set(id, rowToAnime(animeRow));
-    }
-  }
+  const [watchRows, favourites, progressRows, mangaProgressRows, saved] = await Promise.all([
+    all<{ anime_id: number; status: string; score: number | null; updated_at: string }>(
+      "SELECT anime_id, status, score, updated_at FROM watchlist WHERE user_id = ? ORDER BY updated_at DESC",
+      user.id,
+    ),
+    all<{ ref: string; created_at: string }>(
+      "SELECT ref, created_at FROM favourites WHERE user_id = ? AND kind = 'anime' ORDER BY created_at DESC",
+      user.id,
+    ),
+    all<{ ref: string; label: string | null; position: number; duration: number; updated_at: string }>(
+      "SELECT ref, label, position, duration, updated_at FROM progress WHERE user_id = ? AND kind = 'episode' ORDER BY updated_at DESC LIMIT 40",
+      user.id,
+    ),
+    all<{ manga_id: number; chapter: string | null; page: number; updated_at: string }>(
+      "SELECT manga_id, chapter, page, updated_at FROM manga_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 24",
+      user.id,
+    ),
+    all<{ kind: string; ref: string; title: string | null; meta: string | null; created_at: string }>(
+      "SELECT kind, ref, title, meta, created_at FROM library_items WHERE user_id = ? ORDER BY created_at DESC LIMIT 40",
+      user.id,
+    ),
+  ]);
 
-  const progress = all<{ ref: string; label: string | null; position: number; duration: number; updated_at: string }>(
-    "SELECT ref, label, position, duration, updated_at FROM progress WHERE user_id = ? AND kind = 'episode' ORDER BY updated_at DESC LIMIT 40",
-    user.id,
-  ).map((item) => {
-    const animeId = Number(item.ref.split(":")[0]);
-    const anime = animeById.get(animeId) ?? (() => {
-      const row = get("SELECT * FROM anime WHERE id = ?", animeId);
-      if (!row) return null;
-      const mapped = rowToAnime(row);
-      animeById.set(animeId, mapped);
-      return mapped;
-    })();
-    return { ...item, anime };
-  }).filter((item): item is typeof item & { anime: Anime } => Boolean(item.anime));
+  const animeIds = [
+    ...new Set([
+      ...watchRows.map((row) => Number(row.anime_id)),
+      ...favourites.map((fav) => Number(fav.ref)),
+      ...progressRows.map((row) => Number(row.ref.split(":")[0])),
+    ]),
+  ].filter((id) => Number.isFinite(id) && id > 0);
+  const animeRows = animeIds.length
+    ? await all("SELECT * FROM anime WHERE id IN (" + animeIds.map(() => "?").join(",") + ")", ...animeIds)
+    : [];
+  const animeById = new Map<number, Anime>(animeRows.map((row) => [Number(row.id), rowToAnime(row)]));
 
-  const mangaProgress = all<{ manga_id: number; chapter: string | null; page: number; updated_at: string }>(
-    "SELECT manga_id, chapter, page, updated_at FROM manga_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 24",
-    user.id,
-  ).map((item) => {
-    const row = get("SELECT id, title, title_english, cover FROM manga WHERE id = ?", item.manga_id);
-    return row ? { ...item, manga: row } : null;
-  }).filter(Boolean) as { manga_id: number; chapter: string | null; page: number; updated_at: string; manga: { id: number; title: string; title_english: string | null; cover: string | null } }[];
+  const progress = progressRows
+    .map((item) => ({ ...item, anime: animeById.get(Number(item.ref.split(":")[0])) ?? null }))
+    .filter((item): item is typeof item & { anime: Anime } => Boolean(item.anime));
 
-  const saved = all<{ kind: string; ref: string; title: string | null; meta: string | null; created_at: string }>(
-    "SELECT kind, ref, title, meta, created_at FROM library_items WHERE user_id = ? ORDER BY created_at DESC LIMIT 40",
-    user.id,
+  const mangaIds = [...new Set(mangaProgressRows.map((item) => Number(item.manga_id)))].filter((id) =>
+    Number.isFinite(id),
   );
+  const mangaRows = mangaIds.length
+    ? await all<{ id: number; title: string; title_english: string | null; cover: string | null }>(
+        "SELECT id, title, title_english, cover FROM manga WHERE id IN (" + mangaIds.map(() => "?").join(",") + ")",
+        ...mangaIds,
+      )
+    : [];
+  const mangaById = new Map(mangaRows.map((row) => [Number(row.id), row]));
+  const mangaProgress = mangaProgressRows
+    .map((item) => {
+      const manga = mangaById.get(Number(item.manga_id));
+      return manga ? { ...item, manga } : null;
+    })
+    .filter(
+      (item): item is {
+        manga_id: number;
+        chapter: string | null;
+        page: number;
+        updated_at: string;
+        manga: { id: number; title: string; title_english: string | null; cover: string | null };
+      } => Boolean(item && item.manga),
+    );
 
   const byStatus = (status: string) => watchRows.filter((row) => row.status === status);
   const counts: Record<string, number> = {

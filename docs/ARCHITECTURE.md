@@ -4,32 +4,33 @@
 Browser (React 19 client components)
    │
    ├── Next.js 16 App Router server components
-   │      ├── SQLite (node:sqlite) in data/afterhour.db
+   │      ├── PostgreSQL (Neon in production) through a pg Pool
    │      ├── AniList GraphQL (catalogue detail, cached to data/cache)
    │      ├── Uploaded files in public/uploads and public/generated
    │      └── AI proxy → user's OpenAI-compatible endpoint
    │
    ├── Editor: canvas compositor + IndexedDB media + MediaRecorder export
-   ├── Game: Three.js WebGL client, save API to SQLite
+   ├── Game: Three.js WebGL client, save API to PostgreSQL
    └── Music: persistent audio element in the root provider
 ```
 
 ## Request flow
 
 - `src/app/layout.tsx` reads the session (`getSessionUser`) and renders the shell. Every page is dynamic because it uses cookies or the database.
-- Server components query SQLite directly through `src/lib/db.ts` (`all`, `get`, `run`).
+- Server components await PostgreSQL queries through `src/lib/db.ts` (`all`, `get`, `run`, `transaction`).
 - Mutations go through `/api/*` route handlers. Every mutation validates input, checks ownership and uses parameterised SQL.
 - Auth: scrypt password hashes, random 32-byte session tokens, HTTP-only SameSite=Lax cookies, 30-day expiry. Sessions are rows in `sessions`.
 - Growth: `src/lib/growth.ts` counts real `users` rows. `/api/growth` (on every request) and the daily `/api/growth/tick` call `advanceLaunchPhase()`, which flips `meta.launch_phase` once at 100,000 members. The switch is public and does not charge anyone.
 
 ## Database
 
-`db/schema.sql` is the complete schema and is applied idempotently on first connection. Tables cover users, sessions, anime, manga, wallpapers, posts, comments, likes, follows, threads, messages, notifications, points, achievements, watchlist, progress, manga progress, favourites, editor projects, themes, AI connections/messages, companions, image jobs, library items, game saves, reports and blocks. Anime and manga use AniList IDs.
+`db/schema.pg.sql` is the complete PostgreSQL schema (version 3) and is applied idempotently by `ensureReady` and `scripts/migrate.mjs`. Tables cover users, sessions, anime, manga, wallpapers, posts, comments, likes, follows, threads, messages, notifications, points, achievements, watchlist, progress, manga progress, favourites, editor projects, themes, AI connections/messages, companions, image jobs, library items, game saves, reports and blocks. Anime and manga use AniList IDs. `db/schema.sql` is the legacy SQLite mirror, kept for the catalogue export script.
 
 The seed scripts are idempotent:
 
-- `scripts/seed.mjs` — 140 anime, 96 manga from AniList.
-- `scripts/import-wallpapers.mjs` — the supplied 1,790-row live wallpaper CSV (preserved at `data/wallpapers-live.csv`).
+- `db/catalogue.json` — committed snapshot of 140 anime, 96 manga and 1,794 wallpapers; loaded by `npm run db:seed` with no network calls.
+- `scripts/migrate.mjs` — applies the schema, seeds the snapshot and supports `--clean-tests`.
+- `scripts/import-wallpapers.mjs` — refreshes the supplied 1,794-row live wallpaper CSV (preserved at `data/wallpapers-live.csv`).
 - `scripts/import-originals.mjs` — four original still wallpapers.
 - `scripts/make-music.mjs` — five original MP3 tracks.
 - `scripts/make-clips.mjs` — eight original MP4 overlays.
@@ -72,4 +73,4 @@ Connections are stored server-side; API keys are AES-256-GCM encrypted with `AFT
 
 ## Deployment
 
-The app expects a single Node process with a writable `data/` directory. Vercel serverless functions do not provide that. A production deployment needs a hosted database and object storage, or a Node host with a persistent disk. See `KNOWN_ISSUES.md`.
+Production uses Neon Postgres through the Vercel Marketplace. `DATABASE_URL` is set for Production, Preview and Development, and `vercel-build` runs `scripts/migrate.mjs --seed` before `next build`. Accounts, sessions and the counter are durable across cold starts. Uploaded files still go to the local filesystem, so they are ephemeral on Vercel until object storage is connected. See `KNOWN_ISSUES.md`.

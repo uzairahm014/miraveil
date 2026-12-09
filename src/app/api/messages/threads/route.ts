@@ -16,8 +16,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireUser();
-    touchPresence(user.id);
-    return Response.json({ threads: listThreads(user.id) });
+    await touchPresence(user.id);
+    return Response.json({ threads: await listThreads(user.id) });
   } catch (error) {
     return jsonError(error);
   }
@@ -45,19 +45,19 @@ export async function POST(request: Request) {
 
     const members: { id: string; handle: string; display_name: string }[] = [];
     for (const handle of handles) {
-      const target = get<{ id: string; handle: string; display_name: string }>(
+      const target = await get<{ id: string; handle: string; display_name: string }>(
         "SELECT id, handle, display_name FROM users WHERE handle = ?",
         handle,
       );
       if (!target) return Response.json({ error: `@${handle} does not exist.` }, { status: 404 });
-      if (!canMessage(user.id, target.id)) {
+      if (!(await canMessage(user.id, target.id))) {
         return Response.json({ error: `You cannot message @${handle}.` }, { status: 403 });
       }
       members.push(target);
     }
 
     if (members.length === 1) {
-      const existing = get<{ id: string }>(
+      const existing = await get<{ id: string }>(
         `SELECT t.id FROM threads t
          WHERE t.kind = 'dm'
            AND EXISTS(SELECT 1 FROM thread_members m WHERE m.thread_id = t.id AND m.user_id = ?)
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 
     const threadId = uid("t_");
     const now = new Date().toISOString();
-    run(
+    await run(
       "INSERT INTO threads (id, kind, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
       threadId,
       members.length === 1 ? "dm" : "group",
@@ -79,16 +79,16 @@ export async function POST(request: Request) {
       now,
       now,
     );
-    run(
+    await run(
       "INSERT INTO thread_members (thread_id, user_id, last_read_at) VALUES (?, ?, ?)",
       threadId,
       user.id,
       now,
     );
     for (const member of members) {
-      run("INSERT INTO thread_members (thread_id, user_id, last_read_at) VALUES (?, ?, NULL)", threadId, member.id);
+      await run("INSERT INTO thread_members (thread_id, user_id, last_read_at) VALUES (?, ?, NULL)", threadId, member.id);
     }
-    touchPresence(user.id);
+    await touchPresence(user.id);
     return Response.json({ threadId, created: true }, { status: 201 });
   } catch (error) {
     return jsonError(error);

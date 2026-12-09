@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 const BASE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://miraveil.vercel.app").replace(/\/+$/, "");
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const routes = [
     "",
@@ -32,8 +32,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }));
 
   try {
-    const anime = all<{ id: number }>("SELECT id FROM anime ORDER BY popularity DESC LIMIT 140");
-    const manga = all<{ id: number }>("SELECT id FROM manga ORDER BY popularity DESC LIMIT 96");
+    const [anime, manga] = await Promise.all([
+      all<{ id: number }>("SELECT id FROM anime ORDER BY popularity DESC LIMIT 140"),
+      all<{ id: number }>("SELECT id FROM manga ORDER BY popularity DESC LIMIT 96"),
+    ]);
     for (const item of anime) {
       routes.push({
         url: `${BASE}/anime/${item.id}`,

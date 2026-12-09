@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   if (!user) return Response.json({ error: "Sign in to use AI Studio." }, { status: 401 });
   const url = new URL(request.url);
   const thread = assertSafeThread(url.searchParams.get("thread"));
-  return Response.json({ messages: getMessages(user.id, thread) });
+  return Response.json({ messages: await getMessages(user.id, thread) });
 }
 
 export async function DELETE(request: Request) {
@@ -47,7 +47,7 @@ export async function DELETE(request: Request) {
   if (!user) return Response.json({ error: "Sign in to use AI Studio." }, { status: 401 });
   const url = new URL(request.url);
   const thread = assertSafeThread(url.searchParams.get("thread"));
-  clearMessages(user.id, thread);
+  await clearMessages(user.id, thread);
   return Response.json({ ok: true });
 }
 
@@ -71,8 +71,8 @@ export async function POST(request: Request) {
     const messages = parseMessages(body.messages);
     const connection =
       typeof body.connectionId === "string" && body.connectionId
-        ? getConnection(user.id, body.connectionId)
-        : resolveActiveConnection(user.id);
+        ? await getConnection(user.id, body.connectionId)
+        : await resolveActiveConnection(user.id);
     if (!connection) {
       return Response.json(
         { error: "No model is connected. Add an OpenAI-compatible endpoint in Connections first." },
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
       throw new AiError(`The model endpoint refused the request (${upstream.status}). ${detail}`.trim(), upstream.status);
     }
 
-    if (lastUser) saveMessage(user.id, thread, "user", lastUser.content);
+    if (lastUser) await saveMessage(user.id, thread, "user", lastUser.content);
 
     const contentType = upstream.headers.get("content-type") ?? "";
     const encoder = new TextEncoder();
@@ -170,13 +170,13 @@ export async function POST(request: Request) {
           if (!full.trim()) {
             send({ type: "error", message: "The model returned no text. Check the model id and endpoint." });
           } else {
-            saveMessage(user.id, thread, "assistant", full);
+            await saveMessage(user.id, thread, "assistant", full);
             send({ type: "done", chars: full.length });
           }
         } catch (error) {
           const message = error instanceof Error ? error.message : "The stream stopped unexpectedly.";
           if (full.trim()) {
-            saveMessage(user.id, thread, "assistant", full);
+            await saveMessage(user.id, thread, "assistant", full);
             send({ type: "error", message: `${message} Partial answer kept.` });
           } else {
             send({ type: "error", message });

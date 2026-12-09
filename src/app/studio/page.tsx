@@ -22,33 +22,41 @@ export const metadata: Metadata = { title: "Creator Studio", description: "Your 
 export default async function StudioPage() {
   const user = await getSessionUser();
 
-  const stats = user
-    ? {
-        projects: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM editor_projects WHERE user_id = ?", user.id)?.c ?? 0),
-        uploads: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE uploaded_by = ?", user.id)?.c ?? 0),
-        posts: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM posts WHERE user_id = ?", user.id)?.c ?? 0),
-        followers: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM follows WHERE following_id = ?", user.id)?.c ?? 0),
-      }
-    : null;
+  let stats: { projects: number; uploads: number; posts: number; followers: number } | null = null;
+  let projects: { id: string; name: string; updated_at: string }[] = [];
+  let posts: { id: string; title: string | null; body: string; created_at: string }[] = [];
+  let ledger: { kind: string; points: number; note: string | null; created_at: string }[] = [];
 
-  const projects = user
-    ? all<{ id: string; name: string; updated_at: string }>(
-        "SELECT id, name, updated_at FROM editor_projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5",
-        user.id,
-      )
-    : [];
-  const posts = user
-    ? all<{ id: string; title: string | null; body: string; created_at: string }>(
-        "SELECT id, title, body, created_at FROM posts WHERE user_id = ? ORDER BY created_at DESC LIMIT 4",
-        user.id,
-      )
-    : [];
-  const ledger = user
-    ? all<{ kind: string; points: number; note: string | null; created_at: string }>(
-        "SELECT kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 8",
-        user.id,
-      )
-    : [];
+  if (user) {
+    const [projectCount, uploadCount, postCount, followerCount, projectRows, postRows, ledgerRows] =
+      await Promise.all([
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM editor_projects WHERE user_id = ?", user.id),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE uploaded_by = ?", user.id),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM posts WHERE user_id = ?", user.id),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM follows WHERE following_id = ?", user.id),
+        all<{ id: string; name: string; updated_at: string }>(
+          "SELECT id, name, updated_at FROM editor_projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5",
+          user.id,
+        ),
+        all<{ id: string; title: string | null; body: string; created_at: string }>(
+          "SELECT id, title, body, created_at FROM posts WHERE user_id = ? ORDER BY created_at DESC LIMIT 4",
+          user.id,
+        ),
+        all<{ kind: string; points: number; note: string | null; created_at: string }>(
+          "SELECT kind, points, note, created_at FROM points_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 8",
+          user.id,
+        ),
+      ]);
+    stats = {
+      projects: Number(projectCount?.c ?? 0),
+      uploads: Number(uploadCount?.c ?? 0),
+      posts: Number(postCount?.c ?? 0),
+      followers: Number(followerCount?.c ?? 0),
+    };
+    projects = projectRows;
+    posts = postRows;
+    ledger = ledgerRows;
+  }
 
   return (
     <div className="pb-10">

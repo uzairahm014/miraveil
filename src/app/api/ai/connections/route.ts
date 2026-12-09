@@ -14,10 +14,10 @@ export const runtime = "nodejs";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to use AI Studio." }, { status: 401 });
-  initAi();
+  await initAi();
   return Response.json({
-    connections: listConnections(user.id),
-    activeId: getActiveConnectionId(user.id),
+    connections: await listConnections(user.id),
+    activeId: await getActiveConnectionId(user.id),
   });
 }
 
@@ -29,14 +29,14 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
     if (!body || typeof body !== "object") return Response.json({ error: "Invalid request." }, { status: 400 });
-    const connection = createConnection(user.id, {
+    const connection = await createConnection(user.id, {
       label: typeof body.label === "string" ? body.label : undefined,
       kind: typeof body.kind === "string" ? body.kind : undefined,
       baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
       model: typeof body.model === "string" ? body.model : undefined,
       apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
     });
-    return Response.json({ connection, activeId: getActiveConnectionId(user.id) }, { status: 201 });
+    return Response.json({ connection, activeId: await getActiveConnectionId(user.id) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

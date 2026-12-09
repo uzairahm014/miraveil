@@ -79,7 +79,7 @@ Achievements: first post, 10 posts, first follower, 10 genuine likes, a night po
 - Uploads use an extension allowlist, a MIME allowlist, a byte-signature check and per-user rate limits.
 - Post, comment, follow, report, check-in, upload and message endpoints are rate-limited per user.
 - React escapes all user text. Links for mentions and tags are internal routes.
-- Reports are recorded for review. There is no moderation admin UI yet; reports need manual inspection in SQLite.
+- Reports are recorded for review. There is no moderation admin UI yet; reports need manual inspection in the database.
 
 ## Honest status
 
@@ -121,4 +121,4 @@ Open `http://127.0.0.1:4310/community`, `/messages` and `/u/miraveil`.
 
 ## Test evidence
 
-The module typechecks with `npx tsc --noEmit --incremental false` (no errors in community, messages, profile or `src/lib/community.ts`). A SQLite smoke test confirmed the schema additions, feed visibility parameters, profile post query, suggested-creator query, comment reply column and the unique-like constraint. That test does not replace a browser test; the end-to-end flows were not run here.
+The module typechecks with 0 errors. Hosted-Postgres smoke tests cover the feed, profiles, suggested creators, comments, likes and messages. In the browser, the team feed, like toggle and persistence and a DM thread with a sent message were verified. Group chat, attachments, typing indicators, moderation flows and the full comment/reply UI were not fully exercised.

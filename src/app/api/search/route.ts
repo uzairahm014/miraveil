@@ -16,14 +16,15 @@ export async function GET(request: Request) {
   }
   const term = `%${q}%`;
 
-  const anime = all<{ id: number; title: string; title_english: string | null; cover: string; format: string; year: number }>(
+  const animeRows = await all<{ id: number; title: string; title_english: string | null; cover: string; format: string; year: number }>(
     `SELECT id, title, title_english, cover, format, year FROM anime
-     WHERE title LIKE ? OR title_english LIKE ? OR title_native LIKE ?
+     WHERE title ILIKE ? OR title_english ILIKE ? OR title_native ILIKE ?
      ORDER BY popularity DESC LIMIT 5`,
     term,
     term,
     term,
-  ).map((row) => ({
+  );
+  const anime = animeRows.map((row) => ({
     title: row.title_english || row.title,
     subtitle: [row.format, row.year].filter(Boolean).join(" · "),
     href: `/anime/${row.id}`,
@@ -31,12 +32,13 @@ export async function GET(request: Request) {
     kind: "anime",
   }));
 
-  const manga = all<{ id: number; title: string; title_english: string | null; cover: string; chapters: number }>(
+  const mangaRows = await all<{ id: number; title: string; title_english: string | null; cover: string; chapters: number }>(
     `SELECT id, title, title_english, cover, chapters FROM manga
-     WHERE title LIKE ? OR title_english LIKE ? ORDER BY popularity DESC LIMIT 4`,
+     WHERE title ILIKE ? OR title_english ILIKE ? ORDER BY popularity DESC LIMIT 4`,
     term,
     term,
-  ).map((row) => ({
+  );
+  const manga = mangaRows.map((row) => ({
     title: row.title_english || row.title,
     subtitle: row.chapters ? `${row.chapters} chapters` : "Manga",
     href: `/manga/${row.id}`,
@@ -44,13 +46,14 @@ export async function GET(request: Request) {
     kind: "manga",
   }));
 
-  const wallpapers = all<{ id: string; title: string; thumb_url: string; kind: string }>(
+  const wallpaperRows = await all<{ id: string; title: string; thumb_url: string; kind: string }>(
     `SELECT id, title, thumb_url, kind FROM wallpapers
-     WHERE title LIKE ? OR category LIKE ? OR tags LIKE ? ORDER BY likes DESC LIMIT 5`,
+     WHERE title ILIKE ? OR category ILIKE ? OR tags ILIKE ? ORDER BY likes DESC LIMIT 5`,
     term,
     term,
     term,
-  ).map((row) => ({
+  );
+  const wallpapers = wallpaperRows.map((row) => ({
     title: row.title,
     subtitle: row.kind === "live" ? "Live wallpaper" : "Wallpaper",
     href: `/wallpapers?q=${encodeURIComponent(raw)}`,
@@ -58,12 +61,13 @@ export async function GET(request: Request) {
     kind: "wallpaper",
   }));
 
-  const creators = all<{ handle: string; display_name: string; avatar_url: string | null }>(
+  const creatorRows = await all<{ handle: string; display_name: string; avatar_url: string | null }>(
     `SELECT handle, display_name, avatar_url FROM users
-     WHERE handle LIKE ? OR display_name LIKE ? ORDER BY created_at DESC LIMIT 4`,
+     WHERE handle ILIKE ? OR display_name ILIKE ? ORDER BY created_at DESC LIMIT 4`,
     term,
     term,
-  ).map((row) => ({
+  );
+  const creators = creatorRows.map((row) => ({
     title: row.display_name,
     subtitle: `@${row.handle}`,
     href: `/u/${row.handle}`,
@@ -71,11 +75,12 @@ export async function GET(request: Request) {
     kind: "creator",
   }));
 
-  const posts = all<{ id: string; body: string; title: string | null }>(
-    `SELECT id, body, title FROM posts WHERE body LIKE ? OR title LIKE ? ORDER BY created_at DESC LIMIT 4`,
+  const postRows = await all<{ id: string; body: string; title: string | null }>(
+    `SELECT id, body, title FROM posts WHERE body ILIKE ? OR title ILIKE ? ORDER BY created_at DESC LIMIT 4`,
     term,
     term,
-  ).map((row) => ({
+  );
+  const posts = postRows.map((row) => ({
     title: row.title || row.body.slice(0, 70),
     subtitle: "Community post",
     href: `/community?post=${row.id}`,

@@ -37,7 +37,7 @@ export async function createSession(userId: string): Promise<string> {
   const token = crypto.randomBytes(32).toString("hex");
   const now = new Date();
   const expires = new Date(now.getTime() + MAX_AGE * 1000);
-  run(
+  await run(
     "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
     token,
     userId,
@@ -58,7 +58,7 @@ export async function createSession(userId: string): Promise<string> {
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
-  if (token) run("DELETE FROM sessions WHERE token = ?", token);
+  if (token) await run("DELETE FROM sessions WHERE token = ?", token);
   jar.delete(COOKIE);
 }
 
@@ -66,13 +66,13 @@ export async function getSessionUser(): Promise<User | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
-  const row = get<User & { expires_at: string }>(
+  const row = await get<User & { expires_at: string }>(
     `SELECT u.*, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
     token,
   );
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    run("DELETE FROM sessions WHERE token = ?", token);
+    await run("DELETE FROM sessions WHERE token = ?", token);
     return null;
   }
   return row;

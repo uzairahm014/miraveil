@@ -11,12 +11,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Missing wallpaper id." }, { status: 400 });
   }
 
-  const row = get<Row>("SELECT * FROM wallpapers WHERE id = ?", id);
+  const row = await get<Row>("SELECT * FROM wallpapers WHERE id = ?", id);
   if (!row) return NextResponse.json({ error: "Wallpaper not found." }, { status: 404 });
 
   const asset = localAsset(row);
   if (asset) {
-    run("UPDATE wallpapers SET downloads = downloads + 1 WHERE id = ?", id);
+    await run("UPDATE wallpapers SET downloads = downloads + 1 WHERE id = ?", id);
     return NextResponse.json({ url: asset, name: `${String(row.title ?? "wallpaper")}`.replace(/[^\w -]/g, "").trim() || "wallpaper", counted: true });
   }
 

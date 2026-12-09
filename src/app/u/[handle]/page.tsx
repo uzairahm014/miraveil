@@ -15,7 +15,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
   const { handle } = await params;
   const safeHandle = handle.toLowerCase().replace(/[^a-z0-9_]/g, "");
   const viewer = await getSessionUser();
-  const data = getProfile(safeHandle, viewer?.id ?? "");
+  const data = await getProfile(safeHandle, viewer?.id ?? "");
   if (!data) notFound();
   return <ProfileView data={data} viewer={viewer ? publicUser(viewer) : null} />;
 }

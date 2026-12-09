@@ -30,25 +30,25 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-function payload(userId: string, userPlan: string) {
-  return { plan: userPlan, imageQuotaPerDay: imageLimitFor(userId) };
+async function payload(userId: string, userPlan: string) {
+  return { plan: userPlan, imageQuotaPerDay: await imageLimitFor(userId) };
 }
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to meet your companion." }, { status: 401 });
-  const existing = getCompanion(user.id);
+  const existing = await getCompanion(user.id);
   if (!existing) {
     return Response.json({
       companion: null,
       routine: routineFor(),
-      hasModel: Boolean(resolveActiveConnection(user.id)),
-      account: payload(user.id, user.plan),
+      hasModel: Boolean(await resolveActiveConnection(user.id)),
+      account: await payload(user.id, user.plan),
     });
   }
   const now = new Date();
   const synced = syncNeeds(existing.state, now);
-  saveCompanion(user.id, existing.config, synced.state);
+  await saveCompanion(user.id, existing.config, synced.state);
   return Response.json({
     companion: {
       config: existing.config,
@@ -56,8 +56,8 @@ export async function GET() {
       routine: routineFor(now),
       awaySummary: synced.awaySummary,
     },
-    hasModel: Boolean(resolveActiveConnection(user.id)),
-    account: payload(user.id, user.plan),
+    hasModel: Boolean(await resolveActiveConnection(user.id)),
+    account: await payload(user.id, user.plan),
   });
 }
 
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action ?? "");
-    const existing = getCompanion(user.id);
+    const existing = await getCompanion(user.id);
     const now = new Date();
 
     if (action === "create" || action === "update") {
@@ -87,10 +87,10 @@ export async function POST(request: Request) {
         needsAt: now.toISOString(),
         log: [],
       };
-      saveCompanion(user.id, config, state);
+      await saveCompanion(user.id, config, state);
       return Response.json({
         companion: { config, state, routine: routineFor(now), awaySummary: null },
-        hasModel: Boolean(resolveActiveConnection(user.id)),
+        hasModel: Boolean(await resolveActiveConnection(user.id)),
       });
     }
 
@@ -112,15 +112,15 @@ export async function POST(request: Request) {
       const limited = rateLimit(`companion:${user.id}`, 20, 5 * 60_000);
       if (!limited.ok) throw new AiError(`She needs a moment. Try again in ${limited.retryAfter}s.`, 429);
       const routine = routineFor(now);
-      const connection = resolveActiveConnection(user.id);
-      saveMessage(user.id, "companion", "user", text);
+      const connection = await resolveActiveConnection(user.id);
+      await saveMessage(user.id, "companion", "user", text);
       let reply = "";
       let source: "model" | "scripted" = "scripted";
       let notice: string | null = null;
 
       if (connection) {
         try {
-          const history = getMessages(user.id, "companion", 12).slice(0, -1);
+          const history = (await getMessages(user.id, "companion", 12)).slice(0, -1);
           const answer = await completeChat(
             connection,
             [
@@ -143,7 +143,7 @@ export async function POST(request: Request) {
         source = "scripted";
         if (!connection) notice = "Scripted persona line. Connect a model for free-form chat.";
       }
-      saveMessage(user.id, "companion", "assistant", reply);
+      await saveMessage(user.id, "companion", "assistant", reply);
       state = {
         ...state,
         affection: Math.min(100, state.affection + 1),
@@ -151,25 +151,25 @@ export async function POST(request: Request) {
         lastInteraction: now.toISOString(),
         log: [...state.log, { at: now.toISOString(), text: `Talked with you. Reply source: ${source}.` }].slice(-20),
       };
-      saveCompanion(user.id, config, state);
+      await saveCompanion(user.id, config, state);
       return Response.json({
         companion: { config, state, routine, awaySummary: synced.awaySummary },
         reply: { text: reply, source, notice },
         hasModel: Boolean(connection),
       });
     } else if (action === "reset") {
-      clearMessages(user.id, "companion");
-      deleteCompanion(user.id);
-      return Response.json({ companion: null, hasModel: Boolean(resolveActiveConnection(user.id)) });
+      await clearMessages(user.id, "companion");
+      await deleteCompanion(user.id);
+      return Response.json({ companion: null, hasModel: Boolean(await resolveActiveConnection(user.id)) });
     } else {
       throw new AiError("Unknown action.", 400);
     }
 
-    saveCompanion(user.id, config, state);
+    await saveCompanion(user.id, config, state);
     return Response.json({
       companion: { config, state, routine: routineFor(now), awaySummary: synced.awaySummary },
       message,
-      hasModel: Boolean(resolveActiveConnection(user.id)),
+      hasModel: Boolean(await resolveActiveConnection(user.id)),
     });
   } catch (error) {
     return jsonError(error);

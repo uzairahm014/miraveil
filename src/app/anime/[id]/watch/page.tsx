@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const row = get("SELECT title, title_english FROM anime WHERE id = ?", Number(id));
+  const row = await get("SELECT title, title_english FROM anime WHERE id = ?", Number(id));
   return { title: row ? `${row.title_english || row.title} — player` : "Player" };
 }
 
@@ -29,7 +29,7 @@ export default async function WatchPage({
   const animeId = Number(id);
   if (!Number.isInteger(animeId) || animeId <= 0) notFound();
 
-  const row = get("SELECT * FROM anime WHERE id = ?", animeId);
+  const row = await get("SELECT * FROM anime WHERE id = ?", animeId);
   if (!row) notFound();
   const anime = rowToAnime(row);
   const { detail, stale } = await fetchAniListDetail(animeId);
@@ -50,11 +50,15 @@ export default async function WatchPage({
   const next = episodes.find((episode) => episode.index === index + 1) ?? null;
   const ref = `${animeId}:${index}`;
   const saved = user
-    ? get<{ position: number }>("SELECT position FROM progress WHERE user_id = ? AND kind = 'episode' AND ref = ?", user.id, ref)
+    ? await get<{ position: number }>(
+        "SELECT position FROM progress WHERE user_id = ? AND kind = 'episode' AND ref = ?",
+        user.id,
+        ref,
+      )
     : undefined;
 
   const progressRows = user
-    ? all<{ ref: string; position: number; duration: number }>(
+    ? await all<{ ref: string; position: number; duration: number }>(
         "SELECT ref, position, duration FROM progress WHERE user_id = ? AND kind = 'episode' AND ref LIKE ?",
         user.id,
         `${animeId}:%`,

@@ -46,22 +46,24 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
 
   const user = await getSessionUser();
   const premium = true;
-  const counts = kindCounts();
-  const facets = getFacets("live");
-  const rails = getCategoryRails(10);
-  const featured = getFeaturedLive();
-  const list = listWallpapers({
-    q,
-    kind: "live",
-    category,
-    anime,
-    orientation,
-    style,
-    sort,
-    page,
-    pageSize: 24,
-    userId: user?.id ?? null,
-  });
+  const [counts, facets, rails, featured, list] = await Promise.all([
+    kindCounts(),
+    getFacets("live"),
+    getCategoryRails(10),
+    getFeaturedLive(),
+    listWallpapers({
+      q,
+      kind: "live",
+      category,
+      anime,
+      orientation,
+      style,
+      sort,
+      page,
+      pageSize: 24,
+      userId: user?.id ?? null,
+    }),
+  ]);
 
   const query = new URLSearchParams();
   if (q) query.set("q", q);
@@ -131,7 +133,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
           <div>
             <h2>The live library</h2>
             <p className="mt-1 text-[0.75rem] text-[#8b8b9e]">
-              {counts.live.toLocaleString()} records in SQLite · {list.total.toLocaleString()} match this view · preview free
+              {counts.live.toLocaleString()} records in the hosted database · {list.total.toLocaleString()} match this view · preview free
             </p>
           </div>
         </div>

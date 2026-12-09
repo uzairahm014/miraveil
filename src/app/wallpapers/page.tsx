@@ -51,20 +51,22 @@ export default async function WallpapersPage({ searchParams }: { searchParams: S
   const page = Math.max(1, Number(one(sp.page)) || 1);
   const user = await getSessionUser();
 
-  const counts = kindCounts();
-  const facets = getFacets(kind);
-  const list = listWallpapers({
-    q,
-    kind,
-    category,
-    anime,
-    orientation,
-    style,
-    sort,
-    page,
-    pageSize: PAGE_SIZE,
-    userId: user?.id ?? null,
-  });
+  const [counts, facets, list] = await Promise.all([
+    kindCounts(),
+    getFacets(kind),
+    listWallpapers({
+      q,
+      kind,
+      category,
+      anime,
+      orientation,
+      style,
+      sort,
+      page,
+      pageSize: PAGE_SIZE,
+      userId: user?.id ?? null,
+    }),
+  ]);
 
   const query = new URLSearchParams();
   if (q) query.set("q", q);
@@ -135,7 +137,7 @@ export default async function WallpapersPage({ searchParams }: { searchParams: S
             );
           })}
           <span className="ml-auto hidden items-center gap-1.5 text-[0.68rem] text-[#61627a] sm:flex">
-            <Database size={12} /> Counts read from SQLite now
+            <Database size={12} /> Counts read from the hosted database
           </span>
         </div>
       </header>

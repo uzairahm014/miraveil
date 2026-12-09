@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    ensureSocialSchema();
+    await ensureSocialSchema();
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 });
 
@@ -25,14 +25,14 @@ export async function POST(request: Request) {
     if (body.favouriteAnimeId !== null && body.favouriteAnimeId !== undefined && body.favouriteAnimeId !== "") {
       const parsed = Number(body.favouriteAnimeId);
       if (!Number.isInteger(parsed)) return Response.json({ error: "Invalid anime." }, { status: 400 });
-      const anime = get<{ id: number }>("SELECT id FROM anime WHERE id = ?", parsed);
+      const anime = await get<{ id: number }>("SELECT id FROM anime WHERE id = ?", parsed);
       if (!anime) return Response.json({ error: "That anime is not in the catalogue." }, { status: 400 });
       favouriteId = parsed;
     }
 
     if (displayName.length < 2) return Response.json({ error: "Display name needs at least 2 characters." }, { status: 400 });
 
-    run(
+    await run(
       "UPDATE users SET display_name = ?, bio = ?, avatar_url = ?, banner_url = ? WHERE id = ?",
       displayName,
       bio,
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       banner,
       user.id,
     );
-    run(
+    await run(
       `INSERT INTO profile_settings (user_id, private, favourite_anime_id, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET private = excluded.private,
          favourite_anime_id = excluded.favourite_anime_id, updated_at = excluded.updated_at`,

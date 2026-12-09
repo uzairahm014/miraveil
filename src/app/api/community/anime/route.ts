@@ -3,19 +3,21 @@ import { all } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+type AnimeOption = { id: number; title: string; title_english: string | null; cover: string | null; year: number | null };
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") ?? "").replace(/[%_]/g, "").trim().slice(0, 60);
     const term = `%${q}%`;
     const rows = q
-      ? all<{ id: number; title: string; title_english: string | null; cover: string | null; year: number | null }>(
+      ? await all<AnimeOption>(
           `SELECT id, title, title_english, cover, year FROM anime
-           WHERE title LIKE ? OR title_english LIKE ? ORDER BY popularity DESC LIMIT 8`,
+           WHERE title ILIKE ? OR title_english ILIKE ? ORDER BY popularity DESC LIMIT 8`,
           term,
           term,
         )
-      : all<{ id: number; title: string; title_english: string | null; cover: string | null; year: number | null }>(
+      : await all<AnimeOption>(
           "SELECT id, title, title_english, cover, year FROM anime ORDER BY popularity DESC LIMIT 8",
         );
     return Response.json({

@@ -24,11 +24,19 @@ async function check(name, path, expected = 200, options = {}) {
       headers: { ...(options.headers ?? {}), ...(cookieJar.size ? { cookie: cookieHeader() } : {}) },
     });
     saveCookies(res);
-    const text = options.text ? await res.text() : "";
-    const status = [expected].flat().includes(res.status) ? "PASS" : "FAIL";
+    const text = await res.text();
+    const dbError = text.match(
+      /column "[^"]+" does not exist|relation "[^"]+" does not exist|syntax error at or near|DATABASE_URL is not set|invalid input syntax for type/, 
+    );
+    const status = dbError ? "FAIL" : [expected].flat().includes(res.status) ? "PASS" : "FAIL";
     if (status === "PASS") pass++;
     else fail++;
-    console.log(`${status} ${res.status} ${name}${text ? ` · ${text.slice(0, 90).replace(/\s+/g, " ")}` : ""}`);
+    const detail = dbError
+      ? `database error: ${dbError[0]}`
+      : options.text
+        ? text.slice(0, 90).replace(/\s+/g, " ")
+        : "";
+    console.log(`${status} ${res.status} ${name}${detail ? ` · ${detail}` : ""}`);
     return { res, text };
   } catch (error) {
     fail++;
@@ -52,6 +60,8 @@ async function main() {
     "/games",
     "/games/nightfall",
     "/community",
+    "/community?tab=trending",
+    "/community?tab=following",
     "/messages",
     "/ai",
     "/ai/companion",
@@ -67,6 +77,8 @@ async function main() {
   ]) {
     await check(route, route, route === "/does-not-exist" ? 404 : 200);
   }
+
+  await check("official profile", "/u/miraveil");
 
   const animeId = 21;
   await check("anime detail", `/anime/${animeId}`);

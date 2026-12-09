@@ -18,7 +18,7 @@ Everything is free during the beta. There is no paywall in this module.
 | Task runner | **Implemented, partially tested** | A model writes a JSON plan; steps run one at a time and every log/failure is visible. Computer steps are skipped, never simulated. |
 | Image generation | **Implemented and live** | Pollinations public API, server proxy, saved files. Tested with a real request. Free. |
 | Safety blocklist | **Implemented** | Blocks sexual content involving minors, explicit/nude content, real-person deepfakes and graphic gore before the request leaves the server. |
-| Companion creation and persistence | **Implemented** | Name, personality, hair, colours, room, interests, needs, routine, bond. Stored in SQLite. |
+| Companion creation and persistence | **Implemented** | Name, personality, hair, colours, room, interests, needs, routine, bond. Stored in hosted PostgreSQL. |
 | Companion chat | **Implemented** | Uses your connected model with the persona. With no model it uses **scripted** lines, labelled as scripted. |
 | "While you were away" | **Implemented** | Computed from saved timestamps. No background process runs and the UI says so. |
 | Voice conversation | **Coming soon** | No speech recognition or TTS is included. Not faked. |

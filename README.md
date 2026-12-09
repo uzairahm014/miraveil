@@ -3,9 +3,10 @@
 **Your world after dark.** A night-side entertainment platform: anime catalogue and player, manga library, professional browser editor, wallpaper and live-wallpaper libraries, community, messages, original music, a playable 3D game and an AI workspace.
 
 - Product name: **Miraveil** (development folder: `afterhour/`).
-- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, SQLite via `node:sqlite`.
+- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, PostgreSQL via `pg` (Neon in production).
+- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 100k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media still uses the local filesystem and is not durable on Vercel.
 - Default local URL: <http://127.0.0.1:4310>
-- Live preview: <https://miraveil.vercel.app> (serverless; accounts and uploads reset when the instance sleeps)
+- Live preview: <https://miraveil.vercel.app> (Postgres-backed accounts and counter; uploads are not durable there)
 - Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
 - Everything is free while the platform grows. A public counter tracks real members. At 100,000 members a visible, automatic phase change opens the planned £3/month plan. Nobody is charged automatically.
 
@@ -14,8 +15,10 @@
 ```bash
 cd afterhour
 npm install
-npm run seed              # AniList catalogue: 140 anime + 96 manga
-npm run import:wallpapers # the supplied CSV: 1,790 live wallpapers
+# Set DATABASE_URL in .env.local to a Postgres database (Neon free tier works):
+#   DATABASE_URL=postgresql://...
+npm run db:seed           # applies db/schema.pg.sql and loads db/catalogue.json
+npm run import:wallpapers # the supplied CSV: 1,794 live wallpapers
 node scripts/import-originals.mjs
 npm run music             # original MP3s
 node scripts/make-clips.mjs
@@ -23,13 +26,14 @@ npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:4310>. Register an account to test lists, progress, uploads, community and messages. The AI Studio needs your own model endpoint. Image generation uses Pollinations and needs a network connection.
+Open <http://127.0.0.1:4310>. Register an account to test lists, progress, uploads, community and messages. The AI Studio needs your own model endpoint. Image generation uses Pollinations and needs a network connection. `npm run db:migrate` applies the schema without seeding; `npm run db:export` refreshes the committed catalogue snapshot.
 
 Environment variables (all optional for local use; see `.env.example`):
 
 | Name | Purpose |
 | --- | --- |
-| `AFTERHOUR_DB` | SQLite file path. Default `data/afterhour.db`. |
+| `DATABASE_URL` | PostgreSQL connection string. Required for the app, migrations and seeds. Neon supplies this in production. |
+| `DATABASE_URL_UNPOOLED` | Optional direct (non-pooled) URL for migrations. |
 | `AFTERHOUR_SECRET` | Key used to encrypt AI endpoint API keys at rest. |
 | `CRON_SECRET` | Protects `/api/growth/tick` on a public deployment. |
 | `NEXT_PUBLIC_SITE_URL` | Absolute site URL for metadata and Lively exports. |
@@ -48,19 +52,19 @@ Environment variables (all optional for local use; see `.env.example`):
 | Editor: multi-track timeline, keyframes, effects, presets, export | Implemented and typechecked; **MediaRecorder export not exercised in this run** |
 | Wallpapers: 1,790 live records, 4 original stills, uploads, likes | Complete and tested at the API and SQL level; visual layout checked in preview |
 | Theme editor + PC PowerShell pack export | Implemented and typechecked; Windows script not run on this machine* |
-| Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Implemented and SQL-tested; browser flows not fully exercised |
-| Messages | Implemented with polling; not browser-tested end to end |
+| Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Feed, live like counts and persistence tested in the browser; group chat, attachments and moderation flows not fully exercised |
+| Messages | DM creation, send and read tested through the API and the signed-in messages page; polling, groups and attachments not fully exercised |
 | AI Studio | Real OpenAI-compatible proxy and real Pollinations image generation; needs your endpoint for chat |
 | AI companion | 2D art, relationship and outfit editing, idle questions, needs and a routine. Scripted fallback is clearly labelled. |
-| 3D VRM avatars | Import your own `.vrm` into a browser-local library, then drag, zoom, blink and use six facial expressions. No third-party character files are bundled. Final visual pass pending. |
+| 3D VRM avatars | Import your own `.vrm` into a browser-local library, then drag, zoom, blink and use six facial expressions. Visually verified: upright full-body render, Happy expression and blush sprites on the cheeks. No third-party character files are bundled. |
 | Music and mini-player | 5 original tracks; playback not browser-tested in this run |
 | Nightfall game | Playable Three.js vertical slice; not browser-tested in this run |
 | Downloads | Real server-built ZIP for originals, clips, music and user-owned files; tested (702 KB archive) |
 | Auth | Real scrypt passwords, HTTP-only session cookies; tested |
-| Member counter and 100k switch | Tested on a 100,002-user database copy; the entitlement layer, counter API and daily cron all check the real count |
+| Member counter and 100k switch | Tested on the hosted database with 100,000 inserted members: counter 100,001, phase `premium`, timestamp and notice stored, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. No charge. Cleanup returned the real count to 0. |
 | Windows EXE / macOS DMG | **Built** by GitHub Actions: portable EXE, setup EXE and arm64 DMG in `dist/` and the GitHub release |
 | iOS IPA | **Built** unsigned by GitHub Actions; an Apple certificate is needed to install it |
-| Vercel | **Live** at <https://miraveil.vercel.app>; reads and the counter work. Writes are not durable there; see `KNOWN_ISSUES.md`. |
+| Vercel | **Live** at <https://miraveil.vercel.app>; the app now reads and writes the Neon Postgres database, so accounts, sessions and the counter survive cold starts. Uploaded media is still ephemeral there. |
 
 \* The PC pack script is generated by the browser. The user runs it. Miraveil does not change system settings by itself.
 

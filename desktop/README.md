@@ -2,7 +2,7 @@
 
 An Electron window for Miraveil. It loads the web app from `MIRAVEIL_URL` (default `https://miraveil.vercel.app`). If the address is unreachable, it shows a clear offline screen.
 
-**It is a shell, not an offline application.** The platform and database run on the host. A fully offline desktop build would need a bundled Node server, SQLite file and auto-updater; that is roadmap work, not this build.
+**It is a shell, not an offline application.** The platform and database run on the host. A fully offline desktop build would need a bundled Node server, a local database and an auto-updater; that is roadmap work, not this build.
 
 ```bash
 cd desktop

@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   if (ids.length > 80) return NextResponse.json({ error: "Too many files in one archive. Select up to 80." }, { status: 400 });
 
   const user = await getSessionUser();
-  const access = premiumAccess(user?.id ?? null);
+  const access = await premiumAccess(user?.id ?? null);
   if (!access.allowed) {
     return NextResponse.json(
       {
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     if (!kind || !key) continue;
 
     if (kind === "wallpaper" || kind === "upload") {
-      const row = get<{ id: string; title: string; kind: string; thumb_url: string | null; video_url: string | null; origin: string; uploaded_by: string | null }>(
+      const row = await get<{ id: string; title: string; kind: string; thumb_url: string | null; video_url: string | null; origin: string; uploaded_by: string | null }>(
         "SELECT id, title, kind, thumb_url, video_url, origin, uploaded_by FROM wallpapers WHERE id = ?",
         key,
       );
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
         skipped.push(id);
         continue;
       }
-      const row = get<{ id: string; prompt: string; url: string | null }>(
+      const row = await get<{ id: string; prompt: string; url: string | null }>(
         "SELECT id, prompt, url FROM image_jobs WHERE id = ? AND user_id = ? AND status = 'complete'",
         key,
         user.id,

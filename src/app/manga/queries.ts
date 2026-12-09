@@ -51,7 +51,7 @@ function orderFor(sort: string): string {
     case "chapters":
       return "chapters IS NULL, chapters DESC, popularity DESC";
     case "title":
-      return "title COLLATE NOCASE ASC";
+      return "lower(title) ASC";
     default:
       return "popularity IS NULL, popularity DESC";
   }
@@ -69,16 +69,16 @@ export function normaliseFilters(input: Record<string, string | string[] | undef
   };
 }
 
-export function listManga(filters: MangaFilters): { items: MangaSummary[]; total: number; pages: number } {
+export async function listManga(filters: MangaFilters): Promise<{ items: MangaSummary[]; total: number; pages: number }> {
   const where: string[] = [];
   const params: unknown[] = [];
 
   if (filters.q) {
-    where.push("(title LIKE ? OR title_english LIKE ?)");
+    where.push("(title ILIKE ? OR title_english ILIKE ?)");
     params.push(`%${filters.q}%`, `%${filters.q}%`);
   }
   if (filters.genre) {
-    where.push("genres LIKE ?");
+    where.push("genres ILIKE ?");
     params.push(`%"${filters.genre}"%`);
   }
   if (filters.status) {
@@ -87,11 +87,11 @@ export function listManga(filters: MangaFilters): { items: MangaSummary[]; total
   }
 
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const totalRow = get<{ c: number }>(`SELECT COUNT(*) AS c FROM manga ${clause}`, ...params);
+  const totalRow = await get<{ c: number }>(`SELECT COUNT(*) AS c FROM manga ${clause}`, ...params);
   const total = Number(totalRow?.c ?? 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(filters.page, pages);
-  const rows = all(
+  const rows = await all(
     `SELECT * FROM manga ${clause} ORDER BY ${orderFor(filters.sort)} LIMIT ? OFFSET ?`,
     ...params,
     PAGE_SIZE,
@@ -100,13 +100,13 @@ export function listManga(filters: MangaFilters): { items: MangaSummary[]; total
   return { items: rows.map(map), total, pages };
 }
 
-export function getManga(id: number): MangaSummary | null {
-  const row = get("SELECT * FROM manga WHERE id = ?", id);
+export async function getManga(id: number): Promise<MangaSummary | null> {
+  const row = await get("SELECT * FROM manga WHERE id = ?", id);
   return row ? map(row) : null;
 }
 
-export function getGenres(): { name: string; count: number }[] {
-  const rows = all<{ genres: string }>("SELECT genres FROM manga");
+export async function getGenres(): Promise<{ name: string; count: number }[]> {
+  const rows = await all<{ genres: string }>("SELECT genres FROM manga");
   const counts = new Map<string, number>();
   for (const row of rows) {
     for (const genre of json<string[]>(row.genres, [])) {
@@ -118,11 +118,11 @@ export function getGenres(): { name: string; count: number }[] {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-export function featuredManga(): MangaSummary | null {
-  const row = get("SELECT * FROM manga WHERE banner IS NOT NULL ORDER BY popularity DESC LIMIT 1");
+export async function featuredManga(): Promise<MangaSummary | null> {
+  const row = await get("SELECT * FROM manga WHERE banner IS NOT NULL ORDER BY popularity DESC LIMIT 1");
   return row ? map(row) : null;
 }
 
-export function catalogueCount(): number {
-  return Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM manga")?.c ?? 0);
+export async function catalogueCount(): Promise<number> {
+  return Number((await get<{ c: number }>("SELECT COUNT(*) AS c FROM manga"))?.c ?? 0);
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSession, hashPassword, publicUser } from "@/lib/auth";
+import { createSession, hashPassword, publicUser, type User } from "@/lib/auth";
 import { get, run, uid } from "@/lib/db";
 import { clientKey, rateLimit } from "@/lib/rate";
 import { advanceLaunchPhase } from "@/lib/growth";
@@ -33,15 +33,15 @@ export async function POST(request: Request) {
   if (password.length < 8) return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   if (password.length > 200) return NextResponse.json({ error: "Password is too long." }, { status: 400 });
 
-  if (get("SELECT id FROM users WHERE email = ?", email)) {
+  if (await get("SELECT id FROM users WHERE email = ?", email)) {
     return NextResponse.json({ error: "An account with that email already exists." }, { status: 409 });
   }
-  if (get("SELECT id FROM users WHERE handle = ?", handle)) {
+  if (await get("SELECT id FROM users WHERE handle = ?", handle)) {
     return NextResponse.json({ error: "That handle is taken." }, { status: 409 });
   }
 
   const id = uid("u_");
-  run(
+  await run(
     `INSERT INTO users (id, email, handle, display_name, password_hash, bio, plan, points, created_at)
      VALUES (?, ?, ?, ?, ?, '', 'free', 0, ?)`,
     id,
@@ -52,11 +52,8 @@ export async function POST(request: Request) {
     new Date().toISOString(),
   );
   await createSession(id);
-  advanceLaunchPhase();
+  await advanceLaunchPhase();
 
-  const user = get(
-    "SELECT id, email, handle, display_name, avatar_url, banner_url, bio, plan, points, created_at FROM users WHERE id = ?",
-    id,
-  );
-  return NextResponse.json({ user: user ? publicUser(user as never) : null }, { status: 201 });
+  const user = await get<User>("SELECT * FROM users WHERE id = ?", id);
+  return NextResponse.json({ user: user ? publicUser(user) : null }, { status: 201 });
 }

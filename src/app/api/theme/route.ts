@@ -9,7 +9,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ theme: null });
-  const row = get<{ config: string }>("SELECT config FROM themes WHERE user_id = ?", user.id);
+  const row = await get<{ config: string }>("SELECT config FROM themes WHERE user_id = ?", user.id);
   return NextResponse.json({ theme: row ? JSON.parse(row.config) : null });
 }
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     wallpaperKind: body.wallpaperKind === "video" ? "video" : body.wallpaperKind === "image" ? "image" : null,
     opacity: Math.min(0.85, Math.max(0, Number(body.opacity ?? 0.28))),
   };
-  run(
+  await run(
     `INSERT INTO themes (user_id, config, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`,
     user.id,

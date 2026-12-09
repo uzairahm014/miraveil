@@ -22,10 +22,11 @@ export const maxDuration = 180;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to generate images." }, { status: 401 });
-  const limit = imageLimitFor(user.id);
-  const used = countImagesToday(user.id);
+  const limit = await imageLimitFor(user.id);
+  const used = await countImagesToday(user.id);
+  const jobs = await listImageJobs(user.id);
   return Response.json({
-    jobs: listImageJobs(user.id),
+    jobs,
     used,
     limit,
     remaining: Math.max(0, limit - used),
@@ -50,8 +51,8 @@ export async function POST(request: Request) {
     const safety = checkPromptSafety(prompt);
     if (!safety.ok) throw new AiError(safety.reason, 422);
 
-    const limit = imageLimitFor(user.id);
-    const used = countImagesToday(user.id);
+    const limit = await imageLimitFor(user.id);
+    const used = await countImagesToday(user.id);
     if (used >= limit) {
       throw new AiError(
         `You have used all ${limit} free images for today. The allowance resets at 00:00 UTC.`,
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     const { width, height } = chooseDimensions(aspect, true);
     const { buffer, contentType } = await generateImage(prompt, width, height);
     const url = saveGenerated(buffer, contentType);
-    recordImageJob(user.id, prompt, "complete", url, null);
+    await recordImageJob(user.id, prompt, "complete", url, null);
     const nextUsed = used + 1;
     // Report the real pixel size. The free service may return a different size.
     const actual = imageDimensions(buffer);
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (prompt && !(error instanceof AiError && error.status === 422)) {
-      recordImageJob(user.id, prompt, "failed", null, error instanceof Error ? error.message : "Generation failed");
+      await recordImageJob(user.id, prompt, "failed", null, error instanceof Error ? error.message : "Generation failed");
     }
     return jsonError(error);
   }

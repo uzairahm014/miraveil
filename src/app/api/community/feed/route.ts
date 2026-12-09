@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const offset = Math.max(0, Math.min(4000, Number(url.searchParams.get("offset") ?? 0) || 0));
     const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit") ?? 20) || 20));
     const tag = (url.searchParams.get("tag") ?? "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24).toLowerCase();
-    let posts = getFeedPosts(viewer?.id ?? "", tab, tag ? 100 : limit, tag ? 0 : offset);
+    let posts = await getFeedPosts(viewer?.id ?? "", tab, tag ? 100 : limit, tag ? 0 : offset);
     let next: number | null = tag ? null : posts.length === limit ? offset + limit : null;
     if (tag) {
       posts = posts.filter((post) => post.body.toLowerCase().includes(`#${tag}`));
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       posts,
       next,
       tab,
-      tags: offset === 0 ? trendingTags(10) : undefined,
+      tags: offset === 0 ? await trendingTags(10) : undefined,
     });
   } catch (error) {
     return jsonError(error);

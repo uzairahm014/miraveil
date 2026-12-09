@@ -20,7 +20,7 @@ export const maxDuration = 180;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to use AI Studio." }, { status: 401 });
-  return Response.json({ tasks: listTasks(user.id) });
+  return Response.json({ tasks: await listTasks(user.id) });
 }
 
 export async function POST(request: Request) {
@@ -37,8 +37,8 @@ export async function POST(request: Request) {
 
     const connection =
       typeof body.connectionId === "string" && body.connectionId
-        ? getConnection(user.id, body.connectionId)
-        : resolveActiveConnection(user.id);
+        ? await getConnection(user.id, body.connectionId)
+        : await resolveActiveConnection(user.id);
     if (!connection) throw new AiError("Connect a model before building a plan.", 409);
 
     const plannerSystem = [
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       { temperature: 0.2, maxTokens: 1400, timeoutMs: 150_000 },
     );
     const steps = parsePlan(answer);
-    const task = createTaskRow(user.id, role, goal, steps);
+    const task = await createTaskRow(user.id, role, goal, steps);
     return Response.json({ task, connection: { id: connection.id, label: connection.label, model: connection.model } }, { status: 201 });
   } catch (error) {
     return jsonError(error);

@@ -1,6 +1,5 @@
 import { requireUser } from "@/lib/auth";
 import {
-  canMessage,
   cleanText,
   getThread,
   isBlocked,
@@ -19,15 +18,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const user = await requireUser();
     const { id } = await params;
-    const thread = getThread(user.id, id);
+    const thread = await getThread(user.id, id);
     if (!thread) return Response.json({ error: "Conversation not found" }, { status: 404 });
-    run(
+    await run(
       "UPDATE thread_members SET last_read_at = ? WHERE thread_id = ? AND user_id = ?",
       new Date().toISOString(),
       id,
       user.id,
     );
-    touchPresence(user.id);
+    await touchPresence(user.id);
     return Response.json({ thread, typing: typingIn(id, user.id) });
   } catch (error) {
     return jsonError(error);
@@ -41,19 +40,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!rateLimit(`message:${user.id}`, 60, 2 * 60 * 1000)) {
       return Response.json({ error: "Slow down. You can send 60 messages every 2 minutes." }, { status: 429 });
     }
-    const membership = get<{ one: number }>(
+    const membership = await get<{ one: number }>(
       "SELECT 1 AS one FROM thread_members WHERE thread_id = ? AND user_id = ?",
       id,
       user.id,
     );
     if (!membership) return Response.json({ error: "Conversation not found" }, { status: 404 });
 
-    const others = get<{ user_id: string }>(
+    const others = await get<{ user_id: string }>(
       "SELECT user_id FROM thread_members WHERE thread_id = ? AND user_id != ?",
       id,
       user.id,
     );
-    if (others && isBlocked(user.id, others.user_id)) {
+    if (others && (await isBlocked(user.id, others.user_id))) {
       return Response.json({ error: "This conversation is blocked." }, { status: 403 });
     }
 
@@ -68,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const now = new Date().toISOString();
     const messageId = uid("msg_");
-    run(
+    await run(
       "INSERT INTO messages (id, thread_id, sender_id, body, media_url, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       messageId,
       id,
@@ -77,16 +76,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       mediaUrl,
       now,
     );
-    run("UPDATE threads SET updated_at = ? WHERE id = ?", now, id);
-    run(
+    await run("UPDATE threads SET updated_at = ? WHERE id = ?", now, id);
+    await run(
       "UPDATE thread_members SET last_read_at = ? WHERE thread_id = ? AND user_id = ?",
       now,
       id,
       user.id,
     );
-    touchPresence(user.id);
+    await touchPresence(user.id);
 
-    const thread = getThread(user.id, id);
+    const thread = await getThread(user.id, id);
     return Response.json({ thread, typing: [] }, { status: 201 });
   } catch (error) {
     return jsonError(error);

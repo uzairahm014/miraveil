@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["node:sqlite"],
+  serverExternalPackages: ["pg"],
   outputFileTracingIncludes: {
-    "/**": ["./data/afterhour.db", "./data/wallpapers-live.csv", "./db/schema.sql"],
+    "/**": ["./db/schema.pg.sql"],
   },
   images: {
     remotePatterns: [

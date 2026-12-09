@@ -15,16 +15,16 @@
 ## Phases
 
 1. **Audit** — complete (above).
-2. **Architecture** — SQLite + Next.js; see `ARCHITECTURE.md`.
+2. **Architecture** — Next.js + hosted PostgreSQL (Neon); see `ARCHITECTURE.md`.
 3. **Brand and UI** — complete; see `BRAND.md`.
 4. **Core website** — anime, manga, wallpapers, library, downloads, settings, auth: built and smoke-tested.
 5. **Editor** — built; export not browser-tested.
-6. **Community** — built; SQL-tested, browser gaps.
+6. **Community** — built; feed and likes browser-tested, hosted-DB queries pass.
 7. **AI** — built; needs the user's model endpoint.
 8. **Game** — playable Three.js vertical slice; Blender assets generated; Unreal blocked.
-9. **Applications** — source and CI workflows; binaries not produced here.
-10. **Testing** — typecheck, build, 38 checks, preview review.
-11. **Release** — source ZIP, checksums, GitHub push.
+9. **Applications** — source and CI workflows; EXE, DMG and unsigned IPA built by GitHub Actions.
+10. **Testing** — typecheck, build, 41 route/API checks, 16-check hosted 100k test, browser review of the VRM companion and signed-in pages.
+11. **Release** — source ZIP, checksums, GitHub push, Vercel production deploy.
 
 ## Scope decisions
 
@@ -32,4 +32,4 @@
 - The supplied live-wallpaper CSV is an index; third-party files are linked, not rehosted.
 - All features are free during growth. The 100,000-member switch is public and automatic, not hidden.
 - "Uncensored" image generation is not offered. Safety filters stay on.
-- Vercel needs a hosted database; this is stated instead of pretending SQLite is durable there.
+- Production uses Neon Postgres. Uploaded media still needs object storage and is stated as ephemeral on Vercel.

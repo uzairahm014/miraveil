@@ -37,11 +37,11 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
   const params: unknown[] = [];
   const clean = q.replace(/[%_]/g, "");
   if (clean) {
-    where.push("(title LIKE ? OR title_english LIKE ? OR title_native LIKE ?)");
+    where.push("(title ILIKE ? OR title_english ILIKE ? OR title_native ILIKE ?)");
     params.push(`%${clean}%`, `%${clean}%`, `%${clean}%`);
   }
   if (genre) {
-    where.push("genres LIKE ?");
+    where.push("genres ILIKE ?");
     params.push(`%"${genre}"%`);
   }
   if (year) {
@@ -68,25 +68,24 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
       : sort === "newest"
         ? "year DESC NULLS LAST, popularity DESC"
         : sort === "title"
-          ? "COALESCE(title_english, title) COLLATE NOCASE ASC"
+          ? "lower(COALESCE(title_english, title)) ASC"
           : "popularity DESC";
 
-  const total = Number(get<{ c: number }>(`SELECT COUNT(*) AS c FROM anime ${clause}`, ...params)?.c ?? 0);
-  const items: Anime[] = all(
-    `SELECT * FROM anime ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ...params,
-    PAGE_SIZE,
-    (page - 1) * PAGE_SIZE,
-  ).map(rowToAnime);
+  const [totalRow, itemRows, genreRows, yearRows] = await Promise.all([
+    get<{ c: number }>(`SELECT COUNT(*) AS c FROM anime ${clause}`, ...params),
+    all(`SELECT * FROM anime ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`, ...params, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    all<{ genres: string }>("SELECT genres FROM anime"),
+    all<{ year: number }>("SELECT DISTINCT year FROM anime WHERE year IS NOT NULL ORDER BY year DESC"),
+  ]);
+  const total = Number(totalRow?.c ?? 0);
+  const items: Anime[] = itemRows.map(rowToAnime);
 
   const genreSet = new Set<string>();
-  for (const row of all<{ genres: string }>("SELECT genres FROM anime")) {
+  for (const row of genreRows) {
     for (const item of json<string[]>(row.genres, [])) genreSet.add(item);
   }
   const genres = [...genreSet].sort();
-  const years = all<{ year: number }>("SELECT DISTINCT year FROM anime WHERE year IS NOT NULL ORDER BY year DESC").map(
-    (row) => row.year,
-  );
+  const years = yearRows.map((row) => row.year);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const nextParams = new URLSearchParams();

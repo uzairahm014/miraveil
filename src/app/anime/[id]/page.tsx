@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const row = get("SELECT title, title_english, description FROM anime WHERE id = ?", Number(id));
+  const row = await get("SELECT title, title_english, description FROM anime WHERE id = ?", Number(id));
   if (!row) return { title: "Anime" };
   return {
     title: String(row.title_english || row.title),
@@ -36,21 +36,27 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
   const animeId = Number(id);
   if (!Number.isInteger(animeId) || animeId <= 0) notFound();
 
-  const row = get("SELECT * FROM anime WHERE id = ?", animeId);
+  const row = await get("SELECT * FROM anime WHERE id = ?", animeId);
   if (!row) notFound();
   const anime = rowToAnime(row);
   const { detail, stale } = await fetchAniListDetail(animeId);
   const user = await getSessionUser();
 
   const watchlist = user
-    ? get<{ status: string; score: number | null }>("SELECT status, score FROM watchlist WHERE user_id = ? AND anime_id = ?", user.id, animeId)
+    ? await get<{ status: string; score: number | null }>(
+        "SELECT status, score FROM watchlist WHERE user_id = ? AND anime_id = ?",
+        user.id,
+        animeId,
+      )
     : undefined;
   const favourite = user
-    ? Boolean(get("SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = 'anime' AND ref = ?", user.id, String(animeId)))
+    ? Boolean(
+        await get("SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = 'anime' AND ref = ?", user.id, String(animeId)),
+      )
     : false;
 
   const progressRows = user
-    ? all<{ ref: string; position: number; duration: number }>(
+    ? await all<{ ref: string; position: number; duration: number }>(
         "SELECT ref, position, duration FROM progress WHERE user_id = ? AND kind = 'episode' AND ref LIKE ?",
         user.id,
         `${animeId}:%`,

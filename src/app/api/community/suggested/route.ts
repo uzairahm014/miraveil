@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const viewer = await getSessionUser();
-    return Response.json({ creators: suggestedCreators(viewer?.id ?? "") });
+    return Response.json({ creators: await suggestedCreators(viewer?.id ?? "") });
   } catch (error) {
     return jsonError(error);
   }

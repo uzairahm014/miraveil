@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ items: [] });
   const kind = new URL(request.url).searchParams.get("kind") ?? "episode";
-  const items = all(
+  const items = await all(
     "SELECT ref, label, position, duration, meta, updated_at FROM progress WHERE user_id = ? AND kind = ? ORDER BY updated_at DESC LIMIT 100",
     user.id,
     kind,
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   }
   const label = body?.label ? String(body.label).slice(0, 160) : null;
   const meta = body?.meta ? JSON.stringify(body.meta).slice(0, 1000) : null;
-  run(
+  await run(
     `INSERT INTO progress (user_id, kind, ref, label, position, duration, meta, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, kind, ref) DO UPDATE SET

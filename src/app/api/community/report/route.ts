@@ -13,10 +13,10 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const handle = isHandle(body?.handle);
     if (!handle) return Response.json({ error: "Invalid account." }, { status: 400 });
-    const target = get<{ id: string }>("SELECT id FROM users WHERE handle = ?", handle);
+    const target = await get<{ id: string }>("SELECT id FROM users WHERE handle = ?", handle);
     if (!target) return Response.json({ error: "Account not found." }, { status: 404 });
     if (target.id === user.id) return Response.json({ error: "You cannot report yourself." }, { status: 400 });
-    run(
+    await run(
       "INSERT INTO reports (id, reporter_id, target_kind, target_id, reason, created_at) VALUES (?, ?, 'user', ?, ?, ?)",
       uid("r_"),
       user.id,

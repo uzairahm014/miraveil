@@ -51,51 +51,67 @@ type PostRow = {
 
 export default async function HomePage() {
   const user = await getSessionUser();
-  const growth = getGrowth();
 
-  const spotlightRow = get(
-    "SELECT * FROM anime WHERE banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
-  );
+  const [growth, spotlightRow, trendingRows, airingRows, filmRows, staticWalls, liveWall, posts, countRows] =
+    await Promise.all([
+      getGrowth(),
+      get(
+        "SELECT * FROM anime WHERE banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
+      ),
+      all("SELECT * FROM anime ORDER BY popularity DESC LIMIT 14"),
+      all("SELECT * FROM anime WHERE status = 'RELEASING' ORDER BY popularity DESC LIMIT 14"),
+      all("SELECT * FROM anime WHERE format = 'MOVIE' ORDER BY score DESC LIMIT 14"),
+      all<WallpaperRow>(
+        "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
+      ),
+      get<WallpaperRow>(
+        "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'live' AND video_url IS NOT NULL AND thumb_url IS NOT NULL ORDER BY featured DESC, likes DESC LIMIT 1",
+      ),
+      all<PostRow>(
+        `SELECT p.id, p.body, p.title, p.created_at, u.handle, u.display_name, u.avatar_url,
+          (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes
+         FROM posts p JOIN users u ON u.id = p.user_id
+         ORDER BY p.created_at DESC LIMIT 3`,
+      ),
+      Promise.all([
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM anime"),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM manga"),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers"),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE kind = 'live'"),
+      ]),
+    ]);
+
   const spotlight = spotlightRow ? rowToAnime(spotlightRow) : null;
-
-  const trending: Anime[] = all("SELECT * FROM anime ORDER BY popularity DESC LIMIT 14").map(rowToAnime);
-  const airing: Anime[] = all("SELECT * FROM anime WHERE status = 'RELEASING' ORDER BY popularity DESC LIMIT 14").map(rowToAnime);
-  const films: Anime[] = all("SELECT * FROM anime WHERE format = 'MOVIE' ORDER BY score DESC LIMIT 14").map(rowToAnime);
-
-  const staticWalls = all<WallpaperRow>(
-    "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
-  );
-  const liveWall = get<WallpaperRow>(
-    "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'live' AND video_url IS NOT NULL AND thumb_url IS NOT NULL ORDER BY featured DESC, likes DESC LIMIT 1",
-  );
-
-  const posts = all<PostRow>(
-    `SELECT p.id, p.body, p.title, p.created_at, u.handle, u.display_name, u.avatar_url,
-      (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes
-     FROM posts p JOIN users u ON u.id = p.user_id
-     ORDER BY p.created_at DESC LIMIT 3`,
-  );
+  const trending: Anime[] = trendingRows.map(rowToAnime);
+  const airing: Anime[] = airingRows.map(rowToAnime);
+  const films: Anime[] = filmRows.map(rowToAnime);
+  const [animeCount, mangaCount, wallpaperCount, liveCount] = countRows;
 
   const counts = {
-    anime: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM anime")?.c ?? 0),
-    manga: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM manga")?.c ?? 0),
-    wallpapers: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers")?.c ?? 0),
-    live: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE kind = 'live'")?.c ?? 0),
+    anime: Number(animeCount?.c ?? 0),
+    manga: Number(mangaCount?.c ?? 0),
+    wallpapers: Number(wallpaperCount?.c ?? 0),
+    live: Number(liveCount?.c ?? 0),
   };
 
   let continueWatching: { anime: Anime; ref: string; position: number; duration: number }[] = [];
   if (user) {
-    const rows = all<{ ref: string; label: string | null; position: number; duration: number }>(
+    const rows = await all<{ ref: string; label: string | null; position: number; duration: number }>(
       "SELECT ref, label, position, duration FROM progress WHERE user_id = ? AND kind = 'episode' AND position > 20 ORDER BY updated_at DESC LIMIT 8",
       user.id,
     );
-    continueWatching = rows
-      .map((row) => {
-        const animeId = Number(String(row.ref).split(":")[0]);
-        const animeRow = get("SELECT * FROM anime WHERE id = ?", animeId);
-        return animeRow ? { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration } : null;
-      })
-      .filter((item): item is { anime: Anime; ref: string; position: number; duration: number } => Boolean(item));
+    continueWatching = (
+      await Promise.all(
+        rows.map(async (row) => {
+          const animeId = Number(String(row.ref).split(":")[0]);
+          if (!Number.isFinite(animeId)) return null;
+          const animeRow = await get("SELECT * FROM anime WHERE id = ?", animeId);
+          return animeRow
+            ? { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration }
+            : null;
+        }),
+      )
+    ).filter((item): item is { anime: Anime; ref: string; position: number; duration: number } => Boolean(item));
   }
 
   return (

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 async function membership(userId: string, threadId: string) {
   return Boolean(
-    get<{ one: number }>("SELECT 1 AS one FROM thread_members WHERE thread_id = ? AND user_id = ?", threadId, userId),
+    await get<{ one: number }>("SELECT 1 AS one FROM thread_members WHERE thread_id = ? AND user_id = ?", threadId, userId),
   );
 }
 
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (!threadId || !(await membership(user.id, threadId))) {
       return Response.json({ typing: [] });
     }
-    touchPresence(user.id);
+    await touchPresence(user.id);
     return Response.json({ typing: typingIn(threadId, user.id) });
   } catch (error) {
     return jsonError(error);
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Conversation not found" }, { status: 404 });
     }
     setTyping(threadId, user.id, body?.typing !== false);
-    touchPresence(user.id);
+    await touchPresence(user.id);
     return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);

@@ -10,8 +10,8 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { connectionId?: unknown };
     const connectionId = typeof body.connectionId === "string" ? body.connectionId : null;
-    setActiveConnection(user.id, connectionId);
-    return Response.json({ activeId: getActiveConnectionId(user.id) });
+    await setActiveConnection(user.id, connectionId);
+    return Response.json({ activeId: await getActiveConnectionId(user.id) });
   } catch (error) {
     return jsonError(error);
   }

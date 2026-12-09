@@ -6,10 +6,16 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 4310",
-    "build": "node scripts/prepare-build.mjs && next build",
+    "build": "next build",
+    "vercel-build": "node scripts/migrate.mjs --seed && next build",
     "start": "next start -p 4310",
     "typecheck": "tsc --noEmit",
     "seed": "node scripts/seed.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/migrate.mjs --seed",
+    "db:export": "node scripts/export-catalogue.mjs",
+    "clean:tests": "node scripts/clean-tests.mjs",
+    "test:launch": "node scripts/test-launch-switch.mjs",
     "import:wallpapers": "node scripts/import-wallpapers.mjs",
     "validate:media": "node scripts/validate-media.mjs",
     "smoke": "node scripts/smoke.mjs",
@@ -25,6 +31,7 @@
     "hls.js": "^1.7.5",
     "lucide-react": "^1.89.0",
     "next": "^16.5.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0"
@@ -32,6 +39,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

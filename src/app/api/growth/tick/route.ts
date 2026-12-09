@@ -11,6 +11,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
     }
   }
-  const growth = advanceLaunchPhase();
+  const growth = await advanceLaunchPhase();
   return NextResponse.json({ ok: true, ...growth });
 }

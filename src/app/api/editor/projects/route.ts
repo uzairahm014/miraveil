@@ -40,10 +40,11 @@ function cleanProject(data: Project, id: string, name: string): Project {
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Sign in to sync projects" }, { status: 401 });
-  const projects = all<{ id: string; name: string; thumb: string | null; updated_at: string }>(
+  const rows = await all<{ id: string; name: string; thumb: string | null; updated_at: string }>(
     "SELECT id, name, thumb, updated_at FROM editor_projects WHERE user_id = ? ORDER BY updated_at DESC",
     user.id,
-  ).map((row) => ({ id: row.id, name: row.name, thumb: row.thumb, updatedAt: row.updated_at }));
+  );
+  const projects = rows.map((row) => ({ id: row.id, name: row.name, thumb: row.thumb, updatedAt: row.updated_at }));
   return NextResponse.json({ projects });
 }
 
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
   if (json.length > MAX_DATA) return NextResponse.json({ error: "Project data is too large to save" }, { status: 413 });
 
   const now = new Date().toISOString();
-  run(
+  await run(
     "INSERT INTO editor_projects (id, user_id, name, data, thumb, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     id,
     user.id,
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     now,
     now,
   );
-  const saved = get<{ id: string; name: string; thumb: string; updated_at: string }>(
+  const saved = await get<{ id: string; name: string; thumb: string; updated_at: string }>(
     "SELECT id, name, thumb, updated_at FROM editor_projects WHERE id = ?",
     id,
   );

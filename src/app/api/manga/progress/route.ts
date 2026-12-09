@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Sign in to sync manga progress." }, { status: 401 });
-  const rows = all<{ manga_id: number; chapter: string | null; page: number; updated_at: string }>(
+  const rows = await all<{ manga_id: number; chapter: string | null; page: number; updated_at: string }>(
     "SELECT manga_id, chapter, page, updated_at FROM manga_progress WHERE user_id = ? ORDER BY updated_at DESC",
     user.id,
   );
@@ -31,10 +31,10 @@ export async function POST(request: Request) {
   if (!Number.isFinite(page) || page < 0 || page > 100_000) {
     return NextResponse.json({ error: "page must be a number between 0 and 100000." }, { status: 400 });
   }
-  const exists = get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
+  const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
   if (!exists) return NextResponse.json({ error: "That manga is not in the catalogue." }, { status: 404 });
 
-  run(
+  await run(
     `INSERT INTO manga_progress (user_id, manga_id, chapter, page, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id, manga_id) DO UPDATE SET chapter = excluded.chapter, page = excluded.page, updated_at = excluded.updated_at`,
     user.id,

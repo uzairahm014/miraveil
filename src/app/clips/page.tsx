@@ -62,7 +62,7 @@ export default async function ClipsPage() {
   const categories = [...new Set(clips.map((clip) => clip.category))].sort();
   const user = await getSessionUser();
   const savedRows = user
-    ? all<{ ref: string }>("SELECT ref FROM library_items WHERE user_id = ? AND kind = 'clip'", user.id)
+    ? await all<{ ref: string }>("SELECT ref FROM library_items WHERE user_id = ? AND kind = 'clip'", user.id)
     : [];
   const savedIds = savedRows.map((row) => row.ref);
 

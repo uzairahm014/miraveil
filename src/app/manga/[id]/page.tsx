@@ -13,7 +13,7 @@ type Params = { id: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { id } = await params;
-  const manga = getManga(Number(id));
+  const manga = await getManga(Number(id));
   if (!manga) return { title: "Manga not found" };
   return {
     title: mangaTitle(manga),
@@ -25,20 +25,22 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
   const { id } = await params;
   const mangaId = Number.parseInt(id, 10);
   if (!Number.isFinite(mangaId)) notFound();
-  const manga = getManga(mangaId);
+  const manga = await getManga(mangaId);
   if (!manga) notFound();
 
   const user = await getSessionUser();
   const progress = user
-    ? get<{ chapter: string | null; page: number; updated_at: string }>(
+    ? await get<{ chapter: string | null; page: number; updated_at: string }>(
         "SELECT chapter, page, updated_at FROM manga_progress WHERE user_id = ? AND manga_id = ?",
         user.id,
         manga.id,
       )
     : undefined;
 
-  const similar = listManga({ q: "", genre: manga.genres[0] ?? "", status: "", sort: "popular", page: 1 })
-    .items.filter((item) => item.id !== manga.id)
+  const similar = (
+    await listManga({ q: "", genre: manga.genres[0] ?? "", status: "", sort: "popular", page: 1 })
+  ).items
+    .filter((item) => item.id !== manga.id)
     .slice(0, 6);
 
   const readerHref = `/manga/read?mangaId=${manga.id}&title=${encodeURIComponent(mangaTitle(manga))}`;

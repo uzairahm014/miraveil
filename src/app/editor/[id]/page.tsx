@@ -23,7 +23,7 @@ export default async function EditorProjectPage({ params }: Props) {
     return <EditorWorkspace projectId={id} initialProject={null} signedIn={false} access="signin" />;
   }
 
-  const row = get<{ data: string }>("SELECT data FROM editor_projects WHERE id = ? AND user_id = ?", id, user.id);
+  const row = await get<{ data: string }>("SELECT data FROM editor_projects WHERE id = ? AND user_id = ?", id, user.id);
   if (!row) {
     return <EditorWorkspace projectId={id} initialProject={null} signedIn access="missing" />;
   }

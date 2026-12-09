@@ -52,7 +52,7 @@ export async function PUT(request: Request, context: Context) {
       ? body.thumb
       : existing.thumb;
   const now = new Date().toISOString();
-  run(
+  await run(
     "UPDATE editor_projects SET name = ?, data = ?, thumb = ?, updated_at = ? WHERE id = ? AND user_id = ?",
     name,
     data,
@@ -70,7 +70,7 @@ export async function DELETE(_request: Request, context: Context) {
   const { id } = await context.params;
   const existing = await ownedProject(id, user.id);
   if (!existing) return NextResponse.json({ error: "Project not found" }, { status: 404 });
-  run("DELETE FROM editor_projects WHERE id = ? AND user_id = ?", id, user.id);
+  await run("DELETE FROM editor_projects WHERE id = ? AND user_id = ?", id, user.id);
   return NextResponse.json({ ok: true });
 }
 
@@ -88,7 +88,7 @@ export async function POST(_request: Request, context: Context) {
   project.createdAt = new Date().toISOString();
   project.updatedAt = project.createdAt;
   const now = new Date().toISOString();
-  run(
+  await run(
     "INSERT INTO editor_projects (id, user_id, name, data, thumb, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     newId,
     user.id,

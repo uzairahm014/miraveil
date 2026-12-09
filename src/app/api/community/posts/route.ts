@@ -22,7 +22,7 @@ const KINDS = new Set(["text", "image", "video", "edit"]);
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    ensureTeamAccount();
+    await ensureTeamAccount();
     if (!rateLimit(`post:${user.id}`, 5, 10 * 60 * 1000)) {
       return Response.json({ error: "Slow down. You can publish 5 posts every 10 minutes." }, { status: 429 });
     }
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
     const id = uid("p_");
     const now = new Date().toISOString();
-    run(
+    await run(
       `INSERT INTO posts (id, user_id, kind, title, body, media_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       id,
       user.id,
@@ -73,20 +73,20 @@ export async function POST(request: Request) {
     if (user.handle !== "miraveil") {
       const today = now.slice(0, 10);
       const earned =
-        get<{ total: number }>(
+        (await get<{ total: number }>(
           `SELECT COALESCE(SUM(points), 0) AS total FROM points_ledger
            WHERE user_id = ? AND kind = 'post_created' AND substr(created_at, 1, 10) = ?`,
           user.id,
           today,
-        )?.total ?? 0;
-      const award = Math.max(0, Math.min(10, 50 - earned));
-      if (award > 0) awardPoints(user.id, "post_created", award, "Published a post", id);
+        ))?.total ?? 0;
+      const award = Math.max(0, Math.min(10, 50 - Number(earned)));
+      if (award > 0) await awardPoints(user.id, "post_created", award, "Published a post", id);
     }
 
-    notifyMentions(finalBody, { id: user.id, display_name: user.display_name }, `/community?post=${id}`);
-    checkAchievements(user.id);
+    await notifyMentions(finalBody, { id: user.id, display_name: user.display_name }, `/community?post=${id}`);
+    await checkAchievements(user.id);
 
-    const post = getPostById(id, user.id);
+    const post = await getPostById(id, user.id);
     return Response.json({ post, tags: extractTags(finalBody) }, { status: 201 });
   } catch (error) {
     return jsonError(error);

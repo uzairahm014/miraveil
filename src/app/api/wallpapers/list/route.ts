@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const kindParam = url.searchParams.get("kind");
   const kind: WallpaperKindFilter = kindParam === "live" || kindParam === "static" ? kindParam : "all";
 
-  const result = listWallpapers({
+  const result = await listWallpapers({
     q: url.searchParams.get("q") ?? "",
     kind,
     category: url.searchParams.get("category") ?? "",

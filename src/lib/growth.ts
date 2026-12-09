@@ -1,5 +1,5 @@
 import { get, getMeta } from "./db";
-import { MILESTONE, launchPhase, premiumFeatureList } from "./premium";
+import { MEMBER_COUNT_SQL, MILESTONE, launchPhase, premiumFeatureList } from "./premium";
 
 export { MILESTONE };
 
@@ -17,15 +17,16 @@ export type Growth = {
   checkedAt: string;
 };
 
-export function memberCount(): number {
-  const row = get<{ c: number }>("SELECT COUNT(*) AS c FROM users");
+/** Real members only. The official team account is excluded. */
+export async function memberCount(): Promise<number> {
+  const row = await get<{ c: number }>(MEMBER_COUNT_SQL);
   return Number(row?.c ?? 0);
 }
 
-export function getGrowth(): Growth {
-  const count = memberCount();
-  const phase = launchPhase(count);
-  const reachedAt = getMeta("launch_phase_changed_at");
+export async function getGrowth(): Promise<Growth> {
+  const count = await memberCount();
+  const phase = await launchPhase(count);
+  const reachedAt = await getMeta("launch_phase_changed_at");
   return {
     count,
     milestone: MILESTONE,
@@ -45,6 +46,6 @@ export function getGrowth(): Growth {
  * the milestone. Nothing is charged here; it only opens the plan that the
  * pricing page already describes.
  */
-export function advanceLaunchPhase(): Growth {
+export async function advanceLaunchPhase(): Promise<Growth> {
   return getGrowth();
 }

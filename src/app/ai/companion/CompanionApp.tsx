@@ -408,8 +408,9 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <div className="relative">
+            <CompanionAvatar config={companion.config} state={companion.state} routine={companion.routine} />
             {idleAsk && (
-              <div className="absolute right-2 top-14 z-20 max-w-[78%] rounded-2xl rounded-tr-sm border border-white/10 bg-[#0d0b18]/95 p-3 text-[0.74rem] leading-relaxed text-[#e4e2f0] shadow-xl backdrop-blur-md">
+              <div className="mt-2 rounded-2xl rounded-tr-sm border border-white/10 bg-[#0d0b18]/95 p-3 text-[0.74rem] leading-relaxed text-[#e4e2f0] shadow-xl">
                 <p className="text-[0.58rem] uppercase tracking-[0.16em] text-[color:var(--t-accent-2)]">
                   {companion.config.name} asks
                 </p>
@@ -430,8 +431,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
                 </div>
               </div>
             )}
-            <CompanionAvatar config={companion.config} state={companion.state} routine={companion.routine} />
-            <div className="glass absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
+            <div className="glass mt-2 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: "color-mix(in srgb, var(--t-accent) 22%, transparent)" }}>
                 <RoutineIcon size={15} />
               </span>

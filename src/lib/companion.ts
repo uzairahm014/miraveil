@@ -104,8 +104,10 @@ export function defaultState(now = new Date()): CompanionState {
 
 type Row = { user_id: string; name: string; config: string; state: string; updated_at: string };
 
-export function getCompanion(userId: string): { config: CompanionConfig; state: CompanionState } | null {
-  const row = get<Row>("SELECT * FROM companions WHERE user_id = ?", userId);
+export async function getCompanion(
+  userId: string,
+): Promise<{ config: CompanionConfig; state: CompanionState } | null> {
+  const row = await get<Row>("SELECT * FROM companions WHERE user_id = ?", userId);
   if (!row) return null;
   let config: CompanionConfig;
   let state: CompanionState;
@@ -123,8 +125,8 @@ export function getCompanion(userId: string): { config: CompanionConfig; state: 
   return { config, state };
 }
 
-export function saveCompanion(userId: string, config: CompanionConfig, state: CompanionState) {
-  run(
+export async function saveCompanion(userId: string, config: CompanionConfig, state: CompanionState) {
+  await run(
     `INSERT INTO companions (user_id, name, config, state, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, config = excluded.config, state = excluded.state, updated_at = excluded.updated_at`,
     userId,
@@ -135,8 +137,8 @@ export function saveCompanion(userId: string, config: CompanionConfig, state: Co
   );
 }
 
-export function deleteCompanion(userId: string) {
-  run("DELETE FROM companions WHERE user_id = ?", userId);
+export async function deleteCompanion(userId: string) {
+  await run("DELETE FROM companions WHERE user_id = ?", userId);
 }
 
 /* ------------------------------------------------------------------ */

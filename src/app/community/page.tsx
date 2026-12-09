@@ -16,7 +16,7 @@ export default async function CommunityPage({
   searchParams: Promise<{ post?: string; tag?: string }>;
 }) {
   const params = await searchParams;
-  ensureTeamAccount();
+  await ensureTeamAccount();
   const user = await getSessionUser();
   return (
     <CommunityClient

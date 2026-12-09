@@ -47,22 +47,24 @@ export function rowToManga(row: Row): Manga {
   };
 }
 
-export function getAnimeById(id: number): Anime | null {
-  const row = get("SELECT * FROM anime WHERE id = ?", id);
+export async function getAnimeById(id: number): Promise<Anime | null> {
+  const row = await get("SELECT * FROM anime WHERE id = ?", id);
   return row ? rowToAnime(row) : null;
 }
 
-export function getMangaById(id: number): Manga | null {
-  const row = get("SELECT * FROM manga WHERE id = ?", id);
+export async function getMangaById(id: number): Promise<Manga | null> {
+  const row = await get("SELECT * FROM manga WHERE id = ?", id);
   return row ? rowToManga(row) : null;
 }
 
-export function listAnime(limit = 20, where = "", params: unknown[] = []): Anime[] {
-  return all(`SELECT * FROM anime ${where} ORDER BY popularity DESC LIMIT ?`, ...params, limit).map(rowToAnime);
+export async function listAnime(limit = 20, where = "", params: unknown[] = []): Promise<Anime[]> {
+  const rows = await all(`SELECT * FROM anime ${where} ORDER BY popularity DESC LIMIT ?`, ...params, limit);
+  return rows.map(rowToAnime);
 }
 
-export function listManga(limit = 20): Manga[] {
-  return all("SELECT * FROM manga ORDER BY popularity DESC LIMIT ?", limit).map(rowToManga);
+export async function listManga(limit = 20): Promise<Manga[]> {
+  const rows = await all("SELECT * FROM manga ORDER BY popularity DESC LIMIT ?", limit);
+  return rows.map(rowToManga);
 }
 
 export function episodeCount(anime: Anime): number {

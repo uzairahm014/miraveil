@@ -7,11 +7,11 @@ export async function GET() {
   try {
     const user = await getSessionUser();
     if (!user) return Response.json({ user: null, rewards: null, unread: 0 });
-    touchPresence(user.id);
+    await touchPresence(user.id);
     return Response.json({
       user: publicUser(user),
-      rewards: rewardsFor(user.id),
-      unread: unreadNotificationCount(user.id),
+      rewards: await rewardsFor(user.id),
+      unread: await unreadNotificationCount(user.id),
     });
   } catch (error) {
     return jsonError(error);
