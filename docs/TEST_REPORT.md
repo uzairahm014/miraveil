@@ -28,6 +28,20 @@ The smoke test now reads every page body and fails on PostgreSQL error text (`co
 | Community like write and read | Pass: count and `liked` state persisted after reload |
 | DM create, send and read | Pass: thread `201`, message `201`, thread GET returned the message with the sender |
 
+## Production checks (Vercel + Neon)
+
+After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
+
+| Check | Result |
+| --- | --- |
+| Register a temporary account on production | 201 |
+| `/api/auth/me` with the production cookie | 200, same user returned |
+| Member counter while the account existed | 1 |
+| `POST /api/theme` on production | 200 |
+| Pages `/`, `/anime`, `/community`, `/messages`, `/library`, `/pricing`, `/ai/companion`, `/settings` | 200, no database error text |
+| Public feed API | 200 with the two official team posts |
+| Cleanup | 1 test account removed; counter returned to 0, phase `free` |
+
 ## 100k switch test
 
 `node scripts/test-launch-switch.mjs` inserts 100,000 temporary member rows on the hosted database, checks the switch, and removes them.

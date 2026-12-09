@@ -41,6 +41,6 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | macOS DMG | App bundle | Complete and tested by CI | arm64 DMG built by GitHub Actions in release v0.1.0 |
 | iOS IPA | Unsigned build | Complete and tested by CI | Unsigned IPA built by GitHub Actions in release v0.1.0; needs an Apple certificate to install |
 | GitHub | Repository, CI, releases | Complete | Source, workflows and release assets published at `uzairahm014/miraveil` |
-| Vercel | Live deployment | Live at miraveil.vercel.app | Neon Postgres backs accounts, sessions, posts and the counter; uploaded media is still ephemeral |
+| Vercel | Live deployment | Live at miraveil.vercel.app | Neon Postgres backs accounts, sessions, posts and the counter. Production register, session, theme write, counter and pages were verified; the test account was removed. Uploaded media is still ephemeral |
 | Data durability | Accounts, sessions, counter, progress | Complete and tested | Hosted Postgres (schema v3); sessions survived a server restart against the same database; 41/41 smoke checks pass |
 | Free until 100k | Counter + automatic phase switch | Complete and tested | 16/16 checks on the hosted database with 100,000 temporary members: counter 100,001, phase `premium`, timestamp and notice stored, quotas switched, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. Cleanup returned the real count to 0. No charge. |

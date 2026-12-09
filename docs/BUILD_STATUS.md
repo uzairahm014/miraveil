@@ -29,6 +29,8 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Windows EXE / macOS DMG | **Built by GitHub Actions** in release v0.1.0: portable EXE, setup EXE, arm64 DMG |
 | iOS IPA | **Built by GitHub Actions** in release v0.1.0; unsigned, needs an Apple certificate to install |
 | Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database |
+| Production write test | **Pass**: register 201, session 200, counter 1, theme 200; test account removed and counter returned to 0 |
+| Production pages and feed | **Pass**: 8 pages and the feed API returned 200 with no database errors |
 | Serverless persistence | **Durable database**; uploaded files are not durable without object storage |
 
 ## Routes built
