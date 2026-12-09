@@ -1,0 +1,32 @@
+name: iOS build
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Generate and build
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Miraveil.xcodeproj -scheme Miraveil \
+            -sdk iphoneos -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Miraveil.app Payload/
+          zip -qry Miraveil-unsigned.ipa Payload
+          shasum -a 256 Miraveil-unsigned.ipa > Miraveil-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miraveil-ios-unsigned
+          path: |
+            ios/Miraveil-unsigned.ipa
+            ios/Miraveil-unsigned.ipa.sha256
+          if-no-files-found: error

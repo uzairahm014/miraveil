@@ -1,0 +1,38 @@
+name: Desktop builds
+on:
+  workflow_dispatch:
+    inputs:
+      miraveil_url:
+        description: URL the desktop shell opens
+        required: false
+        default: https://miraveil.vercel.app
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run dist
+        env:
+          MIRAVEIL_URL: ${{ inputs.miraveil_url }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miraveil-desktop-${{ matrix.os }}
+          path: |
+            dist/desktop/*.exe
+            dist/desktop/*.dmg
+            dist/desktop/*.zip
+          if-no-files-found: warn

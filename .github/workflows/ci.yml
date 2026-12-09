@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: afterhour
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: afterhour/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Seed catalogue and wallpapers
+        run: |
+          npm run seed
+          npm run import:wallpapers
+          node scripts/import-originals.mjs
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:4310
+      - name: Start server
+        run: |
+          npm start > server.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4310/; then exit 0; fi
+            sleep 1
+          done
+          cat server.log
+          exit 1
+      - name: Smoke test
+        run: node scripts/smoke.mjs
+      - name: Upload server log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-log
+          path: afterhour/server.log

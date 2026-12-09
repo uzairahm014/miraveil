@@ -1,0 +1,60 @@
+# Test report
+
+Run: 2026-12-09, Windows 11, Node 26.13.0.
+
+## Passed
+
+| Check | Command | Result |
+| --- | --- | --- |
+| TypeScript | `npx tsc --noEmit` | 0 errors |
+| Production build | `npm run build` | Success; all routes compiled |
+| Server start | `npm start` | Ready in 230 ms on 127.0.0.1:4310 |
+| Route smoke | `node scripts/smoke.mjs` | 38/38 passed |
+| Account creation | POST `/api/auth/register` | 201, session cookie set |
+| Session read | GET `/api/auth/me` | 200 |
+| Watchlist write | POST `/api/watchlist` | 200 |
+| Progress write | POST `/api/progress` | 200 |
+| Data export | GET `/api/account/export` | 200 JSON attachment |
+| Theme save | POST `/api/theme` | 200 |
+| Global search | GET `/api/search?q=one` | 200, real anime hits |
+| Growth counter | GET `/api/growth` | 200, real count, phase `free` |
+| Growth tick | GET `/api/growth/tick` | 200, no premature switch |
+| Batch ZIP | POST `/api/downloads/zip` | 200, 702,829 bytes, `PK` magic |
+| Static originals | GET `/wallpapers?kind=static` | 4 originals rendered |
+| AniList detail cache | GET `/anime/21` | 200 |
+| 404 | GET `/does-not-exist` | 404 page |
+
+All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/manga`, `/wallpapers`, `/wallpapers/live`, `/clips`, `/music`, `/editor`, `/games`, `/games/nightfall`, `/community`, `/messages`, `/ai`, `/ai/companion`, `/settings`, `/pricing`, `/library`, `/downloads`, `/studio`, `/studio/anime`, `/login`, `/signup`, anime detail, anime watch.
+
+## Module-level checks reported by the build agents
+
+- Wallpapers: 1,790 live rows in SQL, four sampled media URLs returned HTTP 206 with correct MIME; importer repaired.
+- Manga: CBZ parser test with a real ZIP returned three images in natural order; PDF/CBR refused.
+- Editor: keyframe easing, speed curves, 14 presets, template round-trip, project SQL CRUD.
+- Community: 10 SQLite permission and points checks passed.
+- AI: real Pollinations image returned JPEG; CLI allowlist and path-traversal refusal exercised.
+- Game: save round-trip and validation passed; GLB header checked; Blender 5.3 ran the asset script headless (907 KB GLB).
+
+## Failed
+
+None in the final smoke run.
+
+## Not tested (honest gaps)
+
+- Browser interaction for the editor export, game rendering/input, audio playback, DM polling, upload round-trip, and every mobile breakpoint.
+- Login was exercised by code review and the register/session pair; a separate login request was not run in the final smoke.
+- The PC PowerShell script was generated but not executed on Windows in this run.
+- Windows EXE, macOS DMG and iOS IPA were not built here.
+- Vercel production was not validated against a durable database.
+
+## How to repeat
+
+```bash
+cd afterhour
+npm run seed && npm run import:wallpapers && node scripts/import-originals.mjs
+npm run build
+npm start &
+node scripts/smoke.mjs
+```
+
+The smoke test creates one account with a random handle in the local database. It does not delete that account. Remove `data/afterhour.db` to reset local data, then re-run the seeds.

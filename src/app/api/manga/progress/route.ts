@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
+import { all, get, run } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Sign in to sync manga progress." }, { status: 401 });
+  const rows = all<{ manga_id: number; chapter: string | null; page: number; updated_at: string }>(
+    "SELECT manga_id, chapter, page, updated_at FROM manga_progress WHERE user_id = ? ORDER BY updated_at DESC",
+    user.id,
+  );
+  return NextResponse.json({ progress: rows });
+}
+
+export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Sign in to sync manga progress." }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid body." }, { status: 400 });
+  }
+  const mangaId = Number(body.mangaId);
+  const page = Number(body.page);
+  const chapter = typeof body.chapter === "string" ? body.chapter.slice(0, 140) : null;
+  if (!Number.isInteger(mangaId) || mangaId <= 0) {
+    return NextResponse.json({ error: "mangaId must be a positive integer." }, { status: 400 });
+  }
+  if (!Number.isFinite(page) || page < 0 || page > 100_000) {
+    return NextResponse.json({ error: "page must be a number between 0 and 100000." }, { status: 400 });
+  }
+  const exists = get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
+  if (!exists) return NextResponse.json({ error: "That manga is not in the catalogue." }, { status: 404 });
+
+  run(
+    `INSERT INTO manga_progress (user_id, manga_id, chapter, page, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, manga_id) DO UPDATE SET chapter = excluded.chapter, page = excluded.page, updated_at = excluded.updated_at`,
+    user.id,
+    mangaId,
+    chapter,
+    Math.floor(page),
+    new Date().toISOString(),
+  );
+
+  return NextResponse.json({ ok: true });
+}

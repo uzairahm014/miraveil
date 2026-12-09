@@ -1,0 +1,166 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { ChevronLeft, ChevronRight, Clapperboard, Sparkles } from "lucide-react";
+import { all, get, json } from "@/lib/db";
+import { rowToAnime } from "@/lib/media";
+import type { Anime } from "@/lib/types";
+import AnimeCard from "@/components/AnimeCard";
+import AnimeFilters from "./AnimeFilters";
+import { SuspenseFallback } from "@/components/SuspenseFallback";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Anime",
+  description: "Browse 140 anime titles from AniList. Filter by genre, year, season, status, format and score.",
+};
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+const PAGE_SIZE = 30;
+
+function one(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+export default async function AnimePage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const q = one(sp.q).slice(0, 80);
+  const genre = one(sp.genre);
+  const year = one(sp.year);
+  const season = one(sp.season);
+  const status = one(sp.status);
+  const format = one(sp.format);
+  const sort = one(sp.sort) || "popular";
+  const page = Math.max(1, Number(one(sp.page)) || 1);
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const clean = q.replace(/[%_]/g, "");
+  if (clean) {
+    where.push("(title LIKE ? OR title_english LIKE ? OR title_native LIKE ?)");
+    params.push(`%${clean}%`, `%${clean}%`, `%${clean}%`);
+  }
+  if (genre) {
+    where.push("genres LIKE ?");
+    params.push(`%"${genre}"%`);
+  }
+  if (year) {
+    where.push("year = ?");
+    params.push(Number(year));
+  }
+  if (season) {
+    where.push("season = ?");
+    params.push(season);
+  }
+  if (status) {
+    where.push("status = ?");
+    params.push(status);
+  }
+  if (format) {
+    where.push("format = ?");
+    params.push(format);
+  }
+  const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+  const order =
+    sort === "score"
+      ? "score DESC NULLS LAST"
+      : sort === "newest"
+        ? "year DESC NULLS LAST, popularity DESC"
+        : sort === "title"
+          ? "COALESCE(title_english, title) COLLATE NOCASE ASC"
+          : "popularity DESC";
+
+  const total = Number(get<{ c: number }>(`SELECT COUNT(*) AS c FROM anime ${clause}`, ...params)?.c ?? 0);
+  const items: Anime[] = all(
+    `SELECT * FROM anime ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ...params,
+    PAGE_SIZE,
+    (page - 1) * PAGE_SIZE,
+  ).map(rowToAnime);
+
+  const genreSet = new Set<string>();
+  for (const row of all<{ genres: string }>("SELECT genres FROM anime")) {
+    for (const item of json<string[]>(row.genres, [])) genreSet.add(item);
+  }
+  const genres = [...genreSet].sort();
+  const years = all<{ year: number }>("SELECT DISTINCT year FROM anime WHERE year IS NOT NULL ORDER BY year DESC").map(
+    (row) => row.year,
+  );
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const nextParams = new URLSearchParams();
+  for (const [key, value] of Object.entries({ q, genre, year, season, status, format, sort })) {
+    if (value && value !== "popular") nextParams.set(key, value);
+  }
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams(nextParams.toString());
+    if (n > 1) p.set("page", String(n));
+    return `/anime${p.toString() ? `?${p.toString()}` : ""}`;
+  };
+
+  return (
+    <div className="pb-10">
+      <header className="pt-6 sm:pt-9">
+        <p className="eyebrow flex items-center gap-2">
+          <Clapperboard size={12} /> Catalogue / Anime
+        </p>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-5">
+          <h1 className="display text-[clamp(2.4rem,6vw,4.6rem)]">
+            Pick a world.
+            <span className="serif text-gradient"> Lose the night.</span>
+          </h1>
+          <p className="max-w-sm text-[0.78rem] leading-relaxed text-[#8b8b9e]">
+            {total.toLocaleString("en-GB")} titles in this view. Metadata and artwork are read live from AniList. Watch
+            buttons open licensed providers only.
+          </p>
+        </div>
+      </header>
+
+      <div className="mt-6">
+        <Suspense fallback={<SuspenseFallback />}>
+          <AnimeFilters
+            genres={genres}
+            years={years}
+            initial={{ q, genre, year, season, status, format, sort }}
+          />
+        </Suspense>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="panel mt-8 p-10 text-center">
+          <Sparkles size={20} className="mx-auto text-[#6f7083]" />
+          <h2 className="display mt-3 text-2xl">Nothing matches that night.</h2>
+          <p className="mt-2 text-[0.8rem] text-[#8b8b9e]">Clear a filter or search a different title.</p>
+          <Link href="/anime" className="btn btn-primary btn-sm mt-4">Reset the catalogue</Link>
+        </div>
+      ) : (
+        <div className="mt-7 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          {items.map((anime, index) => (
+            <AnimeCard key={anime.id} anime={anime} priority={index < 6} />
+          ))}
+        </div>
+      )}
+
+      {pages > 1 && (
+        <nav className="mt-9 flex items-center justify-center gap-2" aria-label="Pagination">
+          {page > 1 ? (
+            <Link href={pageHref(page - 1)} className="btn btn-sm"><ChevronLeft size={14} /> Previous</Link>
+          ) : (
+            <span className="btn btn-sm opacity-30"><ChevronLeft size={14} /> Previous</span>
+          )}
+          <span className="px-3 text-[0.72rem] text-[#8b8b9e]">Page {page} of {pages}</span>
+          {page < pages ? (
+            <Link href={pageHref(page + 1)} className="btn btn-sm">Next <ChevronRight size={14} /></Link>
+          ) : (
+            <span className="btn btn-sm opacity-30">Next <ChevronRight size={14} /></span>
+          )}
+        </nav>
+      )}
+
+      <p className="mt-8 text-center text-[0.64rem] text-[#4f5064]">
+        Anime metadata and artwork © their owners, supplied by AniList. Miraveil does not host or stream episodes.
+      </p>
+    </div>
+  );
+}

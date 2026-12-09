@@ -1,0 +1,327 @@
+-- AFTERHOUR database schema (SQLite, node:sqlite)
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  handle TEXT NOT NULL UNIQUE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  avatar_url TEXT,
+  banner_url TEXT,
+  bio TEXT DEFAULT '',
+  plan TEXT NOT NULL DEFAULT 'free',
+  plan_renews_at TEXT,
+  points INTEGER NOT NULL DEFAULT 0,
+  last_seen TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS anime (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  title_english TEXT,
+  title_native TEXT,
+  description TEXT,
+  cover TEXT,
+  banner TEXT,
+  colour TEXT,
+  genres TEXT,
+  score INTEGER,
+  popularity INTEGER,
+  season TEXT,
+  year INTEGER,
+  status TEXT,
+  format TEXT,
+  episodes INTEGER,
+  duration INTEGER,
+  studio TEXT,
+  site_url TEXT,
+  streaming TEXT
+);
+CREATE INDEX IF NOT EXISTS anime_title_idx ON anime(title);
+CREATE INDEX IF NOT EXISTS anime_pop_idx ON anime(popularity DESC);
+CREATE INDEX IF NOT EXISTS anime_year_idx ON anime(year DESC);
+
+CREATE TABLE IF NOT EXISTS manga (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  title_english TEXT,
+  description TEXT,
+  cover TEXT,
+  banner TEXT,
+  colour TEXT,
+  genres TEXT,
+  score INTEGER,
+  popularity INTEGER,
+  chapters INTEGER,
+  volumes INTEGER,
+  status TEXT,
+  format TEXT,
+  year INTEGER,
+  site_url TEXT
+);
+CREATE INDEX IF NOT EXISTS manga_pop_idx ON manga(popularity DESC);
+
+CREATE TABLE IF NOT EXISTS posts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'text',
+  title TEXT,
+  body TEXT NOT NULL,
+  media_url TEXT,
+  thumb_url TEXT,
+  anime_id INTEGER,
+  views INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS posts_created_idx ON posts(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS post_likes (
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS comments (
+  id TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  following_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (follower_id, following_id)
+);
+
+CREATE TABLE IF NOT EXISTS threads (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'dm',
+  title TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS thread_members (
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_read_at TEXT,
+  PRIMARY KEY (thread_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL DEFAULT '',
+  media_url TEXT,
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS messages_thread_idx ON messages(thread_id, created_at);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  body TEXT NOT NULL,
+  href TEXT,
+  read_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS points_ledger (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  points INTEGER NOT NULL,
+  note TEXT,
+  ref TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS achievements (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS wallpapers (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'static',
+  category TEXT,
+  style TEXT,
+  orientation TEXT,
+  anime TEXT,
+  character TEXT,
+  colours TEXT,
+  effect TEXT,
+  tags TEXT,
+  thumb_url TEXT,
+  video_url TEXT,
+  source_url TEXT,
+  external_url TEXT,
+  asset_type TEXT,
+  mature INTEGER NOT NULL DEFAULT 0,
+  featured INTEGER NOT NULL DEFAULT 0,
+  verified_media INTEGER NOT NULL DEFAULT 0,
+  downloads INTEGER NOT NULL DEFAULT 0,
+  likes INTEGER NOT NULL DEFAULT 0,
+  origin TEXT,
+  created_at TEXT NOT NULL,
+  uploaded_by TEXT
+);
+CREATE INDEX IF NOT EXISTS wallpapers_kind_idx ON wallpapers(kind);
+CREATE INDEX IF NOT EXISTS wallpapers_cat_idx ON wallpapers(category);
+
+CREATE TABLE IF NOT EXISTS wallpaper_likes (
+  wallpaper_id TEXT NOT NULL REFERENCES wallpapers(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (wallpaper_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS watchlist (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  anime_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'plan',
+  score INTEGER,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, anime_id)
+);
+
+CREATE TABLE IF NOT EXISTS progress (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  label TEXT,
+  position REAL NOT NULL DEFAULT 0,
+  duration REAL NOT NULL DEFAULT 0,
+  meta TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind, ref)
+);
+
+CREATE TABLE IF NOT EXISTS manga_progress (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  manga_id INTEGER NOT NULL,
+  chapter TEXT,
+  page INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, manga_id)
+);
+
+CREATE TABLE IF NOT EXISTS favourites (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind, ref)
+);
+
+CREATE TABLE IF NOT EXISTS editor_projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  thumb TEXT,
+  updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS themes (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  config TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_connections (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'openai-compatible',
+  base_url TEXT NOT NULL,
+  model TEXT NOT NULL,
+  api_key_hash TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  thread TEXT NOT NULL DEFAULT 'studio',
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS companions (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  config TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS image_jobs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  status TEXT NOT NULL,
+  url TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS library_items (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  title TEXT,
+  meta TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind, ref)
+);
+
+CREATE TABLE IF NOT EXISTS game_saves (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS blocks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, blocked_id)
+);

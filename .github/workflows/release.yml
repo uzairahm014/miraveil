@@ -1,0 +1,27 @@
+name: Release package
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: afterhour
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/package.mjs
+      - run: sha256sum -c dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miraveil-source
+          path: |
+            dist/miraveil-source.zip
+            dist/SHA256SUMS.txt

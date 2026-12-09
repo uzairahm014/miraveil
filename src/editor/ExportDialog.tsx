@@ -1,0 +1,414 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Film,
+  Loader2,
+  MonitorPlay,
+  Square,
+  X,
+} from "lucide-react";
+import type { MediaMap } from "./render";
+import { projectEnd, type Project } from "./types";
+import {
+  downloadBlob,
+  exportTimeline,
+  supportedFormats,
+  type ExportFormat,
+  type ExportResult,
+} from "./export";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  project: Project;
+  media: MediaMap;
+  getBlob: (assetId: string) => Promise<Blob | null>;
+  onNotify: (text: string, tone?: "info" | "error") => void;
+};
+
+type Resolution = { id: string; label: string; width: number; height: number };
+
+function resolutionsFor(project: Project): Resolution[] {
+  const aspect = project.width / project.height;
+  const list: Resolution[] = [
+    { id: "project", label: `Project · ${project.width}×${project.height}`, width: project.width, height: project.height },
+  ];
+  const add = (id: string, label: string, width: number, height: number) => {
+    if (width === project.width && height === project.height) return;
+    if (!list.some((item) => item.width === width && item.height === height)) {
+      list.push({ id, label, width, height });
+    }
+  };
+  if (Math.abs(aspect - 16 / 9) < 0.05 || Math.abs(aspect - 4 / 3) < 0.05) {
+    add("4k", "4K · 3840×2160", 3840, 2160);
+    add("1080", "Full HD · 1920×1080", 1920, 1080);
+    add("720", "HD · 1280×720", 1280, 720);
+  } else if (Math.abs(aspect - 9 / 16) < 0.05) {
+    add("story-1080", "Story · 1080×1920", 1080, 1920);
+    add("story-720", "Story · 720×1280", 720, 1280);
+  } else if (Math.abs(aspect - 1) < 0.05) {
+    add("square-1080", "Square · 1080×1080", 1080, 1080);
+    add("square-720", "Square · 720×720", 720, 720);
+  }
+  return list;
+}
+
+const BITRATES = [
+  { value: 4_000_000, label: "4 Mbps · small file" },
+  { value: 8_000_000, label: "8 Mbps · balanced" },
+  { value: 14_000_000, label: "14 Mbps · high" },
+  { value: 24_000_000, label: "24 Mbps · maximum" },
+];
+
+function slug(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return base || "miraveil-edit";
+}
+
+function bytes(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function seconds(value: number): string {
+  const m = Math.floor(value / 60);
+  const s = Math.round(value % 60);
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+export function ExportDialog({ open, onClose, project, media, getBlob, onNotify }: Props) {
+  const [formats, setFormats] = useState<ExportFormat[]>([]);
+  const [formatMime, setFormatMime] = useState("");
+  const [resolution, setResolution] = useState("project");
+  const [fps, setFps] = useState(30);
+  const [bitrate, setBitrate] = useState(8_000_000);
+  const [includeAudio, setIncludeAudio] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [stage, setStage] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ExportResult | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const duration = projectEnd(project);
+  const resolutions = resolutionsFor(project);
+  const activeResolution = resolutions.find((item) => item.id === resolution) ?? resolutions[0];
+  const activeFormat = formats.find((item) => item.mime === formatMime) ?? formats[0] ?? null;
+  const clipCount = project.clips.length;
+  const audioClips = project.clips.filter((clip) => (clip.kind === "audio" || clip.kind === "video") && clip.assetId).length;
+
+  useEffect(() => {
+    if (!open) return;
+    const list = supportedFormats();
+    setFormats(list);
+    setFormatMime((current) => (list.some((item) => item.mime === current) ? current : list[0]?.mime ?? ""));
+    setFps(project.fps);
+    setResolution("project");
+    setResult(null);
+    setError(null);
+    setProgress(0);
+    setStage("");
+  }, [open, project.fps]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !running) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, running, onClose]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  if (!open) return null;
+
+  async function start() {
+    if (running) return;
+    if (!activeFormat) {
+      setError("This browser did not report a supported recording format. Use Chrome or Edge.");
+      return;
+    }
+    setRunning(true);
+    setError(null);
+    setResult(null);
+    setProgress(0);
+    setStage("Preparing");
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const output = await exportTimeline({
+        project,
+        media,
+        getBlob,
+        fps,
+        bitrate,
+        includeAudio,
+        width: activeResolution.width,
+        height: activeResolution.height,
+        onStage: (next) => setStage(next),
+        onProgress: (value) => setProgress(Math.max(0, Math.min(1, value))),
+        signal: controller.signal,
+      });
+      setResult(output);
+      setStage("Finished");
+      onNotify(`Export ready · ${bytes(output.blob.size)}`);
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === "AbortError") {
+        setStage("Cancelled");
+        setProgress(0);
+        onNotify("Export cancelled. No file was made.", "error");
+      } else {
+        const message = caught instanceof Error ? caught.message : "The export failed.";
+        setError(message);
+        setStage("");
+      }
+    } finally {
+      abortRef.current = null;
+      setRunning(false);
+    }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
+  }
+
+  function close() {
+    if (running) return;
+    onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center px-3 py-6">
+      <button className="absolute inset-0 bg-black/75 backdrop-blur-md" aria-label="Close export panel" onClick={close} />
+      <div className="relative z-10 flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0a0b12] shadow-[0_40px_120px_rgba(0,0,0,0.7)]">
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 place-items-center rounded-lg" style={{ background: "color-mix(in srgb, var(--t-accent) 22%, transparent)" }}>
+              <Film size={15} />
+            </span>
+            <div>
+              <p className="text-[0.85rem] font-medium">Export edit</p>
+              <p className="text-[0.65rem] text-[#7c7d90]">
+                {project.width}×{project.height} source · {clipCount} clips · {seconds(duration)}
+              </p>
+            </div>
+          </div>
+          <button className="icon-btn h-8 w-8" onClick={close} disabled={running} aria-label="Close export panel">
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          {formats.length === 0 ? (
+            <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-[0.78rem] leading-relaxed text-amber-100">
+              <p className="flex items-center gap-2 font-medium">
+                <AlertTriangle size={14} /> No encoder is available in this browser
+              </p>
+              <p className="mt-1.5 text-amber-100/80">
+                MediaRecorder reported no supported video format. Export is blocked here. Chrome or Edge on desktop usually supports WebM and sometimes MP4.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 text-[0.72rem] leading-relaxed text-[#a6a6b8]">
+                <p className="flex items-center gap-2 text-[#d7d7e3]">
+                  <MonitorPlay size={13} /> Real-time capture
+                </p>
+                <p className="mt-1.5">
+                  The editor records the preview canvas for the full {seconds(duration)} of the timeline. Keep this tab visible until it
+                  finishes. Cancel at any time; no partial file is offered as a success.
+                </p>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-[0.7rem] text-[#a6a6b8]">Format</span>
+                  <select
+                    className="input mt-1 py-2 text-[0.78rem]"
+                    value={activeFormat?.mime ?? ""}
+                    onChange={(event) => setFormatMime(event.target.value)}
+                    disabled={running}
+                  >
+                    {formats.map((format) => (
+                      <option key={format.mime} value={format.mime}>
+                        {format.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[0.7rem] text-[#a6a6b8]">Resolution</span>
+                  <select
+                    className="input mt-1 py-2 text-[0.78rem]"
+                    value={activeResolution.id}
+                    onChange={(event) => setResolution(event.target.value)}
+                    disabled={running}
+                  >
+                    {resolutions.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[0.7rem] text-[#a6a6b8]">Frame rate</span>
+                  <select
+                    className="input mt-1 py-2 text-[0.78rem]"
+                    value={fps}
+                    onChange={(event) => setFps(Number(event.target.value))}
+                    disabled={running}
+                  >
+                    {[24, 25, 30, 50, 60].map((value) => (
+                      <option key={value} value={value}>
+                        {value} fps
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[0.7rem] text-[#a6a6b8]">Video bitrate</span>
+                  <select
+                    className="input mt-1 py-2 text-[0.78rem]"
+                    value={bitrate}
+                    onChange={(event) => setBitrate(Number(event.target.value))}
+                    disabled={running}
+                  >
+                    {BITRATES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] px-3 py-2.5">
+                <span>
+                  <span className="block text-[0.76rem]">Include audio</span>
+                  <span className="mt-0.5 block text-[0.65rem] text-[#7c7d90]">
+                    {audioClips === 0
+                      ? "No audio or video clips are in this timeline, so the file will be silent."
+                      : `${audioClips} clip${audioClips === 1 ? "" : "s"} will be mixed at their timeline volume.`}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={includeAudio}
+                  onChange={(event) => setIncludeAudio(event.target.checked)}
+                  disabled={running}
+                  className="h-4 w-4 accent-cyan-400"
+                />
+              </label>
+
+              <div className="mt-3 flex items-start gap-2 text-[0.65rem] leading-relaxed text-[#6d6e82]">
+                <Square size={11} className="mt-0.5 shrink-0" />
+                <p>
+                  Speed ramps are rendered by sampling the source at the remapped time. Slow motion uses frame blending, not optical
+                  flow. The exported file matches the preview, including this limit.
+                </p>
+              </div>
+
+              {(running || progress > 0) && !result && (
+                <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/25 p-3">
+                  <div className="flex items-center justify-between text-[0.7rem] text-[#c9c9d8]">
+                    <span className="flex items-center gap-2">
+                      {running ? <Loader2 size={12} className="animate-spin" /> : null}
+                      {stage || "Working"}
+                    </span>
+                    <span className="font-mono tabular-nums text-[#8b8b9e]">{Math.round(progress * 100)}%</span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-200"
+                      style={{ width: `${Math.round(progress * 100)}%`, background: "linear-gradient(90deg, var(--t-accent), var(--t-accent-2))" }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="mt-4 rounded-xl border border-rose-400/30 bg-rose-500/[0.08] p-3 text-[0.75rem] leading-relaxed text-rose-100">
+                  <p className="flex items-center gap-2 font-medium">
+                    <AlertTriangle size={13} /> Export failed
+                  </p>
+                  <p className="mt-1 text-rose-100/80">{error}</p>
+                </div>
+              )}
+
+              {result && (
+                <div className="mt-4 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] p-3.5">
+                  <p className="flex items-center gap-2 text-[0.8rem] font-medium text-emerald-100">
+                    <CheckCircle2 size={15} /> File encoded
+                  </p>
+                  <dl className="mt-2.5 grid grid-cols-2 gap-y-1.5 text-[0.68rem]">
+                    <dt className="text-[#86a99b]">Size</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{bytes(result.blob.size)}</dd>
+                    <dt className="text-[#86a99b]">Format</dt>
+                    <dd className="text-right text-emerald-50">{result.extension.toUpperCase()} · {result.mime.split(";")[0]}</dd>
+                    <dt className="text-[#86a99b]">Length</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{seconds(result.duration)}</dd>
+                    <dt className="text-[#86a99b]">Audio</dt>
+                    <dd className="text-right text-emerald-50">{result.audioIncluded ? "Included" : "Silent"}</dd>
+                  </dl>
+                  <p className="mt-2 text-[0.65rem] leading-relaxed text-emerald-100/70">{result.note}</p>
+                  <button
+                    className="btn btn-primary btn-sm mt-3 w-full"
+                    onClick={() => {
+                      downloadBlob(result.blob, `${slug(project.name)}-${Date.now()}.${result.extension}`);
+                      onNotify("Download started.");
+                    }}
+                  >
+                    <Download size={13} /> Download {result.extension.toUpperCase()}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-4 py-3">
+          <span className="text-[0.63rem] text-[#646578]">
+            {activeFormat ? `Encoder: ${activeFormat.videoCodec}` : "Encoder unavailable"}
+          </span>
+          <div className="flex items-center gap-2">
+            {running ? (
+              <button className="btn btn-sm" onClick={stop}>
+                Cancel export
+              </button>
+            ) : (
+              <button className="btn btn-sm" onClick={close}>
+                Close
+              </button>
+            )}
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => void start()}
+              disabled={running || !activeFormat || formats.length === 0}
+            >
+              {running ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {running ? "Exporting…" : result ? "Export again" : "Start export"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,94 @@
+import { requireUser } from "@/lib/auth";
+import {
+  canMessage,
+  cleanText,
+  getThread,
+  isBlocked,
+  isValidMediaUrl,
+  jsonError,
+  rateLimit,
+  touchPresence,
+  typingIn,
+  uid,
+} from "@/lib/community";
+import { get, run } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser();
+    const { id } = await params;
+    const thread = getThread(user.id, id);
+    if (!thread) return Response.json({ error: "Conversation not found" }, { status: 404 });
+    run(
+      "UPDATE thread_members SET last_read_at = ? WHERE thread_id = ? AND user_id = ?",
+      new Date().toISOString(),
+      id,
+      user.id,
+    );
+    touchPresence(user.id);
+    return Response.json({ thread, typing: typingIn(id, user.id) });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser();
+    const { id } = await params;
+    if (!rateLimit(`message:${user.id}`, 60, 2 * 60 * 1000)) {
+      return Response.json({ error: "Slow down. You can send 60 messages every 2 minutes." }, { status: 429 });
+    }
+    const membership = get<{ one: number }>(
+      "SELECT 1 AS one FROM thread_members WHERE thread_id = ? AND user_id = ?",
+      id,
+      user.id,
+    );
+    if (!membership) return Response.json({ error: "Conversation not found" }, { status: 404 });
+
+    const others = get<{ user_id: string }>(
+      "SELECT user_id FROM thread_members WHERE thread_id = ? AND user_id != ?",
+      id,
+      user.id,
+    );
+    if (others && isBlocked(user.id, others.user_id)) {
+      return Response.json({ error: "This conversation is blocked." }, { status: 403 });
+    }
+
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 });
+    const text = cleanText(body.body, 2000);
+    const mediaUrl = body.mediaUrl ?? null;
+    if (!text && !mediaUrl) return Response.json({ error: "Write a message first." }, { status: 400 });
+    if (mediaUrl !== null && !isValidMediaUrl(mediaUrl)) {
+      return Response.json({ error: "Upload attachments through Miraveil." }, { status: 400 });
+    }
+
+    const now = new Date().toISOString();
+    const messageId = uid("msg_");
+    run(
+      "INSERT INTO messages (id, thread_id, sender_id, body, media_url, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      messageId,
+      id,
+      user.id,
+      text,
+      mediaUrl,
+      now,
+    );
+    run("UPDATE threads SET updated_at = ? WHERE id = ?", now, id);
+    run(
+      "UPDATE thread_members SET last_read_at = ? WHERE thread_id = ? AND user_id = ?",
+      now,
+      id,
+      user.id,
+    );
+    touchPresence(user.id);
+
+    const thread = getThread(user.id, id);
+    return Response.json({ thread, typing: [] }, { status: 201 });
+  } catch (error) {
+    return jsonError(error);
+  }
+}

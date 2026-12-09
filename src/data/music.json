@@ -1,0 +1,52 @@
+[
+  {
+    "id": "neon-rain",
+    "title": "Neon Rain",
+    "artist": "Miraveil Studio",
+    "src": "/music/neon-rain.mp3",
+    "duration": 27,
+    "bpm": 72,
+    "mood": "Rainy lo-fi",
+    "license": "Original composition generated for Miraveil"
+  },
+  {
+    "id": "2am-skyline",
+    "title": "2AM Skyline",
+    "artist": "Miraveil Studio",
+    "src": "/music/2am-skyline.mp3",
+    "duration": 23,
+    "bpm": 84,
+    "mood": "Night drive",
+    "license": "Original composition generated for Miraveil"
+  },
+  {
+    "id": "velvet-static",
+    "title": "Velvet Static",
+    "artist": "Miraveil Studio",
+    "src": "/music/velvet-static.mp3",
+    "duration": 29,
+    "bpm": 66,
+    "mood": "Slow burn",
+    "license": "Original composition generated for Miraveil"
+  },
+  {
+    "id": "last-train-home",
+    "title": "Last Train Home",
+    "artist": "Miraveil Studio",
+    "src": "/music/last-train-home.mp3",
+    "duration": 25,
+    "bpm": 78,
+    "mood": "Warm keys",
+    "license": "Original composition generated for Miraveil"
+  },
+  {
+    "id": "arcade-ghosts",
+    "title": "Arcade Ghosts",
+    "artist": "Miraveil Studio",
+    "src": "/music/arcade-ghosts.mp3",
+    "duration": 21,
+    "bpm": 92,
+    "mood": "Arcade dusk",
+    "license": "Original composition generated for Miraveil"
+  }
+]

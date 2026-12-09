@@ -1,0 +1,809 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  BookOpen,
+  Briefcase,
+  Check,
+  Coffee,
+  Compass,
+  Gamepad2,
+  Heart,
+  Loader2,
+  Moon,
+  Music,
+  Pencil,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Utensils,
+  X,
+} from "lucide-react";
+import { INTERESTS, jsonFetch } from "../client-data";
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_STATE,
+  HAIR_META,
+  PERSONALITY_META,
+  ROOM_META,
+  type ApiData,
+  type ChatLine,
+  type CompanionConfig,
+  type Personality,
+  type Routine,
+} from "./types";
+import CompanionScene from "./CompanionScene";
+
+const ROUTINE_ICON: Record<Routine["icon"], typeof Moon> = {
+  sleep: Moon,
+  eat: Coffee,
+  study: BookOpen,
+  explore: Compass,
+  work: Briefcase,
+  relax: Music,
+  wake: Sun,
+};
+
+export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
+  const [data, setData] = useState<ApiData | null>(null);
+  const [loading, setLoading] = useState(signedIn);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatLine[]>([]);
+  const [message, setMessage] = useState("");
+  const [talking, setTalking] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const chatEnd = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!signedIn) {
+        setLoading(false);
+        return;
+      }
+      if (!silent) setLoading(true);
+      try {
+        const next = await jsonFetch<ApiData>("/api/ai/companion");
+        setData(next);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Could not load your companion.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [signedIn],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setInterval(() => void load(true), 5 * 60_000);
+    return () => clearInterval(timer);
+  }, [load, signedIn]);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    jsonFetch<{ messages: { id: string; role: string; content: string }[] }>("/api/ai/chat?thread=companion")
+      .then((history) =>
+        setChat(
+          history.messages
+            .filter((item) => item.role === "user" || item.role === "assistant")
+            .map((item) => ({
+              id: item.id,
+              role: item.role as "user" | "assistant",
+              content: item.content,
+            })),
+        ),
+      )
+      .catch(() => undefined);
+  }, [signedIn]);
+
+  useEffect(() => {
+    const node = chatEnd.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [chat, talking]);
+
+  const companion = data?.companion ?? null;
+
+  async function createCompanion(config: CompanionConfig, mode: "create" | "update") {
+    setBusyAction("save");
+    setError(null);
+    try {
+      const result = await jsonFetch<{ companion: ApiData["companion"] }>("/api/ai/companion", {
+        method: "POST",
+        body: JSON.stringify({ action: mode, config }),
+      });
+      setData((prev) => ({
+        companion: result.companion,
+        hasModel: prev?.hasModel ?? false,
+        account: prev?.account,
+      }));
+      setEditing(false);
+      setToast(mode === "create" ? `${config.name} moved in.` : "Saved.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save your companion.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function act(which: "feed" | "play" | "rest" | "study") {
+    if (!companion) return;
+    setBusyAction(which);
+    setError(null);
+    try {
+      const result = await jsonFetch<{ companion: ApiData["companion"]; message?: string }>("/api/ai/companion", {
+        method: "POST",
+        body: JSON.stringify({ action: "act", which }),
+      });
+      setData((prev) => (prev ? { ...prev, companion: result.companion } : prev));
+      setToast(result.message ?? "Done.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "That action failed.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function reset() {
+    if (!companion) return;
+    if (!window.confirm(`Delete ${companion.config.name} and her saved state? This cannot be undone.`)) return;
+    setBusyAction("reset");
+    try {
+      await jsonFetch("/api/ai/companion", { method: "POST", body: JSON.stringify({ action: "reset" }) });
+      setData((prev) => (prev ? { ...prev, companion: null } : prev));
+      setChat([]);
+      setToast("Companion removed.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not remove the companion.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function talk(textOverride?: string) {
+    const text = (textOverride ?? message).trim();
+    if (!text || talking || !companion) return;
+    setTalking(true);
+    setChatError(null);
+    setChatNotice(null);
+    setMessage("");
+    const userLine: ChatLine = { id: crypto.randomUUID(), role: "user", content: text };
+    setChat((prev) => [...prev, userLine]);
+    try {
+      const result = await jsonFetch<{
+        companion: ApiData["companion"];
+        reply: { text: string; source: "model" | "scripted"; notice: string | null };
+      }>("/api/ai/companion", {
+        method: "POST",
+        body: JSON.stringify({ action: "talk", message: text }),
+      });
+      setData((prev) => (prev ? { ...prev, companion: result.companion } : prev));
+      setChat((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: result.reply.text,
+          source: result.reply.source,
+          notice: result.reply.notice,
+        },
+      ]);
+      if (result.reply.notice) setChatNotice(result.reply.notice);
+    } catch (caught) {
+      setChatError(caught instanceof Error ? caught.message : "She did not answer.");
+    } finally {
+      setTalking(false);
+    }
+  }
+
+  if (!signedIn) {
+    return (
+      <div className="mx-auto max-w-4xl pt-6">
+        <div className="grid items-center gap-6 md:grid-cols-[1fr_1fr]">
+          <div>
+            <p className="eyebrow">AI Companion</p>
+            <h1 className="display mt-3 text-4xl">
+              Someone who lives <span className="serif text-gradient">after dark.</span>
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[#9a9ab0]">
+              Create an original companion with a room, a routine, moods and a memory of your last visit. Sign in to
+              make her yours — the preview here is not a live character.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <Link href="/login" className="btn btn-primary">
+                Sign in
+              </Link>
+              <Link href="/signup" className="btn">
+                Create account
+              </Link>
+            </div>
+            <p className="mt-4 flex items-center gap-1.5 text-[0.68rem] text-[#6f7083]">
+              <ShieldCheck size={12} /> No background process runs. Needs are recalculated from saved timestamps.
+            </p>
+          </div>
+          <div className="relative">
+            <CompanionScene
+              config={DEFAULT_CONFIG}
+              state={DEFAULT_STATE}
+              routine={{ activity: "Preview", detail: "A preview of the art style.", icon: "relax" }}
+            />
+            <span className="absolute right-3 top-3 chip">Art preview</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+        <div className="eclipse-loader" />
+        <p className="eyebrow">Waking the room</p>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="mx-auto mt-8 max-w-lg panel p-6 text-center">
+        <AlertTriangle size={20} className="mx-auto text-rose-300" />
+        <p className="mt-3 text-sm">{error}</p>
+        <button className="btn btn-sm mt-3" onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (!companion && !editing) {
+    return (
+      <div className="mx-auto max-w-5xl pt-4">
+        <header className="mb-5">
+          <p className="eyebrow">AI Companion</p>
+          <h1 className="display mt-2 text-4xl">Create your companion.</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#9a9ab0]">
+            Pick a look, a personality and a room. She keeps a routine, has needs and remembers the last time you were
+            here. Everything is stored on your account.
+          </p>
+        </header>
+        <Creator
+          initial={DEFAULT_CONFIG}
+          submitLabel="Create companion"
+          busy={busyAction === "save"}
+          error={error}
+          onSubmit={(config) => void createCompanion(config, "create")}
+        />
+      </div>
+    );
+  }
+
+  if (editing && companion) {
+    return (
+      <div className="mx-auto max-w-5xl pt-4">
+        <header className="mb-5 flex items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow">Edit companion</p>
+            <h1 className="display mt-2 text-3xl">Change her look or her room.</h1>
+          </div>
+          <button className="btn btn-sm" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </header>
+        <Creator
+          initial={companion.config}
+          submitLabel="Save changes"
+          busy={busyAction === "save"}
+          error={error}
+          onCancel={() => setEditing(false)}
+          onSubmit={(config) => void createCompanion(config, "update")}
+        />
+      </div>
+    );
+  }
+
+  if (!companion) return null;
+
+  const RoutineIcon = ROUTINE_ICON[companion.routine.icon] ?? Moon;
+
+  return (
+    <div className="mx-auto max-w-6xl pt-2">
+      <header className="flex flex-wrap items-end justify-between gap-4 pb-5">
+        <div>
+          <p className="eyebrow">AI Companion</p>
+          <h1 className="display mt-2 text-4xl sm:text-5xl">{companion.config.name}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="chip chip-accent">{companion.config.personality}</span>
+            <span className="chip">{ROOM_META.find((room) => room.id === companion.config.room)?.label}</span>
+            <span className="chip">{data?.hasModel ? "Free-form chat · your model" : "Scripted voice · no model"}</span>
+            <span className="chip">Bond {companion.state.affection}</span>
+          </div>
+        </div>
+        <div className="flex gap-1.5">
+          <button className="btn btn-sm" onClick={() => setEditing(true)}>
+            <Pencil size={13} /> Edit
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => void reset()} disabled={busyAction === "reset"}>
+            <RotateCcw size={13} /> Start over
+          </button>
+        </div>
+      </header>
+
+      {companion.awaySummary && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-[0.76rem] leading-relaxed text-[#b9b9c9]">
+          <Moon size={15} className="mt-0.5 shrink-0 text-[#c4b5fd]" />
+          <span className="flex-1">{companion.awaySummary}</span>
+          <button
+            className="text-[#6f7083] hover:text-white"
+            aria-label="Dismiss away summary"
+            onClick={() => setData((prev) => (prev?.companion ? { ...prev, companion: { ...prev.companion, awaySummary: null } } : prev))}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {toast && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3.5 py-2.5 text-[0.76rem] text-emerald-200">
+          <Check size={14} /> <span className="flex-1">{toast}</span>
+          <button onClick={() => setToast(null)} aria-label="Dismiss" className="text-emerald-200/70 hover:text-white">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-400/25 bg-rose-400/[0.06] px-3.5 py-2.5 text-[0.76rem] text-rose-200">
+          <AlertTriangle size={14} className="mt-0.5" /> {error}
+        </div>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
+          <div className="relative">
+            <CompanionScene config={companion.config} state={companion.state} routine={companion.routine} />
+            <div className="glass absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: "color-mix(in srgb, var(--t-accent) 22%, transparent)" }}>
+                <RoutineIcon size={15} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[0.78rem]">{companion.routine.activity}</p>
+                <p className="truncate text-[0.66rem] text-[#a6a6b8]">{companion.routine.detail}</p>
+              </div>
+            </div>
+          </div>
+
+          <section className="panel flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Heart size={14} style={{ color: "var(--t-accent)" }} />
+                <h2 className="text-sm font-medium">Talk to {companion.config.name}</h2>
+              </div>
+              <span className={`chip ${data?.hasModel ? "chip-accent" : ""}`}>
+                {data?.hasModel ? "Model voice" : "Scripted voice"}
+              </span>
+            </div>
+
+            <div ref={chatEnd} className="max-h-[380px] min-h-[220px] flex-1 space-y-3 overflow-y-auto p-4">
+              {chat.length === 0 && (
+                <div className="py-6 text-center">
+                  <p className="text-[0.82rem] text-[#b9b9c9]">
+                    {companion.config.name} is {companion.routine.activity.toLowerCase()}.
+                  </p>
+                  <p className="mt-1 text-[0.7rem] text-[#6f7083]">Say hello, ask about her day, or offer food.</p>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                    {["How was your day?", "What are you working on?", "Want to play something?"].map((line) => (
+                      <button key={line} className="chip" onClick={() => void talk(line)}>
+                        {line}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {chat.map((line) => (
+                <div key={line.id} className={`flex gap-2 ${line.role === "user" ? "flex-row-reverse" : ""}`}>
+                  <div
+                    className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[0.8rem] leading-relaxed whitespace-pre-wrap"
+                    style={{
+                      background:
+                        line.role === "assistant"
+                          ? "color-mix(in srgb, var(--t-accent) 10%, rgba(255,255,255,0.02))"
+                          : "rgba(255,255,255,0.06)",
+                      border:
+                        line.role === "assistant"
+                          ? "1px solid color-mix(in srgb, var(--t-accent) 24%, transparent)"
+                          : "1px solid rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    {line.content}
+                    {line.role === "assistant" && line.source && (
+                      <span className="mt-1.5 block text-[0.58rem] uppercase tracking-[0.14em] text-[#6f7083]">
+                        {line.source === "model" ? "Your model" : "Scripted line — not AI-generated"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {talking && (
+                <p className="flex items-center gap-2 text-[0.68rem] text-[#6f7083]">
+                  <Loader2 size={12} className="animate-spin" /> {companion.config.name} is thinking…
+                </p>
+              )}
+            </div>
+
+            {chatError && (
+              <p className="mx-4 mb-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[0.7rem] text-rose-200">
+                {chatError}
+              </p>
+            )}
+            {chatNotice && (
+              <p className="mx-4 mb-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[0.68rem] text-[#9a9ab0]">
+                {chatNotice}
+              </p>
+            )}
+
+            <div className="flex items-end gap-2 border-t border-white/[0.07] p-3">
+              <input
+                className="input py-2.5 text-[0.82rem]"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void talk();
+                  }
+                }}
+                placeholder={`Message ${companion.config.name}…`}
+                aria-label="Message your companion"
+                disabled={talking}
+              />
+              <button className="btn btn-primary px-4 py-2.5" onClick={() => void talk()} disabled={talking || !message.trim()}>
+                {talking ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+              </button>
+            </div>
+            <p className="px-4 pb-3 text-[0.62rem] leading-relaxed text-[#5f6074]">
+              {data?.hasModel
+                ? "Replies come from the model you connected. The persona and current needs are sent as context."
+                : "No model is connected, so replies are short scripted lines from her persona. They are not AI-generated. Connect a model in AI Studio for free-form chat."}
+            </p>
+          </section>
+        </div>
+
+        <aside className="space-y-4">
+          <section className="panel p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium">Needs</h2>
+              <span className="text-[0.62rem] text-[#5f6074]">Simulated</span>
+            </div>
+            <div className="mt-3 space-y-3">
+              <Need label="Energy" value={companion.state.energy} colour="#22d3ee" />
+              <Need label="Mood" value={companion.state.mood} colour="#a78bfa" />
+              <Need label="Fullness" value={100 - companion.state.hunger} colour="#fbbf24" />
+              <Need label="Bond" value={companion.state.affection} colour="#f472b6" />
+            </div>
+            <p className="mt-3 text-[0.64rem] leading-relaxed text-[#5f6074]">
+              Needs fall while you are away and are recalculated from her saved timestamp. No background process runs.
+            </p>
+          </section>
+
+          <section className="panel p-4">
+            <h2 className="text-sm font-medium">Spend time</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <ActionButton icon={<Utensils size={14} />} label="Eat" onClick={() => void act("feed")} busy={busyAction === "feed"} />
+              <ActionButton icon={<Gamepad2 size={14} />} label="Play" onClick={() => void act("play")} busy={busyAction === "play"} />
+              <ActionButton icon={<Moon size={14} />} label="Rest" onClick={() => void act("rest")} busy={busyAction === "rest"} />
+              <ActionButton icon={<BookOpen size={14} />} label="Study" onClick={() => void act("study")} busy={busyAction === "study"} />
+            </div>
+          </section>
+
+          <section className="panel p-4">
+            <div className="flex items-center gap-2">
+              <RoutineIcon size={14} style={{ color: "var(--t-accent-2)" }} />
+              <h2 className="text-sm font-medium">Right now</h2>
+            </div>
+            <p className="mt-2 text-[0.82rem]">{companion.routine.activity}</p>
+            <p className="mt-1 text-[0.72rem] leading-relaxed text-[#8b8b9e]">{companion.routine.detail}</p>
+            <p className="mt-3 border-t border-white/[0.07] pt-2 text-[0.64rem] leading-relaxed text-[#5f6074]">
+              A schedule for her local time, not a running process. She changes activity as the clock moves.
+            </p>
+          </section>
+
+          <section className="panel p-4">
+            <h2 className="text-sm font-medium">Interests</h2>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {companion.config.interests.length ? (
+                companion.config.interests.map((interest) => (
+                  <span key={interest} className="chip">
+                    {interest}
+                  </span>
+                ))
+              ) : (
+                <span className="text-[0.72rem] text-[#6f7083]">None listed.</span>
+              )}
+            </div>
+            <div className="mt-3 flex items-center gap-2 text-[0.64rem] text-[#5f6074]">
+              <Sparkles size={11} /> Personality: {companion.config.personality}
+            </div>
+          </section>
+
+          <section className="panel p-4">
+            <h2 className="flex items-center gap-2 text-sm font-medium">
+              <ShieldCheck size={14} /> What is real
+            </h2>
+            <ul className="mt-2 space-y-1.5 text-[0.68rem] leading-relaxed text-[#8b8b9e]">
+              <li>· Look, room, mood and bond are stored on your account.</li>
+              <li>· Chat history is saved. Needs update from timestamps.</li>
+              <li>· She cannot act on your computer or outside this page.</li>
+              <li>· With no model, replies are scripted and labelled.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Need({ label, value, colour }: { label: string; value: number; colour: string }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between text-[0.68rem]">
+        <span className="text-[#9a9ab0]">{label}</span>
+        <span className="text-[#5f6074]">{Math.round(value)}</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.max(2, value)}%`, background: colour }} />
+      </div>
+    </div>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  onClick,
+  busy,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  busy: boolean;
+}) {
+  return (
+    <button className="btn btn-sm justify-start" onClick={onClick} disabled={busy}>
+      {busy ? <Loader2 size={13} className="animate-spin" /> : icon}
+      {label}
+    </button>
+  );
+}
+
+function Creator({
+  initial,
+  submitLabel,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  initial: CompanionConfig;
+  submitLabel: string;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (config: CompanionConfig) => void;
+  onCancel?: () => void;
+}) {
+  const [config, setConfig] = useState<CompanionConfig>({ ...initial });
+
+  function patch(partial: Partial<CompanionConfig>) {
+    setConfig((prev) => ({ ...prev, ...partial }));
+  }
+
+  function toggleInterest(interest: string) {
+    setConfig((prev) => ({
+      ...prev,
+      interests: prev.interests.includes(interest)
+        ? prev.interests.filter((item) => item !== interest)
+        : prev.interests.length < 6
+          ? [...prev.interests, interest]
+          : prev.interests,
+    }));
+  }
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="space-y-4">
+        <CompanionScene
+          config={config}
+          state={{ ...DEFAULT_STATE, affection: 18 }}
+          routine={{ activity: "Preview", detail: "This is how she will look.", icon: "relax" }}
+          compact
+        />
+
+        <form
+          className="panel space-y-4 p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(config);
+          }}
+        >
+          <div>
+            <label htmlFor="companion-name">Name</label>
+            <input
+              id="companion-name"
+              className="input mt-1.5"
+              value={config.name}
+              onChange={(event) => patch({ name: event.target.value.slice(0, 24) })}
+              maxLength={24}
+              required
+              placeholder="Yoru"
+            />
+          </div>
+
+          <div>
+            <p className="text-[0.78rem] text-[#9a9ab0]">Personality</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {PERSONALITY_META.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => patch({ personality: item.id as Personality })}
+                  className="rounded-xl border p-2.5 text-left transition-colors"
+                  style={{
+                    borderColor:
+                      config.personality === item.id ? "color-mix(in srgb, var(--t-accent) 55%, transparent)" : "rgba(255,255,255,0.08)",
+                    background: config.personality === item.id ? "color-mix(in srgb, var(--t-accent) 12%, transparent)" : "transparent",
+                  }}
+                >
+                  <span className="block text-[0.8rem] text-white">{item.label}</span>
+                  <span className="mt-0.5 block text-[0.66rem] leading-snug text-[#7c7d90]">{item.detail}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Hair</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {HAIR_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() => patch({ hair: item.id })}
+                    style={{
+                      borderColor: config.hair === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.hair === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Room</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {ROOM_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() => patch({ room: item.id })}
+                    style={{
+                      borderColor: config.room === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.room === item.id ? "white" : undefined,
+                    }}
+                    title={item.detail}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <ColourField label="Hair" value={config.hairColor} onChange={(value) => patch({ hairColor: value })} />
+            <ColourField label="Eyes" value={config.eyeColor} onChange={(value) => patch({ eyeColor: value })} />
+            <ColourField label="Outfit" value={config.outfitColor} onChange={(value) => patch({ outfitColor: value })} />
+          </div>
+
+          <div>
+            <p className="text-[0.78rem] text-[#9a9ab0]">Interests <span className="text-[#5f6074]">(up to 6)</span></p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {INTERESTS.map((interest) => {
+                const on = config.interests.includes(interest);
+                return (
+                  <button
+                    key={interest}
+                    type="button"
+                    className="chip"
+                    onClick={() => toggleInterest(interest)}
+                    style={{
+                      borderColor: on ? "color-mix(in srgb, var(--t-accent) 55%, transparent)" : undefined,
+                      background: on ? "color-mix(in srgb, var(--t-accent) 14%, transparent)" : undefined,
+                      color: on ? "white" : undefined,
+                    }}
+                  >
+                    {interest}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {error && (
+            <p className="flex items-start gap-2 rounded-lg border border-rose-400/25 bg-rose-400/[0.06] p-2.5 text-[0.72rem] text-rose-200">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" /> {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary" disabled={busy}>
+              {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+              {submitLabel}
+            </button>
+            {onCancel && (
+              <button type="button" className="btn" onClick={onCancel}>
+                Cancel
+              </button>
+            )}
+          </div>
+          <p className="text-[0.64rem] leading-relaxed text-[#5f6074]">
+            This is an original character drawn in SVG. No copyrighted character is copied. She is fiction: she does not
+            leave the page or control your device.
+          </p>
+        </form>
+      </div>
+
+      <aside className="space-y-4">
+        <div className="panel p-4">
+          <h3 className="text-sm font-medium">How she works</h3>
+          <ul className="mt-2 space-y-2 text-[0.72rem] leading-relaxed text-[#8b8b9e]">
+            <li>· A routine based on local time. She sleeps, studies, explores and winds down.</li>
+            <li>· Needs fall while you are away and are recalculated from the saved timestamp.</li>
+            <li>· Talking and spending time raise her bond and change her mood.</li>
+            <li>· With a model connected, she talks in her own voice. Without one, she uses labelled scripted lines.</li>
+          </ul>
+        </div>
+        <div className="panel p-4">
+          <h3 className="flex items-center gap-2 text-sm font-medium">
+            <Heart size={14} style={{ color: "var(--t-accent)" }} /> A note on honesty
+          </h3>
+          <p className="mt-2 text-[0.72rem] leading-relaxed text-[#8b8b9e]">
+            She is not running in the background while you are gone, and the page will never say she is. Her offline
+            changes are simulated from timestamps, and the summary says so.
+          </p>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function ColourField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block">
+      <span className="text-[0.72rem] text-[#9a9ab0]">{label}</span>
+      <span className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-2 py-1.5">
+        <input
+          type="color"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-7 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+          aria-label={`${label} colour`}
+        />
+        <span className="font-mono text-[0.64rem] text-[#8b8b9e]">{value}</span>
+      </span>
+    </label>
+  );
+}

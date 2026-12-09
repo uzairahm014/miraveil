@@ -1,0 +1,504 @@
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Clapperboard,
+  Download,
+  Gamepad2,
+  Heart,
+  MessageSquare,
+  Music2,
+  Play,
+  Scissors,
+  Sparkles,
+  Users,
+  Waves,
+} from "lucide-react";
+import { all, get } from "@/lib/db";
+import { rowToAnime } from "@/lib/media";
+import type { Anime } from "@/lib/types";
+import { getSessionUser } from "@/lib/auth";
+import { getGrowth } from "@/lib/growth";
+import AnimeCard from "@/components/AnimeCard";
+import Rail from "@/components/Rail";
+import MemberCounter from "@/components/MemberCounter";
+import tracks from "@/data/music.json";
+
+export const dynamic = "force-dynamic";
+
+type WallpaperRow = {
+  id: string;
+  title: string;
+  kind: string;
+  category: string | null;
+  thumb_url: string | null;
+  video_url: string | null;
+  source_url: string | null;
+  origin: string | null;
+};
+
+type PostRow = {
+  id: string;
+  body: string;
+  title: string | null;
+  created_at: string;
+  handle: string;
+  display_name: string;
+  avatar_url: string | null;
+  likes: number;
+};
+
+export default async function HomePage() {
+  const user = await getSessionUser();
+  const growth = getGrowth();
+
+  const spotlightRow = get(
+    "SELECT * FROM anime WHERE banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
+  );
+  const spotlight = spotlightRow ? rowToAnime(spotlightRow) : null;
+
+  const trending: Anime[] = all("SELECT * FROM anime ORDER BY popularity DESC LIMIT 14").map(rowToAnime);
+  const airing: Anime[] = all("SELECT * FROM anime WHERE status = 'RELEASING' ORDER BY popularity DESC LIMIT 14").map(rowToAnime);
+  const films: Anime[] = all("SELECT * FROM anime WHERE format = 'MOVIE' ORDER BY score DESC LIMIT 14").map(rowToAnime);
+
+  const staticWalls = all<WallpaperRow>(
+    "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
+  );
+  const liveWall = get<WallpaperRow>(
+    "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'live' AND video_url IS NOT NULL AND thumb_url IS NOT NULL ORDER BY featured DESC, likes DESC LIMIT 1",
+  );
+
+  const posts = all<PostRow>(
+    `SELECT p.id, p.body, p.title, p.created_at, u.handle, u.display_name, u.avatar_url,
+      (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes
+     FROM posts p JOIN users u ON u.id = p.user_id
+     ORDER BY p.created_at DESC LIMIT 3`,
+  );
+
+  const counts = {
+    anime: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM anime")?.c ?? 0),
+    manga: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM manga")?.c ?? 0),
+    wallpapers: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers")?.c ?? 0),
+    live: Number(get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE kind = 'live'")?.c ?? 0),
+  };
+
+  let continueWatching: { anime: Anime; ref: string; position: number; duration: number }[] = [];
+  if (user) {
+    const rows = all<{ ref: string; label: string | null; position: number; duration: number }>(
+      "SELECT ref, label, position, duration FROM progress WHERE user_id = ? AND kind = 'episode' AND position > 20 ORDER BY updated_at DESC LIMIT 8",
+      user.id,
+    );
+    continueWatching = rows
+      .map((row) => {
+        const animeId = Number(String(row.ref).split(":")[0]);
+        const animeRow = get("SELECT * FROM anime WHERE id = ?", animeId);
+        return animeRow ? { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration } : null;
+      })
+      .filter((item): item is { anime: Anime; ref: string; position: number; duration: number } => Boolean(item));
+  }
+
+  return (
+    <div className="pb-6">
+      {/* hero */}
+      <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] min-h-[78vh] overflow-hidden border-b border-white/[0.06]">
+        <div className="absolute inset-0">
+          {spotlight?.banner ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={spotlight.banner} alt="" className="h-full w-full object-cover object-[center_28%]" />
+          ) : (
+            <div className="h-full w-full bg-[radial-gradient(circle_at_70%_20%,rgba(139,92,246,0.25),transparent_60%)]" />
+          )}
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.85)_38%,rgba(5,5,10,0.2)_75%),linear-gradient(0deg,#05050a_2%,transparent_45%)]" />
+        </div>
+
+        <div className="relative mx-auto flex min-h-[78vh] max-w-[1560px] flex-col justify-between gap-10 px-[clamp(1rem,3vw,2.5rem)] pb-8 pt-[10vh]">
+          <div className="max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="chip chip-accent">
+                <span className="h-1.5 w-1.5 rounded-full bg-current" /> Free while we grow
+              </span>
+              <span className="chip">
+                <Users size={11} /> {growth.count.toLocaleString("en-GB")} members
+              </span>
+              <span className="chip">Original platform · build 0.1</span>
+            </div>
+
+            <h1 className="display mt-6 text-[clamp(3.2rem,9vw,7.6rem)] leading-[0.88]">
+              Your world
+              <span className="serif block text-gradient">after dark.</span>
+            </h1>
+
+            <p className="mt-6 max-w-xl text-[clamp(0.9rem,1.1vw,1.02rem)] leading-relaxed text-[#b9b9c9]">
+              Anime, manga, a real editing studio, moving wallpapers, a social world, original music, a playable
+              neon city and an AI workspace. One account. One night.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-2.5">
+              <Link href="/anime" className="btn btn-primary btn-lg">
+                <Clapperboard size={16} /> Explore anime
+              </Link>
+              <Link href="/editor" className="btn btn-lg">
+                <Scissors size={15} /> Open the editor
+              </Link>
+              <Link href="/wallpapers/live" className="btn btn-ghost btn-lg">
+                Live wallpapers <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            <div className="mt-8 hidden gap-6 text-[0.7rem] text-[#8b8b9e] sm:flex">
+              <span><strong className="text-white">{counts.anime}</strong> anime</span>
+              <span><strong className="text-white">{counts.manga}</strong> manga</span>
+              <span><strong className="text-white">{counts.wallpapers.toLocaleString("en-GB")}</strong> wallpapers</span>
+              <span><strong className="text-white">{tracks.length}</strong> original tracks</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <MemberCounter initial={growth} />
+
+            {spotlight && (
+              <Link
+                href={`/anime/${spotlight.id}`}
+                className="group glass flex max-w-md items-center gap-3 rounded-2xl p-2.5 pr-4 transition-transform hover:-translate-y-0.5"
+              >
+                {spotlight.cover && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={spotlight.cover} alt="" className="h-[72px] w-12 rounded-lg object-cover" />
+                )}
+                <div className="min-w-0">
+                  <p className="eyebrow text-[0.58rem]">Tonight&apos;s spotlight</p>
+                  <p className="mt-1 truncate text-[0.86rem] font-medium">
+                    {spotlight.title_english || spotlight.title}
+                  </p>
+                  <p className="mt-0.5 text-[0.66rem] text-[#8b8b9e]">
+                    {[spotlight.year, spotlight.format?.replaceAll("_", " "), spotlight.score ? `${spotlight.score}%` : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <span className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 transition-colors group-hover:bg-white group-hover:text-black">
+                  <Play size={13} fill="currentColor" />
+                </span>
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {continueWatching.length > 0 && (
+        <section className="mt-10">
+          <div className="section-head">
+            <h2>Continue watching</h2>
+            <Link href="/library" className="text-[0.72rem] text-[#8b8b9e] hover:text-white">
+              Your library
+            </Link>
+          </div>
+          <div className="scroll-row">
+            {continueWatching.map(({ anime, ref, position, duration }) => {
+              const ep = ref.split(":")[1] ?? "1";
+              const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+              return (
+                <Link key={ref} href={`/anime/${anime.id}/watch?ep=${ep}`} className="media-card">
+                  <div className="poster">
+                    {anime.cover && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={anime.cover} alt="" loading="lazy" />
+                    )}
+                    <div className="poster-meta">
+                      <div className="h-1 overflow-hidden rounded-full bg-white/20">
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--t-accent-2)" }} />
+                      </div>
+                      <p className="mt-1.5 text-[0.63rem] text-[#c9c9d8]">Episode {ep} · {Math.floor(position / 60)} min in</p>
+                    </div>
+                  </div>
+                  <div className="title">{anime.title_english || anime.title}</div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <Rail title="Trending now" subtitle="The titles the community is watching, from AniList popularity." href="/anime?sort=popular">
+        {trending.map((anime) => (
+          <AnimeCard key={anime.id} anime={anime} />
+        ))}
+      </Rail>
+
+      {/* editor */}
+      <section className="mt-12 overflow-hidden rounded-3xl border border-white/[0.08] bg-[linear-gradient(120deg,rgba(139,92,246,0.14),rgba(10,11,17,0.7)_42%,rgba(34,211,238,0.08))]">
+        <div className="grid gap-8 p-6 sm:p-9 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+          <div>
+            <p className="eyebrow flex items-center gap-2"><Scissors size={12} /> Creator Studio</p>
+            <h2 className="display mt-3 text-[clamp(2rem,4.5vw,3.6rem)] leading-[0.95]">
+              Cut it like a
+              <span className="serif text-gradient"> film.</span>
+            </h2>
+            <p className="mt-4 max-w-lg text-[0.85rem] leading-relaxed text-[#a6a6b8]">
+              A multi-track timeline, keyframes, speed curves, canvas effects and a real WebM export. Your project
+              autosaves and reopens in the browser. No watermarks. No paywall.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link href="/editor" className="btn btn-primary">
+                <Scissors size={14} /> Open the editor
+              </Link>
+              <Link href="/clips" className="btn">
+                Browse clip pack <ArrowUpRight size={13} />
+              </Link>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-3 text-[0.66rem] text-[#71728a]">
+              <span>Keyframes</span><span>·</span><span>Speed ramps</span><span>·</span><span>RGB split</span><span>·</span><span>Frame blending (not optical flow)</span>
+            </div>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#07080d] p-3 shadow-[0_30px_80px_rgba(0,0,0,0.5)]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-2 pb-2 text-[0.6rem] text-[#6f7083]">
+              <span>miraveil_edit_v03.mp4</span>
+              <span className="text-[#34d399]">autosaved</span>
+            </div>
+            <div className="mt-3 grid aspect-video place-items-center rounded-lg bg-[radial-gradient(circle_at_50%_30%,rgba(139,92,246,0.4),rgba(5,5,10,0.9)_65%)]">
+              <div className="text-center">
+                <p className="serif text-[clamp(1.4rem,3vw,2.4rem)] text-white">the city never sleeps</p>
+                <p className="mt-1 text-[0.6rem] tracking-[0.24em] text-[#c4b5fd]">KEYFRAMED TITLE · 00:04:12</p>
+              </div>
+            </div>
+            <div className="mt-3 space-y-1.5">
+              {[
+                { label: "V1", width: "82%", colour: "linear-gradient(90deg,#8b5cf6,#22d3ee)" },
+                { label: "V2", width: "46%", colour: "linear-gradient(90deg,#f472b6,#8b5cf6)" },
+                { label: "A1", width: "68%", colour: "linear-gradient(90deg,#22d3ee,#4f7cff)" },
+                { label: "T1", width: "30%", colour: "linear-gradient(90deg,#fbbf24,#f472b6)" },
+              ].map((track) => (
+                <div key={track.label} className="flex items-center gap-2">
+                  <span className="w-5 text-[0.55rem] text-[#6f7083]">{track.label}</span>
+                  <div className="h-4 flex-1 rounded bg-white/[0.035] p-[3px]">
+                    <div className="h-full rounded-sm" style={{ width: track.width, background: track.colour }} />
+                  </div>
+                </div>
+              ))}
+              <div className="relative h-3">
+                <div className="absolute left-[62%] top-0 h-3 w-px bg-white" />
+                <div className="absolute left-[62%] top-0 -translate-x-1/2 rounded-sm bg-white px-1 text-[0.45rem] font-bold text-black">412</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <Rail title="Airing this season" subtitle="Currently releasing. Episode links go to the official provider." href="/anime?status=RELEASING">
+        {airing.map((anime) => (
+          <AnimeCard key={anime.id} anime={anime} />
+        ))}
+      </Rail>
+
+      {/* wallpapers */}
+      <section className="mt-12">
+        <div className="section-head">
+          <div>
+            <h2>Walls that move</h2>
+            <p className="mt-1 text-[0.74rem] text-[#8b8b9e]">
+              {counts.live.toLocaleString("en-GB")} live loops indexed. Four original stills. Your own uploads welcome.
+            </p>
+          </div>
+          <Link href="/wallpapers" className="flex items-center gap-1.5 text-[0.72rem] text-[#8b8b9e] hover:text-white">
+            Wallpaper library <ArrowRight size={13} />
+          </Link>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {staticWalls.map((wall) => (
+            <Link key={wall.id} href="/wallpapers?kind=static" className="group relative aspect-[16/10] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d14]">
+              {wall.thumb_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={wall.thumb_url} alt={wall.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                <div>
+                  <p className="text-[0.78rem] font-medium">{wall.title}</p>
+                  <p className="text-[0.62rem] text-[#9a9ab0]">Miraveil original · free download</p>
+                </div>
+                <Download size={13} className="text-[#b9b9c9]" />
+              </div>
+            </Link>
+          ))}
+          {liveWall && (
+            <Link href="/wallpapers/live" className="group relative aspect-[16/10] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d14] sm:col-span-2 lg:col-span-4">
+              {liveWall.thumb_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={liveWall.thumb_url} alt="" loading="lazy" className="h-full w-full object-cover opacity-70 transition-transform duration-700 group-hover:scale-105" />
+              )}
+              <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,5,10,0.95),rgba(5,5,10,0.15))]" />
+              <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center p-5 sm:p-7">
+                <span className="chip chip-accent w-fit"><Waves size={11} /> Live wallpaper</span>
+                <p className="display mt-2 text-2xl">{liveWall.title}</p>
+                <p className="mt-1 text-[0.72rem] text-[#a6a6b8]">
+                  Preview in the browser. Use it on Windows with the open-source Lively Wallpaper app.
+                </p>
+                <span className="mt-3 flex items-center gap-1 text-[0.72rem] text-[color:var(--t-accent-2)]">
+                  Open live library <ArrowRight size={12} />
+                </span>
+              </div>
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* game */}
+      <section className="relative mt-12 overflow-hidden rounded-3xl border border-white/[0.08]">
+        <div className="absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/wallpapers/static/neon-street.jpg" alt="" className="h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_2%,rgba(5,5,10,0.85)_45%,rgba(5,5,10,0.2)),linear-gradient(0deg,#05050a,transparent_55%)]" />
+        </div>
+        <div className="relative grid gap-6 p-6 sm:p-9 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div>
+            <p className="eyebrow flex items-center gap-2"><Gamepad2 size={12} /> Original game</p>
+            <h2 className="display mt-3 text-[clamp(2.2rem,6vw,4.8rem)] leading-[0.9]">
+              Nightfall
+              <span className="serif block text-[0.35em] text-[color:var(--t-accent-2)]">a city that keeps its own hours.</span>
+            </h2>
+            <p className="mt-4 max-w-xl text-[0.84rem] leading-relaxed text-[#b9b9c9]">
+              Third-person exploration in an original neon district. Talk to NPCs with daily routines, take the main
+              quest, buy dinner, keep a cat. Runs in the browser, saves to your account. A vertical slice, built with
+              Three.js and a real Blender asset pipeline.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link href="/games/nightfall" className="btn btn-primary">
+                <Play size={14} /> Play Nightfall
+              </Link>
+              <Link href="/games" className="btn">
+                About the game <ArrowUpRight size={13} />
+              </Link>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 text-[0.65rem] text-[#a6a6b8] lg:flex-col">
+            <span className="chip">WebGL · Three.js</span>
+            <span className="chip">Save / load</span>
+            <span className="chip">Original assets</span>
+            <span className="chip">Blender pipeline</span>
+          </div>
+        </div>
+      </section>
+
+      <Rail title="Films for the quiet hours" subtitle="Feature films from the catalogue." href="/anime?format=MOVIE">
+        {films.map((anime) => (
+          <AnimeCard key={anime.id} anime={anime} />
+        ))}
+      </Rail>
+
+      <div className="mt-12 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+        {/* community */}
+        <section className="panel p-5 sm:p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow flex items-center gap-2"><Users size={12} /> Community</p>
+              <h2 className="display mt-2 text-2xl">What the night is saying</h2>
+            </div>
+            <Link href="/community" className="btn btn-sm">Open feed</Link>
+          </div>
+
+          {posts.length === 0 ? (
+            <div className="mt-5 rounded-xl border border-white/[0.07] p-5 text-center">
+              <MessageSquare size={18} className="mx-auto text-[#6f7083]" />
+              <p className="mt-2 text-[0.82rem]">No posts yet. Start the first thread.</p>
+              <Link href="/community" className="btn btn-primary btn-sm mt-3">Write a post</Link>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {posts.map((post) => (
+                <Link key={post.id} href={`/community?post=${post.id}`} className="flex gap-3 rounded-xl border border-white/[0.06] p-3 transition-colors hover:border-white/15">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--t-accent),var(--t-accent-2))] text-[0.7rem] font-semibold text-black">
+                    {post.display_name.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[0.72rem] text-[#c9c9d8]">
+                      {post.display_name} <span className="text-[#61627a]">@{post.handle}</span>
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-[0.8rem] text-[#b9b9c9]">{post.title || post.body}</p>
+                    <p className="mt-1.5 flex items-center gap-2 text-[0.62rem] text-[#61627a]">
+                      <Heart size={10} /> {post.likes} · {new Date(post.created_at).toLocaleDateString("en-GB")}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* music */}
+        <section className="panel p-5 sm:p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow flex items-center gap-2"><Music2 size={12} /> Original audio</p>
+              <h2 className="display mt-2 text-2xl">Night signal</h2>
+            </div>
+            <Link href="/music" className="icon-btn"><ArrowUpRight size={15} /></Link>
+          </div>
+          <div className="mt-4 space-y-1">
+            {tracks.map((track, index) => (
+              <Link key={track.id} href="/music" className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-white/[0.05]">
+                <span className="w-4 text-[0.62rem] text-[#61627a]">{String(index + 1).padStart(2, "0")}</span>
+                <span className="grid h-8 w-8 place-items-center rounded-md bg-[linear-gradient(135deg,rgba(139,92,246,0.8),rgba(34,211,238,0.7))]">
+                  <Play size={11} fill="#07070c" color="#07070c" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.8rem]">{track.title}</span>
+                  <span className="block text-[0.62rem] text-[#71728a]">{track.mood} · {track.bpm} BPM</span>
+                </span>
+                <span className="text-[0.62rem] text-[#61627a]">{Math.floor(track.duration / 60)}:{(track.duration % 60).toString().padStart(2, "0")}</span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-[0.62rem] leading-relaxed text-[#61627a]">
+            Original compositions generated for Miraveil. Playback continues while you move through the platform.
+          </p>
+        </section>
+      </div>
+
+      {/* capability strip */}
+      <section className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
+          { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Free image generation with safe mode.", href: "/ai" },
+          { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
+          { icon: Users, title: "Free until 100k", body: "Every feature is open now. The paid plan starts automatically at 100,000 members.", href: "/pricing" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.title} href={item.href} className="panel group p-4 transition-colors hover:border-white/20">
+              <Icon size={16} className="text-[color:var(--t-accent-2)]" />
+              <p className="mt-2.5 text-[0.85rem] font-medium">{item.title}</p>
+              <p className="mt-1 text-[0.7rem] leading-relaxed text-[#8b8b9e]">{item.body}</p>
+              <span className="mt-2 inline-flex items-center gap-1 text-[0.65rem] text-[#71728a] group-hover:text-white">
+                Open <ArrowRight size={11} />
+              </span>
+            </Link>
+          );
+        })}
+      </section>
+
+      <footer className="mt-14 border-t border-white/[0.07] pt-6">
+        <div className="flex flex-col justify-between gap-4 text-[0.68rem] text-[#61627a] sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/mark.svg" alt="" className="h-6 w-6" />
+            <span className="wordmark text-[0.62rem] text-[#9a9ab0]">Miraveil</span>
+            <span>© {new Date().getFullYear()} · Your world after dark.</span>
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/pricing" className="hover:text-white">Free-until-100k policy</Link>
+            <Link href="/settings" className="hover:text-white">Settings</Link>
+            <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" className="hover:text-white">Metadata: AniList</a>
+          </div>
+        </div>
+        <p className="mt-3 max-w-4xl text-[0.62rem] leading-relaxed text-[#4f5064]">
+          Miraveil does not host or stream copyrighted anime. Episode buttons open licensed providers. The wallpaper index links to
+          third-party creators and stores only original or user-uploaded files. All original art, music, clips and the Nightfall
+          game were created for this project.
+        </p>
+      </footer>
+    </div>
+  );
+}

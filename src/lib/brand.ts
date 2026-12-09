@@ -1,0 +1,79 @@
+export const BRAND = {
+  name: "Miraveil",
+  wordmark: "MIRAVEIL",
+  codename: "Project Afterhour",
+  tagline: "Your world after dark.",
+  short: "The night-side entertainment platform.",
+  description:
+    "Miraveil brings anime, manga, a professional editor, wallpapers, community, music, an original game and AI into one dark, cinematic place.",
+  price: "£3",
+  pricePeriod: "month",
+  supportEmail: "hello@miraveil.app",
+  colours: {
+    ink: "#05050a",
+    charcoal: "#0b0c12",
+    violet: "#8b5cf6",
+    cyan: "#22d3ee",
+    blue: "#4f7cff",
+    magenta: "#e879f9",
+    text: "#ececf5",
+    muted: "#9a9ab0",
+  },
+} as const;
+
+export const NAV_GROUPS = [
+  {
+    label: "Discover",
+    items: [
+      { href: "/", label: "Home", icon: "Home" },
+      { href: "/anime", label: "Anime", icon: "Clapperboard" },
+      { href: "/manga", label: "Manga", icon: "BookOpen" },
+      { href: "/wallpapers", label: "Wallpapers", icon: "Image" },
+      { href: "/wallpapers/live", label: "Live Wallpapers", icon: "Waves" },
+    ],
+  },
+  {
+    label: "Create",
+    items: [
+      { href: "/editor", label: "Editor", icon: "Scissors" },
+      { href: "/clips", label: "Clips", icon: "Film" },
+      { href: "/studio", label: "Creator Studio", icon: "Radio" },
+      { href: "/studio/anime", label: "Create an Anime", icon: "Sparkles" },
+    ],
+  },
+  {
+    label: "Connect",
+    items: [
+      { href: "/community", label: "Community", icon: "Users" },
+      { href: "/messages", label: "Messages", icon: "MessageSquare" },
+      { href: "/ai", label: "AI Studio", icon: "BrainCircuit" },
+      { href: "/ai/companion", label: "AI Companion", icon: "HeartHandshake" },
+    ],
+  },
+  {
+    label: "Play",
+    items: [
+      { href: "/music", label: "Music", icon: "Music" },
+      { href: "/games", label: "Games", icon: "Gamepad2" },
+    ],
+  },
+  {
+    label: "You",
+    items: [
+      { href: "/library", label: "Library", icon: "LibraryBig" },
+      { href: "/downloads", label: "Downloads", icon: "Download" },
+      { href: "/profile", label: "Profile", icon: "User" },
+      { href: "/settings", label: "Settings", icon: "Settings" },
+    ],
+  },
+] as const;
+
+export type NavItem = (typeof NAV_GROUPS)[number]["items"][number];
+
+export const MOBILE_NAV = [
+  { href: "/", label: "Home", icon: "Home" },
+  { href: "/anime", label: "Anime", icon: "Clapperboard" },
+  { href: "/editor", label: "Editor", icon: "Scissors" },
+  { href: "/community", label: "Social", icon: "Users" },
+  { href: "/library", label: "Library", icon: "LibraryBig" },
+] as const;

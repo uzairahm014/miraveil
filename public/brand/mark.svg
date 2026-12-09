@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Miraveil mark">
+  <defs>
+    <linearGradient id="mv-a" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.55" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#4f7cff"/>
+    </linearGradient>
+    <mask id="mv-crescent">
+      <rect width="64" height="64" fill="black"/>
+      <circle cx="34" cy="31" r="19" fill="white"/>
+      <circle cx="25" cy="25" r="17" fill="black"/>
+    </mask>
+  </defs>
+  <circle cx="32" cy="32" r="27" fill="none" stroke="url(#mv-a)" stroke-opacity="0.42" stroke-width="1.2"/>
+  <circle cx="32" cy="32" r="20.5" fill="url(#mv-a)" mask="url(#mv-crescent)"/>
+  <circle cx="45.5" cy="47.5" r="3.1" fill="#22d3ee"/>
+  <circle cx="16" cy="18" r="1.5" fill="#e879f9"/>
+  <path d="M48 13.5v5M45.5 16h5" stroke="#ececf5" stroke-width="1.2" stroke-linecap="round"/>
+</svg>

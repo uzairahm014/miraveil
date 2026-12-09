@@ -1,0 +1,40 @@
+{
+  "name": "miraveil",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Miraveil — your world after dark. Anime, manga, editor, wallpapers, community, music, games and AI.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 4310",
+    "build": "node scripts/prepare-build.mjs && next build",
+    "start": "next start -p 4310",
+    "typecheck": "tsc --noEmit",
+    "seed": "node scripts/seed.mjs",
+    "import:wallpapers": "node scripts/import-wallpapers.mjs",
+    "validate:media": "node scripts/validate-media.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "package": "node scripts/package.mjs",
+    "music": "node scripts/make-music.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^1.89.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  }
+}

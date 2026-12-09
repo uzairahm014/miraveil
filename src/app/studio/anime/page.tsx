@@ -1,0 +1,147 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Camera,
+  Captions,
+  Clapperboard,
+  Image as ImageIcon,
+  Layers,
+  Music2,
+  PenLine,
+  Sparkles,
+  UserRound,
+  Video,
+} from "lucide-react";
+
+export const metadata: Metadata = { title: "Create an Anime", description: "The planned Miraveil original anime pipeline. Coming soon." };
+
+const STAGES = [
+  {
+    icon: UserRound,
+    title: "Character creation",
+    body: "Design an original cast with expressions, outfits and a consistent face across every scene.",
+    state: "Planned",
+  },
+  {
+    icon: PenLine,
+    title: "Story and episode planning",
+    body: "Write a series bible, break a season into episodes, then into scenes and beats.",
+    state: "Planned",
+  },
+  {
+    icon: ImageIcon,
+    title: "Background generation",
+    body: "Build reusable locations with a locked visual style and time-of-day variants.",
+    state: "Planned",
+  },
+  {
+    icon: Camera,
+    title: "Storyboards and shots",
+    body: "Place characters in frames, choose camera moves and set shot length before animation.",
+    state: "Planned",
+  },
+  {
+    icon: Layers,
+    title: "Animation",
+    body: "Layered cut-out and limited animation pipeline with reusable cycles.",
+    state: "Blocked on model and rig work",
+  },
+  {
+    icon: Captions,
+    title: "Voice and dialogue",
+    body: "Text-to-speech with clear consent rules and an option to record your own lines.",
+    state: "Planned",
+  },
+  {
+    icon: Music2,
+    title: "Music and sound",
+    body: "Score with the original Miraveil music engine and licensed sound effects.",
+    state: "In progress: music engine exists",
+  },
+  {
+    icon: Video,
+    title: "Assembly and export",
+    body: "Send the episode to the Miraveil editor for the final cut and export.",
+    state: "In progress: editor exists",
+  },
+  {
+    icon: Clapperboard,
+    title: "Publishing",
+    body: "Release an episode to your profile or a private collection with rights metadata.",
+    state: "Planned",
+  },
+];
+
+export default function CreateAnimePage() {
+  return (
+    <div className="pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-5">
+        <Link href="/studio" className="inline-flex items-center gap-1.5 text-[0.72rem] text-[#a6a6b8] hover:text-white">
+          <ArrowLeft size={13} /> Creator Studio
+        </Link>
+        <span className="chip chip-accent">Coming soon · architecture only</span>
+      </div>
+
+      <header className="mt-8 max-w-3xl">
+        <p className="eyebrow flex items-center gap-2"><Sparkles size={12} /> Create your own anime</p>
+        <h1 className="display mt-3 text-[clamp(2.5rem,7vw,5.4rem)] leading-[0.9]">
+          Your series,
+          <span className="serif block text-gradient"> frame by frame.</span>
+        </h1>
+        <p className="mt-5 max-w-2xl text-[0.86rem] leading-relaxed text-[#b9b9c9]">
+          A future Miraveil product for original anime. It is not built yet, so there are no fake generate buttons on this page.
+          The stages below are the real plan, and the parts that already exist are marked honestly.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link href="/editor" className="btn btn-primary">Use the editor today</Link>
+          <Link href="/studio" className="btn">Back to the studio</Link>
+        </div>
+      </header>
+
+      <section className="mt-9 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {STAGES.map((stage) => {
+          const Icon = stage.icon;
+          return (
+            <div key={stage.title} className="panel p-4">
+              <div className="flex items-start justify-between gap-2">
+                <Icon size={16} className="text-[color:var(--t-accent-2)]" />
+                <span className="rounded-full border border-white/10 px-2 py-0.5 text-[0.56rem] uppercase tracking-wider text-[#8b8b9e]">
+                  {stage.state}
+                </span>
+              </div>
+              <p className="mt-3 text-[0.84rem] font-medium">{stage.title}</p>
+              <p className="mt-1 text-[0.7rem] leading-relaxed text-[#8b8b9e]">{stage.body}</p>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="panel mt-6 p-5">
+        <p className="eyebrow">What exists today</p>
+        <div className="mt-3 grid gap-4 text-[0.76rem] leading-relaxed text-[#a6a6b8] sm:grid-cols-3">
+          <div>
+            <p className="text-white">The editor</p>
+            <p className="mt-1">Multi-track timeline, keyframes, effects and a real WebM export.</p>
+            <Link href="/editor" className="mt-2 inline-block text-[color:var(--t-accent-2)] hover:underline">Open it</Link>
+          </div>
+          <div>
+            <p className="text-white">The music engine</p>
+            <p className="mt-1">Five original tracks generated by the project, with more possible.</p>
+            <Link href="/music" className="mt-2 inline-block text-[color:var(--t-accent-2)] hover:underline">Listen</Link>
+          </div>
+          <div>
+            <p className="text-white">The asset library</p>
+            <p className="mt-1">Original clips, overlays, wallpapers and the Blender pipeline in the repository.</p>
+            <Link href="/clips" className="mt-2 inline-block text-[color:var(--t-accent-2)] hover:underline">Browse clips</Link>
+          </div>
+        </div>
+      </section>
+
+      <p className="mt-6 max-w-3xl text-[0.66rem] leading-relaxed text-[#61627a]">
+        Status: implemented but not released. Character consistency, scene generation and voice generation need new model
+        infrastructure and rights review. They are not hidden behind a fake button.
+      </p>
+    </div>
+  );
+}
