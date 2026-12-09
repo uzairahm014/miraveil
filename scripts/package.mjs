@@ -57,9 +57,9 @@ function sha(file, label) {
 
 const zipHash = sha(zipPath, zipName);
 
-for (const candidate of ["Miraveil-Portable.exe", "Miraveil-Setup.exe", "Miraveil.dmg", "Miraveil-unsigned.ipa"]) {
-  const file = path.join(DIST, candidate);
-  if (fs.existsSync(file)) sha(file, candidate);
+for (const entry of fs.readdirSync(DIST, { withFileTypes: true })) {
+  if (!entry.isFile() || !/\.(exe|dmg|ipa)$/i.test(entry.name)) continue;
+  sha(path.join(DIST, entry.name), entry.name);
 }
 
 fs.writeFileSync(path.join(DIST, "SHA256SUMS.txt"), `${lines.join("\n")}\n`);
