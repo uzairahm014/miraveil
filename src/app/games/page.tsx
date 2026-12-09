@@ -46,7 +46,7 @@ export default function GamesPage() {
               { icon: MapPin, title: "A real district", body: "Wet streets, emissive windows, invented neon signs, a cafe, a lobby and a station." },
               { icon: Users, title: "Residents", body: "Six named NPCs with schedules, routes, dialogue and relationship values." },
               { icon: Moon, title: "Time and weather", body: "A moving clock changes light, rain and where everyone is." },
-              { icon: Save, title: "Persistent saves", body: "Signed-in saves live in SQLite. Guests save to this browser." },
+              { icon: Save, title: "Persistent saves", body: "Signed-in saves live in hosted Postgres. Guests save to this browser." },
               { icon: Sparkles, title: "Quests and money", body: "One main quest, side activities, a shop, inventory and a pet cat." },
               { icon: Box, title: "Original assets", body: "A Blender script builds original props and a character base. No copied game assets." },
             ].map((item) => {

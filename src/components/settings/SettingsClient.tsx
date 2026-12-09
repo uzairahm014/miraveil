@@ -547,9 +547,9 @@ export default function SettingsClient({
           <section className="panel p-5 lg:col-span-2">
             <p className="eyebrow">Limits worth knowing</p>
             <p className="mt-2 text-[0.76rem] leading-relaxed text-[#8b8b9e]">
-              This deployment stores data in SQLite on the machine that runs it. On a serverless host with no persistent disk,
-              uploads and database writes need a hosted database and object storage. AI API keys are encrypted at rest, but the
-              server operator can still access the application secret. Do not connect an endpoint you do not trust.
+              Accounts, sessions, posts, messages and the member counter are stored in hosted Postgres. Uploaded files still
+              use the local instance and need object storage to survive a serverless restart. AI API keys are encrypted at rest,
+              but the server operator can still access the application secret. Do not connect an endpoint you do not trust.
             </p>
           </section>
         </div>

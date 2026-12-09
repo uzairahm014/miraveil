@@ -28,11 +28,11 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Upload round-trip | **Pass** for theme upload (JPEG 201, theme save 200, delete 200); files are still ephemeral on Vercel |
 | Windows EXE / macOS DMG | **Built by GitHub Actions** in release v0.1.0: portable EXE, setup EXE, arm64 DMG |
 | iOS IPA | **Built by GitHub Actions** in release v0.1.0; unsigned, needs an Apple certificate to install |
-| Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database |
+| Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database; the 3D-only companion and all four bundled VRM files return 200 |
 | Production write test | **Pass**: register 201, session 200, counter 1, theme 200; test account removed and counter returned to 0 |
 | Production pages and feed | **Pass**: 8 pages and the feed API returned 200 with no database errors. The 800k deployment returns milestone 800000 and no `100,000` copy |
 | Serverless persistence | **Durable database**; uploaded files are not durable without object storage |
-| GitHub CI | **Pass** on `77bd8c5` (51 s): Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
+| GitHub CI | **Pass** on `b30c25a` (50 s): Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
 
 ## Routes built
 
