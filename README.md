@@ -18,8 +18,7 @@ npm install
 # Set DATABASE_URL in .env.local to a Postgres database (Neon free tier works):
 #   DATABASE_URL=postgresql://...
 npm run db:seed           # applies db/schema.pg.sql and loads db/catalogue.json
-npm run import:wallpapers # the supplied CSV: 1,794 live wallpapers
-node scripts/import-originals.mjs
+                          # (includes 1,794 live wallpapers and 4 original stills)
 npm run music             # original MP3s
 node scripts/make-clips.mjs
 npm run build

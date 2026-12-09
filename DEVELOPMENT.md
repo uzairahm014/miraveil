@@ -12,7 +12,6 @@ npm run db:migrate     # schema only
 npm run db:export      # refresh the committed catalogue snapshot
 npm run clean:tests    # remove tester/verify/persist/switch/stress accounts
 npm run test:launch    # 16-check hosted-database 100k switch test
-npm run import:wallpapers
 npm run validate:media # sample-link script if present
 npm run music          # regenerate original tracks (needs ffmpeg)
 node scripts/make-clips.mjs
@@ -44,6 +43,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 Add tables to `db/schema.pg.sql` with `IF NOT EXISTS`. Existing databases apply the schema on connection through `ensureReady`; `npm run db:migrate` applies it explicitly. Keep `db/catalogue.json` in sync with `npm run db:export` after catalogue changes. Never test destructive statements against production data; use a separate database or a temporary test account.
 
 `db/schema.sql` is the legacy SQLite mirror and is only used by the catalogue export path. New work belongs in `db/schema.pg.sql`.
+
+The old catalogue-refresh commands (`npm run seed`, `npm run import:wallpapers`, `node scripts/import-originals.mjs`) still write the legacy SQLite mirror. The supported seed for the app is `db/catalogue.json` through `npm run db:seed`; keep the JSON current with `npm run db:export`.
 
 ## Adding a page
 

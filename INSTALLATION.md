@@ -27,8 +27,6 @@
    cd afterhour
    npm install
    npm run db:seed            # schema + catalogue snapshot (no network)
-   npm run import:wallpapers  # optional: refresh the live wallpaper CSV
-   node scripts/import-originals.mjs
    npm run music
    node scripts/make-clips.mjs
    npm run build
