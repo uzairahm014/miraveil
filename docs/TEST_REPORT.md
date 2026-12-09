@@ -27,6 +27,11 @@ Run: 2026-12-09, Windows 11, Node 26.13.0.
 | Vercel home | GET `https://miraveil.vercel.app/` | 200 |
 | Vercel anime, wallpapers, game | GET each route | 200 |
 | Vercel growth API | GET `/api/growth` | 200, count 1, phase `free` |
+| GitHub CI | `.github/workflows/ci.yml` | Pass after fixing the fresh-database wallpaper import |
+| Release package workflow | `.github/workflows/release.yml` | Pass; source ZIP and checksums verified |
+| Windows desktop build | `.github/workflows/desktop.yml` | Pass; portable EXE and setup EXE produced |
+| macOS desktop build | `.github/workflows/desktop.yml` | Pass; arm64 DMG produced |
+| iOS build | `.github/workflows/ios.yml` | Queued on a macOS runner; see the Actions tab |
 
 All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/manga`, `/wallpapers`, `/wallpapers/live`, `/clips`, `/music`, `/editor`, `/games`, `/games/nightfall`, `/community`, `/messages`, `/ai`, `/ai/companion`, `/settings`, `/pricing`, `/library`, `/downloads`, `/studio`, `/studio/anime`, `/login`, `/signup`, anime detail, anime watch.
 
@@ -48,7 +53,7 @@ None in the final smoke run.
 - Browser interaction for the editor export, game rendering/input, audio playback, DM polling, upload round-trip, and every mobile breakpoint.
 - Login was exercised by code review and the register/session pair; a separate login request was not run in the final smoke.
 - The PC PowerShell script was generated but not executed on Windows in this run.
-- Windows EXE, macOS DMG and iOS IPA were not built here.
+- Windows EXE and macOS DMG were built on GitHub runners, not on this machine. The iOS IPA was still queued at the end of this run.
 - Vercel reads were validated. Writes were not, and they are not durable on the serverless preview.
 
 ## How to repeat

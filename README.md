@@ -6,6 +6,7 @@
 - Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, SQLite via `node:sqlite`.
 - Default local URL: <http://127.0.0.1:4310>
 - Live preview: <https://miraveil.vercel.app> (serverless; accounts and uploads reset when the instance sleeps)
+- Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
 - Everything is free while the platform grows. A public counter tracks real members. At 100,000 members a visible, automatic phase change opens the planned £3/month plan. Nobody is charged automatically.
 
 ## Quick start
