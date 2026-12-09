@@ -742,7 +742,10 @@ export default function VrmStage({
     let motionIndex = 0;
     let motionStarted = performance.now();
     let motionState: VrmMotion = "idle";
-    const forcedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
+    const forcedMotion =
+      process.env.NODE_ENV !== "production"
+        ? (new URLSearchParams(window.location.search).get("motion") as VrmMotion | null)
+        : null;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     let baseCaptured = false;
     let forcedSent = false;

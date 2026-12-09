@@ -43,11 +43,14 @@ function resolutionsFor(project: Project, eightK: boolean): Resolution[] {
       list.push({ id, label, width, height });
     }
   };
-  if (Math.abs(aspect - 16 / 9) < 0.05 || Math.abs(aspect - 4 / 3) < 0.05) {
+  if (Math.abs(aspect - 16 / 9) < 0.05) {
     if (eightK) add("8k", "8K UHD · 7680×4320", 7680, 4320);
     add("4k", "4K · 3840×2160", 3840, 2160);
     add("1080", "Full HD · 1920×1080", 1920, 1080);
     add("720", "HD · 1280×720", 1280, 720);
+  } else if (Math.abs(aspect - 4 / 3) < 0.05) {
+    add("4k-43", "4K · 3840×2880", 3840, 2880);
+    add("1080-43", "Full HD · 1440×1080", 1440, 1080);
   } else if (Math.abs(aspect - 9 / 16) < 0.05) {
     if (eightK) add("story-8k", "8K story · 4320×7680", 4320, 7680);
     add("story-1080", "Story · 1080×1920", 1080, 1920);
@@ -362,7 +365,7 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                 </p>
                 <p className="mt-1">
                   {capability.eightK
-                    ? `This device reports ${capability.cores || "unknown"} CPU threads${capability.memory ? ` and ${capability.memory} GB memory` : ""}. 8K and 120 fps are offered, but real-time capture can drop frames. Check the file before publishing.`
+                    ? `This device reports ${capability.cores || "unknown"} CPU threads${capability.memory ? ` and ${capability.memory} GB memory` : ""}. 8K is experimental: the encoder can reject it, and real-time capture can drop frames. Check the file before publishing.`
                     : "The browser refused a 7680×4320 canvas. Use 4K or 1080p. 120 fps is also disabled."}
                 </p>
               </div>

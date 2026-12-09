@@ -141,7 +141,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
 
   const fps = Math.min(120, Math.max(12, options.fps ?? project.fps));
   const width = Math.min(7680, Math.max(320, Math.round(options.width ?? project.width)));
-  const height = Math.min(4320, Math.max(240, Math.round(options.height ?? project.height)));
+  const height = Math.min(7680, Math.max(240, Math.round(options.height ?? project.height)));
   if (width * height > 7680 * 4320) {
     throw new Error("This export is larger than 8K. Choose 8K or a smaller size.");
   }
