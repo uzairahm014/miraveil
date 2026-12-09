@@ -265,7 +265,7 @@ export function Inspector({
                 step={1}
                 unit="fps"
                 onChange={(value) =>
-                  onCommitProject((draft) => ({ ...draft, fps: Math.round(clamp(value, 12, 60)) }))
+                  onCommitProject((draft) => ({ ...draft, fps: Math.round(clamp(value, 12, 120)) }))
                 }
               />
               <label className="flex items-center justify-between gap-2">

@@ -4,6 +4,7 @@ import path from "node:path";
 import { getSessionUser } from "@/lib/auth";
 import { all, get, run, uid, type Row } from "@/lib/db";
 import { mapCard } from "@/lib/wallpapers";
+import { putUpload } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -81,11 +82,16 @@ export async function POST(request: Request) {
   }
   const id = uid("wp_");
   const filename = `${id}.${info.ext}`;
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
   const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(path.join(UPLOAD_DIR, filename), buffer);
-
-  const url = `/uploads/wallpapers/${filename}`;
+  let url: string;
+  try {
+    url = await putUpload(buffer, `wallpapers/${filename}`, detected);
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Object storage is not configured." },
+      { status: 503 },
+    );
+  }
   const now = new Date().toISOString();
   await run(
     `INSERT INTO wallpapers

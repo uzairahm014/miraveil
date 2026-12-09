@@ -15,23 +15,23 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | 800k automatic switch | **Pass**, phase `premium`, quotas change, ZIP blocked for new accounts, founding accounts keep full access; no charge |
 | Community | **Pass** in the browser: feed, team posts, like toggle and persistence; trending SQL fixed |
 | Messages | **Pass**: DM create, send and read through the API and the messages page |
-| VRM companion | **Pass** visually: 3D-only tab and signed-out preview with four bundled CC0 characters, textured 3D room with city loft / night garden / arcade palettes, upright full-body render with arms down (Vivi and Shibu), ribbon and glasses accessories, hair/eye/outfit tint, Happy expression, cheek blush, scripted chat reply labelled honestly; idle bone animation is implemented but motion was not recorded |
+| VRM companion | **Pass** visually: 3D-only tab and signed-out preview with four bundled CC0 characters, textured 3D room with city loft / night garden / arcade palettes, upright full-body render with arms down (Vivi and Shibu), ribbon and glasses accessories, hair/eye/outfit tint, Happy expression, cheek blush. A state machine now blends idle, walk, sit, sleep, eat, window, phone and wave; the labels and poses were checked in the browser |
 | Settings | **Pass** visually: signed in, live wallpaper played and persisted; theme upload returned 201 and theme save 200 |
 | Library and community at desktop width | **Pass** visually; signed-in states render |
 | ZIP download | **Pass**, valid ZIP built from originals and clips |
 | Auth register/session | **Pass** |
 | AniList detail | **Pass** (page 200; live request with cache and fallback) |
 | Image generation | **Pass** at module level (HTTP 200 JPEG); not re-run in the final smoke |
-| Editor export | **Not run** — no MediaRecorder interaction in this pass |
+| Editor export | **Pass at 1080p and 120 fps** (real MP4 files); **8K failed** in headless Chromium with a recorder error. The 8K option is offered only when a 7680×4320 canvas is available |
 | Game rendering | **Not run** — route returns 200; WebGL gameplay not exercised |
 | Audio playback | **Not run** |
-| Upload round-trip | **Pass** for theme upload (JPEG 201, theme save 200, delete 200); files are still ephemeral on Vercel |
+| Upload round-trip | **Pass** locally for theme upload; production now uses an S3-compatible adapter and returns 503 until `S3_BUCKET` and `S3_PUBLIC_URL` are set |
 | Windows EXE / macOS DMG | **Built by GitHub Actions** in release v0.1.0: portable EXE, setup EXE, arm64 DMG |
 | iOS IPA | **Built by GitHub Actions** in release v0.1.0; unsigned, needs an Apple certificate to install |
 | Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database; the 3D-only companion and all four bundled VRM files return 200 |
 | Production write test | **Pass**: register 201, session 200, counter 1, theme 200; test account removed and counter returned to 0 |
 | Production pages and feed | **Pass**: 8 pages and the feed API returned 200 with no database errors. The 800k deployment returns milestone 800000 and no `100,000` copy |
-| Serverless persistence | **Durable database**; uploaded files are not durable without object storage |
+| Serverless persistence | **Durable database**; uploads use S3-compatible storage when `S3_BUCKET` and `S3_PUBLIC_URL` are set. Without them, production uploads are refused instead of written to the Vercel filesystem |
 | GitHub CI | **Pass** on `b30c25a` (50 s): Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
 
 ## Routes built

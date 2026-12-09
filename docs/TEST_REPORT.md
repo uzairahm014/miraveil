@@ -12,7 +12,7 @@ Run: 2026-12-09, Windows 11, Node 26.13.0. Database: hosted Neon Postgres (schem
 | Route and API smoke | `node scripts/smoke.mjs` | **41/41 passed** |
 | Automatic 800k switch | `node scripts/test-launch-switch.mjs --allow-production` | **16/16 passed** on the hosted database |
 | Test-data cleanup | `node scripts/clean-tests.mjs` | 1 official account, 0 sessions, 2 official posts, 0 threads, 0 messages |
-| Member counter | `GET /api/growth` after cleanup | count 0, phase `free`, milestone 100000 |
+| Member counter | `GET /api/growth` after cleanup | count 0, phase `free`, milestone 800000 |
 | GitHub CI | `.github/workflows/ci.yml` on `ef56f29` | Pass: Postgres 16 service, `db:seed`, build, server start, 41/41 smoke |
 
 The smoke test now reads every page body and fails on PostgreSQL error text (`column ... does not exist`, `relation ... does not exist`, syntax errors, invalid input, missing `DATABASE_URL`). It covers 41 checks including `/community` trending and following tabs, `/u/miraveil`, search, growth, growth tick, register, session, watchlist, progress, library, account export, theme, community feed, batch ZIP and static originals.
@@ -44,6 +44,20 @@ After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
 | Cleanup | 1 test account removed; counter returned to 0, phase `free` |
 | 800k deployment (`77bd8c5`) | `/api/growth` milestone `800000`, count 0, phase `free`; `/`, `/pricing`, `/settings`, `/ai/companion`, `/anime` and `/community` returned 200 with no `100,000` copy; `/settings` lists the Lynette live wallpaper |
 | 3D companion deployment (`b30c25a`) | `/ai/companion` returned 200 with the 3D preview; `/models/Vivi.vrm`, `Sendagaya_Shibu.vrm`, `Sendagaya_Shino.vrm` and `Vita.vrm` all returned 200; the signed-out preview rendered Vivi in the 3D room |
+
+## Batch 2 browser checks (2026-12-09)
+
+| Check | Result |
+| --- | --- |
+| Companion state labels | Pass: `sitting`, `on the phone`, `waving`, `sleeping` shown in the UI |
+| Companion state poses | Pass visually: sit on the chair, phone at the hand, wave arm out, lie down on the bed; arms are not in a T-pose |
+| Editor 8K option | Offered: `8K UHD · 7680×4320`; the device reported 32 CPU threads and 32 GB memory |
+| Editor 8K export | **Failed**: the recorder stopped with an error. The UI reported the failure; no file was claimed |
+| Editor 1080p export | **Pass**: real MP4, H.264, 1920×1080, 12 s, 312,341 bytes (`C:/tmp/miraveil-export-1080.webm`, extension label in the test script was wrong; the file is MP4) |
+| Editor 120 fps export | **Pass**: real MP4, 1920×1080, 12 s, 296 KB, requested 120 fps; the browser records at the rate the device can sustain |
+| Phone width 390×844 | Pass: `scrollWidth` 390, device class `phone`, no sideways scroll |
+| Phone editor | Pass: media, inspector and timeline controls all present and reachable |
+| Cloud storage adapter | Code added: S3-compatible uploads when `S3_BUCKET` and `S3_PUBLIC_URL` are set; production refuses the Vercel filesystem without them |
 
 ## 800k switch test
 

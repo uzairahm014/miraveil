@@ -139,9 +139,12 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
   const audioBuffer = includeAudio ? await buildAudioMix(project, options.getBlob, onStage) : null;
   if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
 
-  const fps = Math.min(60, Math.max(12, options.fps ?? project.fps));
-  const width = Math.min(3840, Math.max(320, Math.round(options.width ?? project.width)));
-  const height = Math.min(3840, Math.max(240, Math.round(options.height ?? project.height)));
+  const fps = Math.min(120, Math.max(12, options.fps ?? project.fps));
+  const width = Math.min(7680, Math.max(320, Math.round(options.width ?? project.width)));
+  const height = Math.min(4320, Math.max(240, Math.round(options.height ?? project.height)));
+  if (width * height > 7680 * 4320) {
+    throw new Error("This export is larger than 8K. Choose 8K or a smaller size.");
+  }
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -270,11 +273,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
     extension: format.extension,
     audioIncluded: Boolean(audioBuffer),
     duration,
-    note: audioBuffer
-      ? "Real-time capture with a mixed audio track."
-      : includeAudio
-        ? "No decodable audio clip was found in the timeline, so this file is silent."
-        : "Audio was switched off for this export.",
+    note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The browser records at the rate the device can sustain; check the file before publishing.`
   };
 }
 

@@ -30,9 +30,9 @@ type Props = {
   onNotify: (text: string, tone?: "info" | "error") => void;
 };
 
-type Resolution = { id: string; label: string; width: number; height: number };
+type Resolution = { id: string; label: string; width: number; height: number; disabled?: boolean };
 
-function resolutionsFor(project: Project): Resolution[] {
+function resolutionsFor(project: Project, eightK: boolean): Resolution[] {
   const aspect = project.width / project.height;
   const list: Resolution[] = [
     { id: "project", label: `Project · ${project.width}×${project.height}`, width: project.width, height: project.height },
@@ -44,10 +44,12 @@ function resolutionsFor(project: Project): Resolution[] {
     }
   };
   if (Math.abs(aspect - 16 / 9) < 0.05 || Math.abs(aspect - 4 / 3) < 0.05) {
+    if (eightK) add("8k", "8K UHD · 7680×4320", 7680, 4320);
     add("4k", "4K · 3840×2160", 3840, 2160);
     add("1080", "Full HD · 1920×1080", 1920, 1080);
     add("720", "HD · 1280×720", 1280, 720);
   } else if (Math.abs(aspect - 9 / 16) < 0.05) {
+    if (eightK) add("story-8k", "8K story · 4320×7680", 4320, 7680);
     add("story-1080", "Story · 1080×1920", 1080, 1920);
     add("story-720", "Story · 720×1280", 720, 1280);
   } else if (Math.abs(aspect - 1) < 0.05) {
@@ -97,10 +99,11 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [capability, setCapability] = useState({ eightK: false, highFps: false, cores: 0, memory: 0 });
   const abortRef = useRef<AbortController | null>(null);
 
   const duration = projectEnd(project);
-  const resolutions = resolutionsFor(project);
+  const resolutions = resolutionsFor(project, capability.eightK);
   const activeResolution = resolutions.find((item) => item.id === resolution) ?? resolutions[0];
   const activeFormat = formats.find((item) => item.mime === formatMime) ?? formats[0] ?? null;
   const clipCount = project.clips.length;
@@ -117,6 +120,25 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     setError(null);
     setProgress(0);
     setStage("");
+    let eightK = false;
+    try {
+      const probe = document.createElement("canvas");
+      probe.width = 7680;
+      probe.height = 4320;
+      const context = probe.getContext("2d");
+      if (context) {
+        context.fillStyle = "#000";
+        context.fillRect(0, 0, 1, 1);
+        eightK = true;
+      }
+      probe.width = 0;
+      probe.height = 0;
+    } catch {
+      eightK = false;
+    }
+    const cores = navigator.hardwareConcurrency ?? 0;
+    const memory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0);
+    setCapability({ eightK, highFps: eightK && cores >= 8, cores, memory });
   }, [open, project.fps]);
 
   useEffect(() => {
@@ -140,6 +162,14 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     if (running) return;
     if (!activeFormat) {
       setError("This browser did not report a supported recording format. Use Chrome or Edge.");
+      return;
+    }
+    if (fps === 120 && !capability.highFps) {
+      setError("120 fps is not available on this device. Choose 60 fps or lower.");
+      return;
+    }
+    if (activeResolution.width * activeResolution.height > 7680 * 4320) {
+      setError("This size is larger than 8K. Choose 8K or a smaller size.");
       return;
     }
     setRunning(true);
@@ -260,7 +290,7 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                     disabled={running}
                   >
                     {resolutions.map((item) => (
-                      <option key={item.id} value={item.id}>
+                      <option key={item.id} value={item.id} disabled={item.disabled}>
                         {item.label}
                       </option>
                     ))}
@@ -275,9 +305,9 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                     onChange={(event) => setFps(Number(event.target.value))}
                     disabled={running}
                   >
-                    {[24, 25, 30, 50, 60].map((value) => (
-                      <option key={value} value={value}>
-                        {value} fps
+                    {[24, 25, 30, 50, 60, 120].map((value) => (
+                      <option key={value} value={value} disabled={value === 120 && !capability.highFps}>
+                        {value} fps{value === 120 && !capability.highFps ? " · not available" : ""}
                       </option>
                     ))}
                   </select>
@@ -323,6 +353,17 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                 <p>
                   Speed ramps are rendered by sampling the source at the remapped time. Slow motion uses frame blending, not optical
                   flow. The exported file matches the preview, including this limit.
+                </p>
+              </div>
+
+              <div className={`mt-3 rounded-xl border p-3 text-[0.65rem] leading-relaxed ${capability.eightK ? "border-cyan-400/20 bg-cyan-400/[0.05] text-cyan-100/80" : "border-amber-400/25 bg-amber-400/[0.06] text-amber-100/80"}`}>
+                <p className="font-medium text-[0.72rem]">
+                  {capability.eightK ? "8K canvas is available" : "8K is not available in this browser"}
+                </p>
+                <p className="mt-1">
+                  {capability.eightK
+                    ? `This device reports ${capability.cores || "unknown"} CPU threads${capability.memory ? ` and ${capability.memory} GB memory` : ""}. 8K and 120 fps are offered, but real-time capture can drop frames. Check the file before publishing.`
+                    : "The browser refused a 7680×4320 canvas. Use 4K or 1080p. 120 fps is also disabled."}
                 </p>
               </div>
 

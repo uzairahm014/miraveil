@@ -1,8 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { uid } from "@/lib/db";
+import { putUpload } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,11 +27,17 @@ export async function POST(request: Request) {
 
   const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || (isImage ? "jpg" : "mp4");
   const safeExt = ["jpg", "jpeg", "png", "webp", "mp4", "webm", "mov"].includes(ext) ? ext : isImage ? "jpg" : "mp4";
-  const dir = path.join(process.cwd(), "public", "uploads", "theme");
-  fs.mkdirSync(dir, { recursive: true });
   const name = `${user.id}-${uid()}.${safeExt}`;
   const buffer = Buffer.from(await file.arrayBuffer());
-  fs.writeFileSync(path.join(dir, name), buffer);
+  let url: string;
+  try {
+    url = await putUpload(buffer, `theme/${name}`, file.type);
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Object storage is not configured." },
+      { status: 503 },
+    );
+  }
 
-  return NextResponse.json({ url: `/uploads/theme/${name}`, kind: isVideo ? "video" : "image", bytes: file.size });
+  return NextResponse.json({ url, kind: isVideo ? "video" : "image", bytes: file.size });
 }

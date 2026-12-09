@@ -234,6 +234,70 @@ export const PRESETS: Preset[] = [
     }),
   },
   {
+    id: "whip-pan",
+    name: "Whip pan",
+    description: "Fast sideways blur into the next shot. A real keyframed transition, not a crossfade.",
+    kind: "transition",
+    apply: (project, selected) => ({
+      project: withSelected(project, selected, (clip) => {
+        clip.keyframes = clip.keyframes.filter((k) => k.property !== "x" && k.property !== "blur" && k.property !== "opacity");
+        clip.keyframes.push(
+          { id: uid("kf_"), property: "x", time: 0, value: -100, easing: "easeIn", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "x", time: Math.min(0.35, clip.duration), value: 100, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "x", time: Math.min(0.6, clip.duration), value: 0, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "blur", time: 0, value: 18, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "blur", time: Math.min(0.6, clip.duration), value: 0, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "opacity", time: 0, value: 0, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "opacity", time: Math.min(0.18, clip.duration), value: 1, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+        );
+      }),
+    }),
+  },
+  {
+    id: "zoom-blur",
+    name: "Zoom blur",
+    description: "Snap zoom with a blur that clears. Good for a beat drop.",
+    kind: "transition",
+    apply: (project, selected) => ({
+      project: withSelected(project, selected, (clip) => {
+        clip.keyframes = clip.keyframes.filter((k) => k.property !== "scale" && k.property !== "blur");
+        const base = clip.transform.scale;
+        clip.keyframes.push(
+          { id: uid("kf_"), property: "scale", time: 0, value: base * 1.35, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "scale", time: Math.min(0.55, clip.duration), value: base, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "blur", time: 0, value: 16, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+          { id: uid("kf_"), property: "blur", time: Math.min(0.55, clip.duration), value: 0, easing: "easeOut", bezier: [0.25, 0.1, 0.25, 1] },
+        );
+      }),
+    }),
+  },
+  {
+    id: "face-glow",
+    name: "Face glow",
+    description: "Lifts skin brightness and adds a soft bloom. A colour effect, not face tracking.",
+    kind: "effect",
+    apply: (project, selected) => ({
+      project: withSelected(project, selected, (clip) => {
+        clip.effects.brightness = 1.08;
+        clip.effects.saturation = 1.05;
+        clip.effects.glow = 0.35;
+      }),
+    }),
+  },
+  {
+    id: "body-pop",
+    name: "Body pop",
+    description: "Adds contrast and colour separation to the subject. A colour effect, not body reshaping.",
+    kind: "effect",
+    apply: (project, selected) => ({
+      project: withSelected(project, selected, (clip) => {
+        clip.effects.contrast = 1.12;
+        clip.effects.saturation = 1.18;
+        clip.effects.vignette = 0.18;
+      }),
+    }),
+  },
+  {
     id: "format-wide",
     name: "16:9 widescreen",
     description: "1920 × 1080 at 30 fps.",

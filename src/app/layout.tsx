@@ -4,6 +4,7 @@ import "./globals.css";
 import Providers from "@/components/Providers";
 import Shell from "@/components/Shell";
 import MiniPlayer from "@/components/MiniPlayer";
+import ViewportFit from "@/components/ViewportFit";
 import { getSessionUser, publicUser } from "@/lib/auth";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={`${inter.variable} ${sora.variable} ${instrument.variable}`} suppressHydrationWarning>
       <body>
+        <ViewportFit />
         <div className="world" aria-hidden>
           <div className="aurora a1" />
           <div className="aurora a2" />

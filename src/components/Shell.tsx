@@ -161,7 +161,7 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
           {serverless && (
             <div className="mx-4 mt-2 rounded-xl border border-[#fbbf24]/25 bg-[#fbbf24]/[0.07] px-3.5 py-2.5 text-[0.7rem] leading-relaxed text-[#fde68a]">
               <strong className="font-medium">Serverless host.</strong> Accounts, sessions, posts, messages and the member counter use hosted
-              Postgres and survive restarts. Uploaded media stays on this instance and may reset; connect object storage for durable uploads.
+              Postgres and survive restarts. Uploads need a durable bucket: set S3_BUCKET and S3_PUBLIC_URL (with the existing AWS S3 keys). Without them, production uploads return 503 instead of writing to the Vercel filesystem.
             </div>
           )}
           <main className="page">{children}</main>

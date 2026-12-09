@@ -31,6 +31,14 @@
 
 html {
   scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
 }
 
 body {
@@ -445,6 +453,22 @@ label { font-size: 0.78rem; color: var(--color-muted); }
   .side-rail { display: none; }
   .mobile-tabs { display: grid; }
   .page { padding-bottom: 9rem; }
+}
+
+@media (max-width: 639px) {
+  .topbar { gap: 0.5rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+  .topbar .btn { padding-left: 0.7rem; padding-right: 0.7rem; }
+  .page { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .section-head { align-items: flex-start; flex-direction: column; }
+  .display { overflow-wrap: anywhere; }
+}
+
+[data-device="phone"] .editor-shell header {
+  gap: 0.25rem;
+}
+
+[data-device="phone"] .editor-shell header input {
+  max-width: 96px;
 }
 
 /* ---------- nav ---------- */

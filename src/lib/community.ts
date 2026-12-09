@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { all, get, run, uid } from "./db";
 import { hashPassword, Unauthorized, type User } from "./auth";
+import { putUpload } from "./storage";
 
 export { uid };
 
@@ -1027,9 +1026,7 @@ export async function saveUpload(
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!sniff(buffer, ext)) throw new Error("The file does not match its declared type.");
   const folder = scope === "post" ? "posts" : scope === "message" ? "messages" : "avatars";
-  const directory = path.join(process.cwd(), "public", "uploads", folder);
-  await fs.promises.mkdir(directory, { recursive: true });
   const name = `${uid("m_")}.${ext}`;
-  await fs.promises.writeFile(path.join(directory, name), buffer);
-  return { url: `/uploads/${folder}/${name}`, mime };
+  const url = await putUpload(buffer, `${folder}/${name}`, mime);
+  return { url, mime };
 }

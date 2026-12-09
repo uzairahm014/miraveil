@@ -14,7 +14,7 @@ import {
   type VrmMeta,
 } from "./vrmStore";
 import type { CompanionConfig, CompanionState, Routine } from "./types";
-import type { VrmExpression } from "./VrmStage";
+import { MOTION_LABEL, type VrmExpression, type VrmMotion } from "./VrmStage";
 
 const VrmStage = dynamic(() => import("./VrmStage"), {
   ssr: false,
@@ -62,8 +62,28 @@ export default function CompanionAvatar({
   const [message, setMessage] = useState<string | null>(null);
   const [expression, setExpression] = useState<VrmExpression>("neutral");
   const [shy, setShy] = useState(false);
+  const [motion, setMotion] = useState<VrmMotion>("idle");
   const input = useRef<HTMLInputElement>(null);
   const handleVrmError = useCallback((error: string) => setMessage(error), []);
+  const handleMotion = useCallback((next: VrmMotion) => {
+    setMotion(next);
+    if (next === "wave" || next === "eat") {
+      setExpression("happy");
+      setShy(false);
+    } else if (next === "sleep") {
+      setExpression("relaxed");
+      setShy(true);
+    } else if (next === "phone") {
+      setExpression("surprised");
+      setShy(false);
+    } else if (next === "window") {
+      setExpression("relaxed");
+      setShy(false);
+    } else {
+      setExpression("neutral");
+      setShy(false);
+    }
+  }, []);
 
   const refresh = useCallback(async (select?: string | null) => {
     const list = await listVrmModels();
@@ -177,6 +197,7 @@ export default function CompanionAvatar({
           roomTheme={config.room}
           accessory={config.accessory}
           onError={handleVrmError}
+          onMotionState={handleMotion}
         />
 
         <div className="absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1.5">
@@ -225,7 +246,7 @@ export default function CompanionAvatar({
         </div>
 
         <span className="absolute bottom-2.5 right-2.5 chip bg-black/55 text-[0.6rem] backdrop-blur-md">
-          Now: {routine.activity}
+          Now: {routine.activity} · {MOTION_LABEL[motion]}
         </span>
 
         {shy && <span className="absolute right-3 top-14 chip bg-pink-400/20 text-pink-100">blush on</span>}

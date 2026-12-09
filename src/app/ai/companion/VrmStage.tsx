@@ -6,6 +6,35 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
 export type VrmExpression = "neutral" | "happy" | "sad" | "angry" | "relaxed" | "surprised";
+export type VrmMotion = "idle" | "walk" | "sit" | "sleep" | "eat" | "window" | "phone" | "wave";
+
+const MOTION_CYCLE: { state: VrmMotion; duration: number; x: number; z: number }[] = [
+  { state: "idle", duration: 4, x: 0, z: 0 },
+  { state: "walk", duration: 2.4, x: 0.3, z: -0.3 },
+  { state: "window", duration: 5, x: 0.3, z: -0.3 },
+  { state: "walk", duration: 2.4, x: -0.3, z: -0.3 },
+  { state: "eat", duration: 5, x: -0.3, z: -0.3 },
+  { state: "walk", duration: 2.4, x: -0.45, z: -0.55 },
+  { state: "sit", duration: 5, x: -0.45, z: -0.55 },
+  { state: "walk", duration: 2.4, x: 0, z: 0 },
+  { state: "wave", duration: 3, x: 0, z: 0 },
+  { state: "walk", duration: 2.4, x: 1.55, z: -1.1 },
+  { state: "sleep", duration: 7, x: 1.55, z: -1.1 },
+  { state: "walk", duration: 2.4, x: 0, z: 0 },
+  { state: "phone", duration: 5, x: 0, z: 0 },
+  { state: "idle", duration: 4, x: 0, z: 0 },
+];
+
+export const MOTION_LABEL: Record<VrmMotion, string> = {
+  idle: "idle",
+  walk: "walking",
+  sit: "sitting",
+  sleep: "sleeping",
+  eat: "eating",
+  window: "at the window",
+  phone: "on the phone",
+  wave: "waving",
+};
 
 export type VrmAppearance = {
   hairColor?: string;
@@ -86,6 +115,7 @@ export default function VrmStage({
   roomTheme,
   accessory,
   onError,
+  onMotionState,
 }: {
   url: string;
   expression: VrmExpression;
@@ -95,6 +125,7 @@ export default function VrmStage({
   roomTheme?: string;
   accessory?: string;
   onError?: (message: string) => void;
+  onMotionState?: (state: VrmMotion) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const vrmRef = useRef<VrmCore | null>(null);
@@ -102,6 +133,7 @@ export default function VrmStage({
   const blushRef = useRef(blush);
   const appearanceRef = useRef(appearance);
   const accessoryRef = useRef(accessory);
+  const motionCallbackRef = useRef(onMotionState);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -109,6 +141,7 @@ export default function VrmStage({
   blushRef.current = blush;
   appearanceRef.current = appearance;
   accessoryRef.current = accessory;
+  motionCallbackRef.current = onMotionState;
 
   useEffect(() => {
     setReady(false);
@@ -410,6 +443,49 @@ export default function VrmStage({
     blanket.position.set(1.55, 0.52, -0.7);
     room.add(blanket);
 
+    // A chair and a small table give the sit and eat states a real place to
+    // happen. They sit near the centre so the character stays in frame.
+    const chairMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2a4d, roughness: 0.75 });
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.52), chairMaterial);
+    chairSeat.position.set(-0.45, 0.45, -0.55);
+    chairSeat.castShadow = true;
+    room.add(chairSeat);
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.07), chairMaterial);
+    chairBack.position.set(-0.45, 0.76, -0.82);
+    chairBack.castShadow = true;
+    room.add(chairBack);
+    for (const x of [-0.22, 0.22]) {
+      for (const z of [-0.18, 0.18]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), frameMaterial);
+        leg.position.set(-0.45 + x, 0.225, -0.55 + z);
+        room.add(leg);
+      }
+    }
+
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.46), deskWood);
+    tableTop.position.set(-0.3, 0.72, -0.3);
+    tableTop.castShadow = true;
+    room.add(tableTop);
+    for (const x of [-0.24, 0.24]) {
+      for (const z of [-0.16, 0.16]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.72, 0.045), frameMaterial);
+        leg.position.set(-0.3 + x, 0.36, -0.3 + z);
+        room.add(leg);
+      }
+    }
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.075, 0.07, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.45 }),
+    );
+    bowl.position.set(-0.3, 0.79, -0.3);
+    room.add(bowl);
+    const food = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.8 }),
+    );
+    food.position.set(-0.3, 0.81, -0.3);
+    room.add(food);
+
     // Small 3D accessories follow the head bone in world space. They are built
     // once and toggled by visibility, so changing an accessory never reloads the
     // 3D model.
@@ -508,11 +584,39 @@ export default function VrmStage({
     let leftLowerNode: THREE.Object3D | null = null;
     let rightLowerNode: THREE.Object3D | null = null;
     let hipsNode: THREE.Object3D | null = null;
+    let leftLegNode: THREE.Object3D | null = null;
+    let rightLegNode: THREE.Object3D | null = null;
+    let leftKneeNode: THREE.Object3D | null = null;
+    let rightKneeNode: THREE.Object3D | null = null;
+    let rightHandNode: THREE.Object3D | null = null;
     let leftArmBase: { x: number; y: number; z: number } | null = null;
     let rightArmBase: { x: number; y: number; z: number } | null = null;
     let leftLowerBase: { x: number; y: number; z: number } | null = null;
     let rightLowerBase: { x: number; y: number; z: number } | null = null;
     let hipsBase: { x: number; y: number; z: number } | null = null;
+    let leftLegBase: { x: number; y: number; z: number } | null = null;
+    let rightLegBase: { x: number; y: number; z: number } | null = null;
+    let leftKneeBase: { x: number; y: number; z: number } | null = null;
+    let rightKneeBase: { x: number; y: number; z: number } | null = null;
+
+    // A small phone prop is shown only in the phone state. It sits in front of
+    // the chest, where the raised hand meets it.
+    const phoneProp = new THREE.Group();
+    const phoneBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.075, 0.14, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x11121c, roughness: 0.35, metalness: 0.55 }),
+    );
+    phoneProp.add(phoneBody);
+    const phoneScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.062, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 0.9, roughness: 0.2 }),
+    );
+    phoneScreen.position.z = 0.007;
+    phoneProp.add(phoneScreen);
+    phoneProp.position.set(0.16, 1.18, 0.16);
+    phoneProp.rotation.set(-0.25, -0.35, 0.1);
+    phoneProp.visible = false;
+    scene.add(phoneProp);
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -574,6 +678,11 @@ export default function VrmStage({
         leftLowerNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm") ?? null;
         rightLowerNode = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm") ?? null;
         hipsNode = vrm.humanoid?.getNormalizedBoneNode("hips") ?? null;
+        leftLegNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperLeg") ?? null;
+        rightLegNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperLeg") ?? null;
+        leftKneeNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerLeg") ?? null;
+        rightKneeNode = vrm.humanoid?.getNormalizedBoneNode("rightLowerLeg") ?? null;
+        rightHandNode = vrm.humanoid?.getNormalizedBoneNode("rightHand") ?? null;
         // Some VRM files rest in a T-pose, others already rest with their arms
         // down. Measure the rest pose, then test both rotation directions and
         // keep the one that actually lowers the hand. Bone roll differs between
@@ -604,6 +713,10 @@ export default function VrmStage({
         if (leftLowerNode) leftLowerBase = { x: leftLowerNode.rotation.x, y: leftLowerNode.rotation.y, z: leftLowerNode.rotation.z };
         if (rightLowerNode) rightLowerBase = { x: rightLowerNode.rotation.x, y: rightLowerNode.rotation.y, z: rightLowerNode.rotation.z };
         if (hipsNode) hipsBase = { x: hipsNode.rotation.x, y: hipsNode.rotation.y, z: hipsNode.rotation.z };
+        if (leftLegNode) leftLegBase = { x: leftLegNode.rotation.x, y: leftLegNode.rotation.y, z: leftLegNode.rotation.z };
+        if (rightLegNode) rightLegBase = { x: rightLegNode.rotation.x, y: rightLegNode.rotation.y, z: rightLegNode.rotation.z };
+        if (leftKneeNode) leftKneeBase = { x: leftKneeNode.rotation.x, y: leftKneeNode.rotation.y, z: leftKneeNode.rotation.z };
+        if (rightKneeNode) rightKneeBase = { x: rightKneeNode.rotation.x, y: rightKneeNode.rotation.y, z: rightKneeNode.rotation.z };
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
         if (appearanceRef.current) tintAvatar(vrm, appearanceRef.current);
         setReady(true);
@@ -626,6 +739,16 @@ export default function VrmStage({
     let lastExpression = "";
     const headWorld = new THREE.Vector3();
     const headQuaternion = new THREE.Quaternion();
+    let motionIndex = 0;
+    let motionStarted = performance.now();
+    let motionState: VrmMotion = "idle";
+    const forcedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
+    if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
+    let baseCaptured = false;
+    let forcedSent = false;
+    let baseX = 0;
+    let baseY = 0;
+    let baseZ = 0;
 
     function animate() {
       frame = requestAnimationFrame(animate);
@@ -634,6 +757,44 @@ export default function VrmStage({
       const vrm = vrmRef.current;
 
       if (vrm) {
+        if (!baseCaptured) {
+          baseX = vrm.scene.position.x;
+          baseY = vrm.scene.position.y;
+          baseZ = vrm.scene.position.z;
+          baseCaptured = true;
+          motionStarted = now;
+        }
+        if (forcedMotion && !forcedSent) {
+          forcedSent = true;
+          motionCallbackRef.current?.(forcedMotion);
+        }
+        const step = MOTION_CYCLE[motionIndex];
+        if (!forcedMotion && (now - motionStarted) / 1000 >= step.duration) {
+          motionIndex = (motionIndex + 1) % MOTION_CYCLE.length;
+          motionStarted = now;
+          motionState = MOTION_CYCLE[motionIndex].state;
+          motionCallbackRef.current?.(motionState);
+        }
+        const walking = motionState === "walk";
+        const sitting = motionState === "sit" || motionState === "eat";
+        const sleeping = motionState === "sleep";
+        const eating = motionState === "eat";
+        const phoning = motionState === "phone";
+        const waving = motionState === "wave";
+        const atWindow = motionState === "window";
+        const moveTargetX = baseX + step.x;
+        const moveTargetZ = baseZ + step.z;
+        vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
+        vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
+        const bodyY = sitting ? -0.42 : sleeping ? 0.55 : 0;
+        vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
+        vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -1.45 : 0, 0.06);
+        phoneProp.visible = phoning;
+        if (phoning && rightHandNode) {
+          rightHandNode.getWorldPosition(phoneProp.position);
+          phoneProp.position.y += 0.03;
+        }
+
         const headNode = head();
         if (headNode && !headBase) headBase = { x: headNode.rotation.x, y: headNode.rotation.y, z: headNode.rotation.z };
         if (headNode && headBase) {
@@ -681,6 +842,75 @@ export default function VrmStage({
         if (hipsNode && hipsBase) {
           hipsNode.rotation.z = hipsBase.z + Math.sin(now / 3300) * 0.014;
           hipsNode.position.x = Math.sin(now / 3300) * 0.004;
+        }
+
+        // Body state machine. Every target is blended into the current pose so
+        // the character never snaps between standing, walking, sitting and lying.
+        const swing = walking ? Math.sin(now / 120) * 0.55 : 0;
+        if (leftLegNode && leftLegBase) {
+          leftLegNode.rotation.x = THREE.MathUtils.lerp(
+            leftLegNode.rotation.x,
+            leftLegBase.x + (sitting ? 1.35 : swing),
+            0.12,
+          );
+        }
+        if (rightLegNode && rightLegBase) {
+          rightLegNode.rotation.x = THREE.MathUtils.lerp(
+            rightLegNode.rotation.x,
+            rightLegBase.x + (sitting ? 1.35 : -swing),
+            0.12,
+          );
+        }
+        if (leftKneeNode && leftKneeBase) {
+          leftKneeNode.rotation.x = THREE.MathUtils.lerp(
+            leftKneeNode.rotation.x,
+            leftKneeBase.x + (sitting ? -1.5 : walking ? Math.max(0, -swing) * 0.9 : 0),
+            0.12,
+          );
+        }
+        if (rightKneeNode && rightKneeBase) {
+          rightKneeNode.rotation.x = THREE.MathUtils.lerp(
+            rightKneeNode.rotation.x,
+            rightKneeBase.x + (sitting ? -1.5 : walking ? Math.max(0, swing) * 0.9 : 0),
+            0.12,
+          );
+        }
+        if (eating && leftArmNode && leftArmBase) {
+          leftArmNode.rotation.x = THREE.MathUtils.lerp(leftArmNode.rotation.x, leftArmBase.x - 0.75, 0.1);
+          leftArmNode.rotation.z = THREE.MathUtils.lerp(leftArmNode.rotation.z, leftArmBase.z, 0.1);
+        }
+        if (eating && rightArmNode && rightArmBase) {
+          rightArmNode.rotation.x = THREE.MathUtils.lerp(rightArmNode.rotation.x, rightArmBase.x - 0.75, 0.1);
+          rightArmNode.rotation.z = THREE.MathUtils.lerp(rightArmNode.rotation.z, rightArmBase.z, 0.1);
+        }
+        if (eating && leftLowerNode && leftLowerBase) {
+          leftLowerNode.rotation.x = THREE.MathUtils.lerp(leftLowerNode.rotation.x, leftLowerBase.x - 0.55, 0.1);
+        }
+        if (eating && rightLowerNode && rightLowerBase) {
+          rightLowerNode.rotation.x = THREE.MathUtils.lerp(rightLowerNode.rotation.x, rightLowerBase.x - 0.55, 0.1);
+        }
+        if (phoning && rightArmNode && rightArmBase) {
+          rightArmNode.rotation.z = THREE.MathUtils.lerp(rightArmNode.rotation.z, rightArmBase.z + 2.2, 0.1);
+          rightArmNode.rotation.x = THREE.MathUtils.lerp(rightArmNode.rotation.x, rightArmBase.x, 0.1);
+        }
+        if (phoning && rightLowerNode && rightLowerBase) {
+          rightLowerNode.rotation.x = THREE.MathUtils.lerp(rightLowerNode.rotation.x, rightLowerBase.x - 1.2, 0.1);
+        }
+        if (waving && rightArmNode && rightArmBase) {
+          rightArmNode.rotation.z = THREE.MathUtils.lerp(rightArmNode.rotation.z, rightArmBase.z + 2.8, 0.1);
+          rightArmNode.rotation.x = THREE.MathUtils.lerp(rightArmNode.rotation.x, rightArmBase.x, 0.1);
+        }
+        if (waving && rightLowerNode && rightLowerBase) {
+          rightLowerNode.rotation.z = rightLowerBase.z + Math.sin(now / 120) * 0.3;
+        }
+        if (atWindow && headNode && headBase) {
+          headNode.rotation.y = headBase.y + 0.55;
+        }
+        if (eating && headNode && headBase) {
+          headNode.rotation.x = headBase.x + 0.18;
+        }
+        if (phoning && headNode && headBase) {
+          headNode.rotation.x = headBase.x + 0.14;
         }
 
         const manager = vrm.expressionManager;

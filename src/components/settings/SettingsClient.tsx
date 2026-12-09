@@ -548,7 +548,7 @@ export default function SettingsClient({
             <p className="eyebrow">Limits worth knowing</p>
             <p className="mt-2 text-[0.76rem] leading-relaxed text-[#8b8b9e]">
               Accounts, sessions, posts, messages and the member counter are stored in hosted Postgres. Uploaded files still
-              use the local instance and need object storage to survive a serverless restart. AI API keys are encrypted at rest,
+              use the local instance and need S3_BUCKET and S3_PUBLIC_URL to survive a serverless restart. AI API keys are encrypted at rest,
               but the server operator can still access the application secret. Do not connect an endpoint you do not trust.
             </p>
           </section>

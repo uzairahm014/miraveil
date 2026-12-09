@@ -90,7 +90,7 @@ export function projectFromTemplateFile(value: unknown, fallbackName: string): P
   if (typeof raw.name === "string" && raw.name.trim()) base.name = raw.name.trim().slice(0, 80);
   if (Number.isFinite(Number(raw.width))) base.width = Math.min(7680, Math.max(160, Math.round(Number(raw.width))));
   if (Number.isFinite(Number(raw.height))) base.height = Math.min(7680, Math.max(160, Math.round(Number(raw.height))));
-  if (Number.isFinite(Number(raw.fps))) base.fps = Math.min(60, Math.max(12, Math.round(Number(raw.fps))));
+  if (Number.isFinite(Number(raw.fps))) base.fps = Math.min(120, Math.max(12, Math.round(Number(raw.fps))));
   if (typeof raw.background === "string" && /^#[0-9a-f]{6}$/i.test(raw.background)) base.background = raw.background;
 
   const kinds = new Set(["video", "overlay", "text", "audio"]);

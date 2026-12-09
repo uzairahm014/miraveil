@@ -839,7 +839,7 @@ export default function EditorWorkspace({
             : "Saved";
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[#06070b] text-[#ececf5]">
+    <div className="editor-shell fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[#06070b] text-[#ececf5]">
       <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-white/[0.07] bg-[#08090f] px-2 sm:px-3">
         <Link href="/editor" className="icon-btn h-9 w-9" aria-label="Back to projects">
           <ArrowLeft size={16} />
