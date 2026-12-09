@@ -110,7 +110,7 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
               </Link>
             </div>
             <div className="mt-4 flex items-center justify-between px-2 text-[0.65rem] text-[#55566a]">
-              <span>v0.1</span>
+              <span>v0.2</span>
               <span>© Miraveil</span>
             </div>
           </div>
