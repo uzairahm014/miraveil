@@ -42,6 +42,7 @@ After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
 | Pages `/`, `/anime`, `/community`, `/messages`, `/library`, `/pricing`, `/ai/companion`, `/settings` | 200, no database error text |
 | Public feed API | 200 with the two official team posts |
 | Cleanup | 1 test account removed; counter returned to 0, phase `free` |
+| 800k deployment (`77bd8c5`) | `/api/growth` milestone `800000`, count 0, phase `free`; `/`, `/pricing`, `/settings`, `/ai/companion`, `/anime` and `/community` returned 200 with no `100,000` copy; `/settings` lists the Lynette live wallpaper |
 
 ## 800k switch test
 
