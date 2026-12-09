@@ -79,7 +79,7 @@ export default function MemberCounter({
         <p className="text-[0.66rem] leading-relaxed text-[#8b8b9e]">
           {growth.premiumEnabled
             ? "The paid plan is now open. Nobody is charged without choosing it."
-            : "Every feature is free. The paid plan starts automatically at 100,000 members."}
+            : "Every feature is free. At 100,000 members the launch phase changes. Nothing is charged automatically."}
         </p>
         <Link href="/pricing" className="shrink-0 text-[0.66rem] text-[color:var(--t-accent-2)] hover:underline">
           Details

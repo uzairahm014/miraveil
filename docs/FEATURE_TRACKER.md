@@ -39,5 +39,5 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | macOS DMG | App bundle | In progress | CI workflow needs a macOS runner; not built here |
 | iOS IPA | Unsigned build | In progress | SwiftUI WebView source + XcodeGen + CI; not built here |
 | GitHub | Repository, CI, releases | In progress | Source and workflows included |
-| Vercel | Live deployment | Blocked on durable storage | Serverless filesystem cannot persist SQLite |
+| Vercel | Live deployment | Live at miraveil.vercel.app | Serverless filesystem cannot persist SQLite; reads work, writes reset |
 | Free until 100k | Counter + automatic phase switch | Complete and tested | Public, not hidden; no charge without checkout |

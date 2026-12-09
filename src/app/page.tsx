@@ -463,7 +463,7 @@ export default async function HomePage() {
           { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
           { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Free image generation with safe mode.", href: "/ai" },
           { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
-          { icon: Users, title: "Free until 100k", body: "Every feature is open now. The paid plan starts automatically at 100,000 members.", href: "/pricing" },
+          { icon: Users, title: "Free until 100k", body: "Every feature is open now. At 100,000 members the launch phase changes. Nothing is charged automatically.", href: "/pricing" },
         ].map((item) => {
           const Icon = item.icon;
           return (

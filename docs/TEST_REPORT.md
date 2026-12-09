@@ -23,6 +23,10 @@ Run: 2026-12-09, Windows 11, Node 26.13.0.
 | Static originals | GET `/wallpapers?kind=static` | 4 originals rendered |
 | AniList detail cache | GET `/anime/21` | 200 |
 | 404 | GET `/does-not-exist` | 404 page |
+| Local browser view | Chromium at 127.0.0.1:4310 | Styled homepage, counter `1`, navigation and hero rendered; earlier blank view was a stale server process, fixed by restarting |
+| Vercel home | GET `https://miraveil.vercel.app/` | 200 |
+| Vercel anime, wallpapers, game | GET each route | 200 |
+| Vercel growth API | GET `/api/growth` | 200, count 1, phase `free` |
 
 All 24 page routes returned 200 (except the intentional 404): `/`, `/anime`, `/manga`, `/wallpapers`, `/wallpapers/live`, `/clips`, `/music`, `/editor`, `/games`, `/games/nightfall`, `/community`, `/messages`, `/ai`, `/ai/companion`, `/settings`, `/pricing`, `/library`, `/downloads`, `/studio`, `/studio/anime`, `/login`, `/signup`, anime detail, anime watch.
 
@@ -45,7 +49,7 @@ None in the final smoke run.
 - Login was exercised by code review and the register/session pair; a separate login request was not run in the final smoke.
 - The PC PowerShell script was generated but not executed on Windows in this run.
 - Windows EXE, macOS DMG and iOS IPA were not built here.
-- Vercel production was not validated against a durable database.
+- Vercel reads were validated. Writes were not, and they are not durable on the serverless preview.
 
 ## How to repeat
 

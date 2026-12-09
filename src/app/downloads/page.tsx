@@ -45,7 +45,7 @@ export default async function DownloadsPage() {
     }
 
     const generated = all<{ id: string; prompt: string; url: string | null }>(
-      "SELECT id, prompt, url FROM image_jobs WHERE user_id = ? AND status = 'done' AND url LIKE '/generated/%' ORDER BY created_at DESC LIMIT 40",
+      "SELECT id, prompt, url FROM image_jobs WHERE user_id = ? AND status = 'complete' AND url LIKE '/generated/%' ORDER BY created_at DESC LIMIT 40",
       user.id,
     );
     for (const item of generated) {

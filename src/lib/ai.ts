@@ -153,7 +153,10 @@ export function normalizeBaseUrl(input: string): string {
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
     /^f[cd][0-9a-f]{2}:/.test(host);
-  if (isPrivate && process.env.AFTERHOUR_ALLOW_LOCAL_AI === "0") {
+  const allowLocalAi =
+    process.env.AFTERHOUR_ALLOW_LOCAL_AI === "1" ||
+    (!process.env.VERCEL && process.env.AFTERHOUR_ALLOW_LOCAL_AI !== "0");
+  if (isPrivate && !allowLocalAi) {
     throw new AiError(
       "Private model endpoints are disabled on this deployment. Set AFTERHOUR_ALLOW_LOCAL_AI=1 to use Ollama or LM Studio here, or connect a public HTTPS endpoint.",
       400,

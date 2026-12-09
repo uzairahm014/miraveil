@@ -160,8 +160,8 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
 
           {serverless && (
             <div className="mx-4 mt-2 rounded-xl border border-[#fbbf24]/25 bg-[#fbbf24]/[0.07] px-3.5 py-2.5 text-[0.7rem] leading-relaxed text-[#fde68a]">
-              <strong className="font-medium">Serverless preview.</strong> Browsing works. Accounts, uploads and messages reset
-              when this server instance sleeps. Run Miraveil on a Node host with a disk for persistent data.
+              <strong className="font-medium">Serverless preview.</strong> Browsing works. Accounts, uploads, messages and generated images may fail
+              or reset when this server instance sleeps. Run Miraveil on a Node host with a disk for persistent data.
             </div>
           )}
           <main className="page">{children}</main>

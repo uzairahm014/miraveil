@@ -8,9 +8,6 @@ on:
 jobs:
   package:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: afterhour
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,7 +15,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: node scripts/package.mjs
-      - run: sha256sum -c dist/SHA256SUMS.txt
+      - run: cd dist && sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: miraveil-source

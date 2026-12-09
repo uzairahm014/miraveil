@@ -9,6 +9,7 @@ downloads/*.zip
 .env
 .env.local
 *.log
+*.tsbuildinfo
 .DS_Store
 .vercel
 screenshots/

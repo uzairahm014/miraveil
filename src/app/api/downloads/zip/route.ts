@@ -99,7 +99,7 @@ export async function POST(request: Request) {
         continue;
       }
       const row = get<{ id: string; prompt: string; url: string | null }>(
-        "SELECT id, prompt, url FROM image_jobs WHERE id = ? AND user_id = ? AND status = 'done'",
+        "SELECT id, prompt, url FROM image_jobs WHERE id = ? AND user_id = ? AND status = 'complete'",
         key,
         user.id,
       );

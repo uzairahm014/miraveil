@@ -61,7 +61,7 @@ All routes are JSON unless stated. Mutations require the session cookie. Errors 
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET/POST | `/api/community/posts` | optional/session | Feed or create a post. |
+| POST | `/api/community/posts` | session | Create a post. The community feed is server-rendered; there is no public GET list. |
 | GET/DELETE | `/api/community/posts/[id]` | optional/session | Post detail or owner delete. |
 | POST | `/api/community/posts/[id]/like` | session | Toggle like (no self-like, unique row, points). |
 | GET/POST | `/api/community/posts/[id]/comments` | optional/session | List or add a comment/reply. |

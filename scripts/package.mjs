@@ -10,6 +10,7 @@ fs.mkdirSync(DIST, { recursive: true });
 const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "downloads", "uploads", "cache", ".vercel"]);
 const SKIP_FILES = new Set(["install.log", "server.log", "SHA256SUMS.txt"]);
 const files = {};
+const skipped = [];
 let bytes = 0;
 
 function walk(dir) {
@@ -18,9 +19,6 @@ function walk(dir) {
     const rel = path.relative(ROOT, full).replaceAll("\\", "/");
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      if (rel === "data" || rel.startsWith("data/")) {
-        if (!rel.startsWith("data/")) continue;
-      }
       if (rel.startsWith("public/uploads")) continue;
       walk(full);
       continue;
@@ -32,7 +30,10 @@ function walk(dir) {
     if (rel.startsWith(".cloud-attachments/")) continue;
     if (/\.(log|tmp)$/.test(entry.name)) continue;
     const stat = fs.statSync(full);
-    if (stat.size > 45 * 1024 * 1024) continue;
+    if (stat.size > 95 * 1024 * 1024) {
+      skipped.push(rel);
+      continue;
+    }
     files[rel] = new Uint8Array(fs.readFileSync(full));
     bytes += stat.size;
   }
@@ -44,7 +45,8 @@ const zipName = "miraveil-source.zip";
 const zipPath = path.join(DIST, zipName);
 const archive = zipSync(files, { level: 6 });
 fs.writeFileSync(zipPath, archive);
-console.log(`Created ${zipName}: ${files ? Object.keys(files).length : 0} files, ${(archive.byteLength / 1024 / 1024).toFixed(2)} MB`);
+console.log(`Created ${zipName}: ${Object.keys(files).length} files, ${(archive.byteLength / 1024 / 1024).toFixed(2)} MB`);
+if (skipped.length) console.log(`Skipped over 95 MB: ${skipped.join(", ")}`);
 
 const lines = [];
 function sha(file, label) {
