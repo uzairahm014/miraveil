@@ -13,6 +13,7 @@ Run: 2026-12-09, Windows 11, Node 26.13.0. Database: hosted Neon Postgres (schem
 | Automatic 100k switch | `node scripts/test-launch-switch.mjs` | **16/16 passed** on the hosted database |
 | Test-data cleanup | `node scripts/clean-tests.mjs` | 1 official account, 0 sessions, 2 official posts, 0 threads, 0 messages |
 | Member counter | `GET /api/growth` after cleanup | count 0, phase `free`, milestone 100000 |
+| GitHub CI | `.github/workflows/ci.yml` on `ef56f29` | Pass: Postgres 16 service, `db:seed`, build, server start, 41/41 smoke |
 
 The smoke test now reads every page body and fails on PostgreSQL error text (`column ... does not exist`, `relation ... does not exist`, syntax errors, invalid input, missing `DATABASE_URL`). It covers 41 checks including `/community` trending and following tabs, `/u/miraveil`, search, growth, growth tick, register, session, watchlist, progress, library, account export, theme, community feed, batch ZIP and static originals.
 

@@ -32,6 +32,7 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Production write test | **Pass**: register 201, session 200, counter 1, theme 200; test account removed and counter returned to 0 |
 | Production pages and feed | **Pass**: 8 pages and the feed API returned 200 with no database errors |
 | Serverless persistence | **Durable database**; uploaded files are not durable without object storage |
+| GitHub CI | **Pass** on `ef56f29`: Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
 
 ## Routes built
 
