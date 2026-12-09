@@ -71,7 +71,8 @@ Nothing is charged. The switch only changes the advertised daily allowance and Z
 | Settings signed in | Rendered; "Neon Tokyo" theme changed the accent to `#f472b6`; `POST /api/theme` returned 200 |
 | Live wallpaper theme | Selected a live wallpaper; the MP4 returned HTTP 206 and played, `POST /api/theme` returned 200, and it was still applied after reload |
 | Theme upload | JPEG upload returned 201 and appeared in the account's uploads; `POST /api/theme` saved the background (200) |
-| AI companion, 3D VRM | Sample VRM loaded upright and full-body in the textured 3D room (city window, desk, bed, rug); idle bone animation implemented (screenshots confirm the room and poses; motion was not recorded); Happy expression rendered; blush sprites appeared on both cheeks |
+| AI companion, 3D VRM | The companion opens on a bundled CC0 character, not 2D art. Vivi and Shibu loaded upright and full-body in the textured 3D room (city window, desk, bed, rug); arms rest down, not in a T-pose; hair, eye and outfit colours tint the VRM materials; idle bone animation implemented (screenshots confirm the room and poses; motion was not recorded); Happy expression rendered; blush sprites appeared on both cheeks |
+| Signed-out companion preview | 3D Shibu rendered in the room with the saved hair/outfit tint; no 2D art is shown |
 | Companion chat | "hello Yoru" returned a reply labelled `SCRIPTED LINE — NOT AI-GENERATED`; no model was connected |
 | Companion action | Eat button posted to `/api/ai/companion` (200) and the needs view updated |
 | Community feed | Team posts appeared; the earlier `column "likes" does not exist` banner is gone |

@@ -39,7 +39,6 @@ import {
   type Personality,
   type Routine,
 } from "./types";
-import CompanionScene from "./CompanionScene";
 import CompanionAvatar from "./CompanionAvatar";
 
 const IDLE_QUESTIONS = [
@@ -267,12 +266,11 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
             </p>
           </div>
           <div className="relative">
-            <CompanionScene
+            <CompanionAvatar
               config={DEFAULT_CONFIG}
               state={DEFAULT_STATE}
-              routine={{ activity: "Preview", detail: "A preview of the art style.", icon: "relax" }}
+              routine={{ activity: "Preview", detail: "A preview of the 3D room.", icon: "relax" }}
             />
-            <span className="absolute right-3 top-3 chip">Art preview</span>
           </div>
         </div>
       </div>
@@ -681,7 +679,7 @@ function Creator({
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-4">
-        <CompanionScene
+        <CompanionAvatar
           config={config}
           state={{ ...DEFAULT_STATE, affection: 18 }}
           routine={{ activity: "Preview", detail: "This is how she will look.", icon: "relax" }}
@@ -883,8 +881,8 @@ function Creator({
             )}
           </div>
           <p className="text-[0.64rem] leading-relaxed text-[#5f6074]">
-            The 2D art is original. You can also import your own VRM in the companion room; files stay in your browser
-            and no third-party character is bundled. She is fiction: she does not leave the page or control your device.
+            The companion is a 3D character in a 3D room. Four CC0 VRoid characters are built in; import your own VRM
+            and it stays in your browser. She is fiction: she does not leave the page or control your device.
           </p>
         </form>
       </div>

@@ -55,7 +55,7 @@ Environment variables (all optional for local use; see `.env.example`):
 | Messages | DM creation, send and read tested through the API and the signed-in messages page; polling, groups and attachments not fully exercised |
 | AI Studio | Real OpenAI-compatible proxy and real Pollinations image generation; needs your endpoint for chat |
 | AI companion | 2D creation art, relationship and outfit editing, idle questions, needs and a routine. Scripted fallback is clearly labelled. |
-| 3D VRM avatars | Import your own `.vrm` into a browser-local library. Visually verified: upright full-body render in a textured 3D room with window city, desk, bed and rug; idle arm, shoulder and hip animation (implemented; not recorded as a video); pointer eye contact; six facial expressions, Happy and cheek blush. No third-party character files are bundled. |
+| 3D VRM avatars | The companion opens as a 3D character in a textured 3D room, never as 2D art. Four CC0 VRoid characters are bundled (Vivi, Shibu, Shino, Vita); import your own `.vrm` into the browser-local library. Visually verified: upright full-body render, idle arm/shoulder/hip animation (implemented; not recorded as a video), pointer eye contact, six facial expressions, Happy and cheek blush. Licences are in `public/models/LICENSE.md`. |
 | Music and mini-player | 5 original tracks; playback not browser-tested in this run |
 | Nightfall game | Playable Three.js vertical slice; not browser-tested in this run |
 | Downloads | Real server-built ZIP for originals, clips, music and user-owned files; tested (702 KB archive) |
@@ -69,7 +69,7 @@ Environment variables (all optional for local use; see `.env.example`):
 
 ## Legal position
 
-Miraveil links to licensed anime providers. It does not redistribute anime episodes, manga chapters or third-party wallpapers. The wallpaper CSV is an index; third-party files open on their creators' pages. Original art, music, clips, the Nightfall game and the Blender assets were made for this project.
+Miraveil links to licensed anime providers. It does not redistribute anime episodes, manga chapters or third-party wallpapers. The four bundled companion characters are CC0 VRoid samples; see `public/models/LICENSE.md`. The wallpaper CSV is an index; third-party files open on their creators' pages. Original art, music, clips, the Nightfall game and the Blender assets were made for this project.
 
 ## Documentation
 

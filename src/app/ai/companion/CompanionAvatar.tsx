@@ -2,12 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Loader2, Plus, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
-import CompanionScene from "./CompanionScene";
+import { Box, Loader2, Plus, Trash2, Upload, Wand2 } from "lucide-react";
 import {
   addVrmModel,
   getActiveVrmId,
-  getAvatarMode,
   getVrmBlob,
   listVrmModels,
   removeVrmModel,
@@ -26,6 +24,16 @@ const VrmStage = dynamic(() => import("./VrmStage"), {
     </div>
   ),
 });
+
+type BuiltinModel = { id: string; name: string; url: string };
+
+// CC0 VRoid sample characters. The licence is recorded in public/models/LICENSE.md.
+const BUILTINS: BuiltinModel[] = [
+  { id: "builtin:vivi", name: "Vivi", url: "/models/Vivi.vrm" },
+  { id: "builtin:shibu", name: "Shibu", url: "/models/Sendagaya_Shibu.vrm" },
+  { id: "builtin:shino", name: "Shino", url: "/models/Sendagaya_Shino.vrm" },
+  { id: "builtin:vita", name: "Vita", url: "/models/Vita.vrm" },
+];
 
 const EXPRESSIONS: { id: VrmExpression; label: string }[] = [
   { id: "neutral", label: "Calm" },
@@ -48,9 +56,8 @@ export default function CompanionAvatar({
   compact?: boolean;
 }) {
   const [models, setModels] = useState<VrmMeta[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [mode, setMode] = useState<"art" | "3d">("art");
+  const [activeId, setActiveId] = useState<string>(BUILTINS[0].id);
+  const [url, setUrl] = useState<string>(BUILTINS[0].url);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [expression, setExpression] = useState<VrmExpression>("neutral");
@@ -62,7 +69,8 @@ export default function CompanionAvatar({
     const list = await listVrmModels();
     setModels(list);
     const saved = select !== undefined ? select : getActiveVrmId();
-    const next = saved && list.some((model) => model.id === saved) ? saved : list[0]?.id ?? null;
+    const known = new Set([...BUILTINS.map((model) => model.id), ...list.map((model) => model.id)]);
+    const next = saved && known.has(saved) ? saved : BUILTINS[0].id;
     setActiveId(next);
     setActiveVrmId(next);
     return next;
@@ -72,11 +80,10 @@ export default function CompanionAvatar({
     let cancelled = false;
     (async () => {
       try {
-        const next = await refresh();
-        if (cancelled) return;
-        setMode(next && getAvatarMode() === "3d" ? "3d" : "art");
+        await refresh();
+        if (!cancelled) setAvatarMode("3d");
       } catch {
-        setMessage("The local VRM library is not available in this browser.");
+        if (!cancelled) setMessage("The local VRM library is not available in this browser. The built-in characters still work.");
       }
     })();
     return () => {
@@ -87,14 +94,24 @@ export default function CompanionAvatar({
   useEffect(() => {
     let objectUrl: string | null = null;
     let cancelled = false;
+    const builtin = BUILTINS.find((model) => model.id === activeId);
+    if (builtin) {
+      setUrl(builtin.url);
+      return;
+    }
     if (!activeId) {
-      setUrl(null);
+      setUrl(BUILTINS[0].url);
       return;
     }
     (async () => {
       try {
         const blob = await getVrmBlob(activeId);
-        if (!blob || cancelled) return;
+        if (cancelled) return;
+        if (!blob) {
+          setUrl(BUILTINS[0].url);
+          setMessage("That VRM is missing. Showing Vivi instead.");
+          return;
+        }
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
       } catch {
@@ -114,7 +131,6 @@ export default function CompanionAvatar({
     try {
       const meta = await addVrmModel(file);
       await refresh(meta.id);
-      setMode("3d");
       setAvatarMode("3d");
       setMessage(`${meta.name} loaded. It stays in this browser.`);
     } catch (caught) {
@@ -129,11 +145,7 @@ export default function CompanionAvatar({
     setBusy(true);
     try {
       await removeVrmModel(id);
-      const next = await refresh(null);
-      if (!next) {
-        setMode("art");
-        setAvatarMode("art");
-      }
+      await refresh(null);
       setMessage("Removed from this browser.");
     } catch {
       setMessage("Could not remove that VRM.");
@@ -147,43 +159,28 @@ export default function CompanionAvatar({
     return Math.min(0.72, base + (expression === "happy" ? 0.12 : 0) + (shy ? 0.3 : 0));
   }, [state.affection, config.relationship, expression, shy]);
 
-  const active = models.find((model) => model.id === activeId);
-  const show3d = mode === "3d" && Boolean(url);
+  const activeUser = models.find((model) => model.id === activeId);
+  const appearance = useMemo(
+    () => ({ hairColor: config.hairColor, eyeColor: config.eyeColor, outfitColor: config.outfitColor }),
+    [config.hairColor, config.eyeColor, config.outfitColor],
+  );
 
   return (
     <div>
       <div className={`relative ${compact ? "aspect-[4/5]" : "aspect-[4/5] sm:aspect-[5/6]"}`}>
-        {show3d ? (
-          <VrmStage
-            url={url as string}
-            expression={expression}
-            blush={blush}
-            name={config.name}
-            onError={handleVrmError}
-          />
-        ) : (
-          <div className="h-full [&_.scene]:h-full [&_svg]:h-full [&_svg]:object-cover">
-            <CompanionScene config={config} state={state} routine={routine} compact={compact} />
-          </div>
-        )}
+        <VrmStage
+          url={url}
+          expression={expression}
+          blush={blush}
+          name={config.name}
+          appearance={appearance}
+          onError={handleVrmError}
+        />
 
         <div className="absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1.5">
-          <button
-            type="button"
-            className="chip bg-black/55 backdrop-blur-md"
-            onClick={() => {
-              const next = mode === "3d" ? "art" : "3d";
-              if (next === "3d" && !activeId) {
-                input.current?.click();
-                return;
-              }
-              setMode(next);
-              setAvatarMode(next);
-            }}
-            title={show3d ? "Switch to the original 2D art" : "Switch to your VRM avatar"}
-          >
-            {show3d ? <Sparkles size={11} /> : <Box size={11} />} {show3d ? "2D art" : "3D VRM"}
-          </button>
+          <span className="chip bg-black/55 backdrop-blur-md" title="The companion is a 3D character in a 3D room">
+            <Box size={11} /> 3D
+          </span>
           <button
             type="button"
             className="chip bg-black/55 backdrop-blur-md"
@@ -195,88 +192,95 @@ export default function CompanionAvatar({
           </button>
         </div>
 
-        {models.length > 1 && show3d && (
-          <div className="absolute left-2.5 top-2.5 max-w-[55%]">
-            <select
-              className="w-full rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-[0.62rem] text-white backdrop-blur-md outline-none"
-              value={activeId ?? ""}
-              onChange={(event) => {
-                setActiveId(event.target.value);
-                setActiveVrmId(event.target.value);
-                setMode("3d");
-                setAvatarMode("3d");
-              }}
-              aria-label="Choose a VRM avatar"
-            >
-              {models.map((model) => (
+        <div className="absolute left-2.5 top-2.5 max-w-[55%]">
+          <select
+            className="w-full rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-[0.62rem] text-white backdrop-blur-md outline-none"
+            value={activeId}
+            onChange={(event) => {
+              setActiveId(event.target.value);
+              setActiveVrmId(event.target.value);
+              setAvatarMode("3d");
+            }}
+            aria-label="Choose a 3D character"
+          >
+            <optgroup label="Built-in CC0 characters">
+              {BUILTINS.map((model) => (
                 <option key={model.id} value={model.id}>
                   {model.name}
                 </option>
               ))}
-            </select>
-          </div>
-        )}
+            </optgroup>
+            {models.length > 0 && (
+              <optgroup label="Your imported VRMs">
+                {models.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+
+        <span className="absolute bottom-2.5 right-2.5 chip bg-black/55 text-[0.6rem] backdrop-blur-md">
+          Now: {routine.activity}
+        </span>
 
         {shy && <span className="absolute right-3 top-14 chip bg-pink-400/20 text-pink-100">blush on</span>}
       </div>
 
-      {show3d && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {EXPRESSIONS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="chip"
-              onClick={() => {
-                setExpression(item.id);
-                setShy(item.id === "relaxed" || item.id === "happy");
-              }}
-              style={{
-                borderColor:
-                  expression === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
-                color: expression === item.id ? "white" : undefined,
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {EXPRESSIONS.map((item) => (
           <button
+            key={item.id}
             type="button"
             className="chip"
             onClick={() => {
-              setShy(true);
-              setExpression("happy");
+              setExpression(item.id);
+              setShy(item.id === "relaxed" || item.id === "happy");
+            }}
+            style={{
+              borderColor:
+                expression === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+              color: expression === item.id ? "white" : undefined,
             }}
           >
-            <Wand2 size={11} /> Blush
+            {item.label}
           </button>
-        </div>
-      )}
+        ))}
+        <button
+          type="button"
+          className="chip"
+          onClick={() => {
+            setShy(true);
+            setExpression("happy");
+          }}
+        >
+          <Wand2 size={11} /> Blush
+        </button>
+      </div>
 
-      {models.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.64rem] text-[#6f7083]">
-          <span>
-            {models.length} VRM{models.length === 1 ? "" : "s"} in your local library
-          </span>
-          <button type="button" className="inline-flex items-center gap-1 hover:text-white" onClick={() => input.current?.click()}>
-            <Plus size={11} /> Add another
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.64rem] text-[#6f7083]">
+        <span>
+          {BUILTINS.length} built-in characters · {models.length} imported
+        </span>
+        <button type="button" className="inline-flex items-center gap-1 hover:text-white" onClick={() => input.current?.click()}>
+          <Plus size={11} /> Add another
+        </button>
+        {activeUser && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-rose-300/80 hover:text-rose-200"
+            onClick={() => void remove(activeUser.id)}
+            disabled={busy}
+          >
+            <Trash2 size={11} /> Remove current
           </button>
-          {active && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-rose-300/80 hover:text-rose-200"
-              onClick={() => void remove(active.id)}
-              disabled={busy}
-            >
-              <Trash2 size={11} /> Remove current
-            </button>
-          )}
-          <span className="w-full text-[0.6rem] text-[#565769]">
-            VRM files stay in this browser. Miraveil does not upload or redistribute them. No third-party character
-            files are bundled.
-          </span>
-        </div>
-      )}
+        )}
+        <span className="w-full text-[0.6rem] text-[#565769]">
+          Built-in characters are CC0. Imported VRM files stay in this browser. Miraveil does not upload them.
+        </span>
+      </div>
 
       {message && <p className="mt-2 text-[0.66rem] leading-relaxed text-[#a6a6b8]">{message}</p>}
 

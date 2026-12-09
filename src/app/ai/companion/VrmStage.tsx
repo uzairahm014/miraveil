@@ -7,6 +7,27 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
 export type VrmExpression = "neutral" | "happy" | "sad" | "angry" | "relaxed" | "surprised";
 
+export type VrmAppearance = {
+  hairColor?: string;
+  eyeColor?: string;
+  outfitColor?: string;
+};
+
+function tintAvatar(vrm: VrmCore, appearance: VrmAppearance) {
+  vrm.scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      const name = material.name || "";
+      const color = (material as THREE.MeshStandardMaterial).color;
+      if (!(color instanceof THREE.Color)) continue;
+      if (appearance.hairColor && /_HAIR/i.test(name)) color.set(appearance.hairColor);
+      if (appearance.eyeColor && /EyeIris|EyeExtra/i.test(name)) color.set(appearance.eyeColor);
+      if (appearance.outfitColor && /_CLOTH/i.test(name)) color.set(appearance.outfitColor);
+    }
+  });
+}
+
 type VrmCore = {
   scene: THREE.Group;
   update: (delta: number) => void;
@@ -34,25 +55,31 @@ export default function VrmStage({
   expression,
   blush,
   name,
+  appearance,
   onError,
 }: {
   url: string;
   expression: VrmExpression;
   blush: number;
   name: string;
+  appearance?: VrmAppearance;
   onError?: (message: string) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const vrmRef = useRef<VrmCore | null>(null);
   const expressionRef = useRef(expression);
   const blushRef = useRef(blush);
+  const appearanceRef = useRef(appearance);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   expressionRef.current = expression;
   blushRef.current = blush;
+  appearanceRef.current = appearance;
 
   useEffect(() => {
+    setReady(false);
+    setFailed(null);
     const host = mount.current;
     if (!host) return;
 
@@ -395,23 +422,47 @@ export default function VrmStage({
         });
         scene.add(vrm.scene);
         vrmRef.current = vrm;
+        // Update the humanoid once before measuring the rest pose. Without this
+        // the bone world matrices can still hold the pre-load values.
+        vrm.update(0);
+        vrm.scene.updateMatrixWorld(true);
         leftArmNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm") ?? null;
         rightArmNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm") ?? null;
         leftLowerNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm") ?? null;
         rightLowerNode = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm") ?? null;
         hipsNode = vrm.humanoid?.getNormalizedBoneNode("hips") ?? null;
-        if (leftArmNode) {
-          leftArmNode.rotation.z = -1.38;
-          leftArmBase = { x: leftArmNode.rotation.x, y: leftArmNode.rotation.y, z: leftArmNode.rotation.z };
-        }
-        if (rightArmNode) {
-          rightArmNode.rotation.z = 1.38;
-          rightArmBase = { x: rightArmNode.rotation.x, y: rightArmNode.rotation.y, z: rightArmNode.rotation.z };
-        }
+        // Some VRM files rest in a T-pose, others already rest with their arms
+        // down. Measure the rest pose, then test both rotation directions and
+        // keep the one that actually lowers the hand. Bone roll differs between
+        // VRM files, so a fixed sign can raise an A-pose character's arms.
+        const lowerArm = (arm: THREE.Object3D | null, lower: THREE.Object3D | null) => {
+          if (!arm) return null;
+          const base = { x: arm.rotation.x, y: arm.rotation.y, z: arm.rotation.z };
+          if (!lower) return base;
+          const upperWorld = new THREE.Vector3();
+          const lowerWorld = new THREE.Vector3();
+          arm.getWorldPosition(upperWorld);
+          lower.getWorldPosition(lowerWorld);
+          if (upperWorld.y - lowerWorld.y > 0.08) return base;
+          arm.rotation.z = base.z + 0.25;
+          arm.updateWorldMatrix(true, true);
+          lower.getWorldPosition(lowerWorld);
+          const plusDrop = upperWorld.y - lowerWorld.y;
+          arm.rotation.z = base.z - 0.25;
+          arm.updateWorldMatrix(true, true);
+          lower.getWorldPosition(lowerWorld);
+          const minusDrop = upperWorld.y - lowerWorld.y;
+          const sign = plusDrop > minusDrop ? 1 : -1;
+          arm.rotation.z = base.z + sign * 1.15;
+          return { x: base.x, y: base.y, z: arm.rotation.z };
+        };
+        leftArmBase = lowerArm(leftArmNode, leftLowerNode);
+        rightArmBase = lowerArm(rightArmNode, rightLowerNode);
         if (leftLowerNode) leftLowerBase = { x: leftLowerNode.rotation.x, y: leftLowerNode.rotation.y, z: leftLowerNode.rotation.z };
         if (rightLowerNode) rightLowerBase = { x: rightLowerNode.rotation.x, y: rightLowerNode.rotation.y, z: rightLowerNode.rotation.z };
         if (hipsNode) hipsBase = { x: hipsNode.rotation.x, y: hipsNode.rotation.y, z: hipsNode.rotation.z };
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+        if (appearanceRef.current) tintAvatar(vrm, appearanceRef.current);
         setReady(true);
       },
       undefined,
@@ -592,6 +643,10 @@ export default function VrmStage({
       renderer.domElement.remove();
     };
   }, [url, onError]);
+
+  useEffect(() => {
+    if (vrmRef.current) tintAvatar(vrmRef.current, appearance ?? {});
+  }, [appearance, ready]);
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[20px] border border-white/[0.08] bg-[radial-gradient(circle_at_50%_12%,#1c1740_0%,#090812_58%,#05050a_100%)]">

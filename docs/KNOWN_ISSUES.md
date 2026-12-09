@@ -15,10 +15,10 @@
 13. **Desktop and iOS builds are web wrappers.** The Windows EXE, macOS DMG and unsigned IPA wrap the live site; they are not offline applications. The IPA needs an Apple certificate to install.
 14. **Payments.** No charge flow is enabled. The £3 plan opens automatically and visibly at 800,000 members; taking money requires Stripe keys and an explicit checkout action.
 15. **Moderation.** Reports and blocks exist. A full human moderation queue is not built.
-16. **Test coverage.** 41 route/API smoke checks and the 16-check 800k test pass on the hosted database. Editor export, Nightfall WebGL gameplay, audio playback, upload round-trips, group DMs/attachments and every mobile breakpoint remain untested in the browser.
+16. **Test coverage.** 41 route/API smoke checks and the 16-check 800k test pass on the hosted database. Theme upload and live-wallpaper playback were tested. Editor export, Nightfall WebGL gameplay, audio playback, group DMs/attachments and every mobile breakpoint remain untested in the browser.
 17. **Brand clearance.** Preliminary name checks only. Formal UKIPO/WIPO clearance and domain purchase are still required.
-18. **Companion movement.** The 3D avatar blinks, sways, changes expression and blushes. It does not walk, eat, sleep or sit on a windowsill as a skeletal animation. Those states are shown by the routine and needs, not by body animation.
-19. **No bundled VRM library.** A large licensed character library cannot be redistributed. The app ships no third-party character files; users import their own `.vrm`, stored in that browser's IndexedDB.
+18. **Companion movement.** The 3D avatar blinks, sways, moves its arms and hips, changes expression and blushes. It does not walk, eat, sleep or sit on a windowsill as a skeletal animation. Those states are shown by the routine and needs, not by body animation.
+19. **VRM library is small.** Four CC0 VRoid characters are bundled (Vivi, Shibu, Shino, Vita). A large licensed anime-character library cannot be redistributed. Users import their own `.vrm`, stored in that browser's IndexedDB.
 20. **Community gaps.** Feed, posts, likes and persistence were browser-tested. Group chat, attachments, typing indicators and read receipts were not fully exercised.
 21. **Vercel cold start not directly observed.** Durability was verified by restarting a Node server against the same hosted database. The connection string is shared by all Vercel instances.
 22. **Google visibility.** Sitemap, robots and share image are live. Search Console verification, indexing requests and any ad campaign need the owner's account and budget.
