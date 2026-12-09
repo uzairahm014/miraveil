@@ -26,13 +26,13 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | Game rendering | **Not run** — route returns 200; WebGL gameplay not exercised |
 | Audio playback | **Not run** |
 | Upload round-trip | **Pass** locally for theme upload; production now uses an S3-compatible adapter and returns 503 until `S3_BUCKET` and `S3_PUBLIC_URL` are set |
-| Windows EXE / macOS DMG | **Built by GitHub Actions** in release v0.1.0: portable EXE, setup EXE, arm64 DMG |
-| iOS IPA | **Built by GitHub Actions** in release v0.1.0; unsigned, needs an Apple certificate to install |
-| Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database; the 3D-only companion and all four bundled VRM files return 200 |
+| Windows EXE / macOS DMG | **Built by GitHub Actions** in release v0.2.0: portable EXE, setup EXE, arm64 DMG; unsigned |
+| iOS IPA | **Built by GitHub Actions** in release v0.2.0; unsigned, needs an Apple certificate and provisioning profile to install |
+| Vercel production | **Live** at <https://miraveil.vercel.app> on the Neon database, deployed from `f1da02c`; the 3D-only companion, all four bundled VRM files and the editor return 200 |
 | Production write test | **Pass**: register 201, session 200, counter 1, theme 200; test account removed and counter returned to 0 |
 | Production pages and feed | **Pass**: 8 pages and the feed API returned 200 with no database errors. The 800k deployment returns milestone 800000 and no `100,000` copy |
 | Serverless persistence | **Durable database**; uploads use S3-compatible storage when `S3_BUCKET` and `S3_PUBLIC_URL` are set. Without them, production uploads are refused instead of written to the Vercel filesystem |
-| GitHub CI | **Pass** on `b30c25a` (50 s): Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
+| GitHub CI | **Pass** on `f1da02c` (52 s): Postgres 16 service, schema and catalogue seed, build, server start, 41/41 smoke |
 
 ## Routes built
 

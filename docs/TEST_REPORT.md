@@ -43,6 +43,7 @@ After `npx vercel --prod` aliased <https://miraveil.vercel.app>:
 | Public feed API | 200 with the two official team posts |
 | Cleanup | 1 test account removed; counter returned to 0, phase `free` |
 | 800k deployment (`77bd8c5`) | `/api/growth` milestone `800000`, count 0, phase `free`; `/`, `/pricing`, `/settings`, `/ai/companion`, `/anime` and `/community` returned 200 with no `100,000` copy; `/settings` lists the Lynette live wallpaper |
+| 0.2.0 production (`f1da02c`) | `/`, `/ai/companion`, `/editor`, `/anime`, `/manga` and `/downloads` returned 200; `/api/growth` returned milestone 800000, count 0, phase `free`; the companion canvas rendered at phone width with no sideways scroll |
 | 3D companion deployment (`b30c25a`) | `/ai/companion` returned 200 with the 3D preview; `/models/Vivi.vrm`, `Sendagaya_Shibu.vrm`, `Sendagaya_Shino.vrm` and `Vita.vrm` all returned 200; the signed-out preview rendered Vivi in the 3D room |
 
 ## Batch 2 browser checks (2026-12-09)
