@@ -13,6 +13,33 @@ export type VrmAppearance = {
   outfitColor?: string;
 };
 
+const ROOM_PALETTES = {
+  loft: {
+    floorBase: "#120d1d", floorA: "#1a1328", floorB: "#160f22",
+    wallA: "#211a36", wallB: "#0d0a18",
+    rugA: "#2a1b46", rugB: "#171025", rugC: "#0a0712",
+    skyA: "#101a3f", skyB: "#2b1a52", skyC: "#06060f",
+    window: "#67e8f9", rim: 0x22d3ee, fill: 0xa855f7,
+    hemiSky: 0xbfd4ff, hemiGround: 0x1b1029,
+  },
+  garden: {
+    floorBase: "#0e1710", floorA: "#142318", floorB: "#101c14",
+    wallA: "#12251a", wallB: "#07110b",
+    rugA: "#1d3326", rugB: "#12251a", rugC: "#08130d",
+    skyA: "#071a18", skyB: "#12352b", skyC: "#030a08",
+    window: "#86efac", rim: 0x34d399, fill: 0xfbbf24,
+    hemiSky: 0xd9f99d, hemiGround: 0x0b1f14,
+  },
+  arcade: {
+    floorBase: "#100a1f", floorA: "#1a1030", floorB: "#140c26",
+    wallA: "#241044", wallB: "#08040f",
+    rugA: "#3b0f52", rugB: "#210b33", rugC: "#0d0518",
+    skyA: "#1a0638", skyB: "#4c1d95", skyC: "#05020c",
+    window: "#f472b6", rim: 0xf472b6, fill: 0x22d3ee,
+    hemiSky: 0xf0abfc, hemiGround: 0x120718,
+  },
+} as const;
+
 function tintAvatar(vrm: VrmCore, appearance: VrmAppearance) {
   vrm.scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -56,6 +83,8 @@ export default function VrmStage({
   blush,
   name,
   appearance,
+  roomTheme,
+  accessory,
   onError,
 }: {
   url: string;
@@ -63,6 +92,8 @@ export default function VrmStage({
   blush: number;
   name: string;
   appearance?: VrmAppearance;
+  roomTheme?: string;
+  accessory?: string;
   onError?: (message: string) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
@@ -70,12 +101,14 @@ export default function VrmStage({
   const expressionRef = useRef(expression);
   const blushRef = useRef(blush);
   const appearanceRef = useRef(appearance);
+  const accessoryRef = useRef(accessory);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   expressionRef.current = expression;
   blushRef.current = blush;
   appearanceRef.current = appearance;
+  accessoryRef.current = accessory;
 
   useEffect(() => {
     setReady(false);
@@ -86,6 +119,7 @@ export default function VrmStage({
     let disposed = false;
     let frame = 0;
     let blinkAt = performance.now() + 2500;
+    const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
     camera.position.set(0, 1.15, 3.4);
@@ -103,16 +137,16 @@ export default function VrmStage({
     renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1b1029, 1.7));
+    scene.add(new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, 1.7));
     const key = new THREE.DirectionalLight(0xfff1e0, 2.4);
     key.position.set(1.8, 3.2, 2.4);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     scene.add(key);
-    const rim = new THREE.PointLight(0x22d3ee, 7, 6);
+    const rim = new THREE.PointLight(palette.rim, 7, 6);
     rim.position.set(-1.8, 1.6, -0.8);
     scene.add(rim);
-    const fill = new THREE.PointLight(0xa855f7, 5, 5);
+    const fill = new THREE.PointLight(palette.fill, 5, 5);
     fill.position.set(1.6, 0.7, 1.2);
     scene.add(fill);
 
@@ -143,11 +177,11 @@ export default function VrmStage({
       512,
       512,
       (context, width, height) => {
-        context.fillStyle = "#120d1d";
+        context.fillStyle = palette.floorBase;
         context.fillRect(0, 0, width, height);
         const plank = height / 8;
         for (let row = 0; row < 8; row++) {
-          context.fillStyle = row % 2 ? "#1a1328" : "#160f22";
+          context.fillStyle = row % 2 ? palette.floorA : palette.floorB;
           context.fillRect(0, row * plank, width, plank - 2);
           context.strokeStyle = "rgba(0,0,0,0.45)";
           context.beginPath();
@@ -170,8 +204,8 @@ export default function VrmStage({
 
     const wallTexture = makeTexture(256, 256, (context, width, height) => {
       const gradient = context.createLinearGradient(0, 0, 0, height);
-      gradient.addColorStop(0, "#211a36");
-      gradient.addColorStop(1, "#0d0a18");
+      gradient.addColorStop(0, palette.wallA);
+      gradient.addColorStop(1, palette.wallB);
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
       for (let dot = 0; dot < 400; dot++) {
@@ -182,13 +216,67 @@ export default function VrmStage({
 
     const cityTexture = makeTexture(512, 512, (context, width, height) => {
       const sky = context.createLinearGradient(0, 0, 0, height);
-      sky.addColorStop(0, "#101a3f");
-      sky.addColorStop(0.55, "#2b1a52");
-      sky.addColorStop(1, "#06060f");
+      sky.addColorStop(0, palette.skyA);
+      sky.addColorStop(0.55, palette.skyB);
+      sky.addColorStop(1, palette.skyC);
       context.fillStyle = sky;
       context.fillRect(0, 0, width, height);
       context.fillStyle = "rgba(255,255,255,0.7)";
       for (let star = 0; star < 70; star++) context.fillRect(Math.random() * width, Math.random() * height * 0.45, 1.5, 1.5);
+
+      if (roomTheme === "garden") {
+        context.fillStyle = "rgba(240,253,244,0.9)";
+        context.beginPath();
+        context.arc(width * 0.78, height * 0.2, 34, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "rgba(6,20,12,0.95)";
+        for (let tree = 0; tree < 12; tree++) {
+          const x = tree * 48 + Math.random() * 18;
+          const top = height * 0.55 + Math.random() * 40;
+          context.beginPath();
+          context.moveTo(x, height);
+          context.lineTo(x + 22, top);
+          context.lineTo(x + 44, height);
+          context.closePath();
+          context.fill();
+        }
+        context.strokeStyle = "rgba(253,224,71,0.8)";
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.moveTo(0, height * 0.38);
+        context.bezierCurveTo(width * 0.3, height * 0.5, width * 0.7, height * 0.3, width, height * 0.44);
+        context.stroke();
+        for (let light = 0; light < 16; light++) {
+          context.fillStyle = "rgba(253,224,71,0.9)";
+          context.beginPath();
+          context.arc(light * 32 + 12, height * 0.4 + Math.sin(light) * 14, 2.2, 0, Math.PI * 2);
+          context.fill();
+        }
+        return;
+      }
+
+      if (roomTheme === "arcade") {
+        context.strokeStyle = "rgba(244,114,182,0.35)";
+        context.lineWidth = 1;
+        for (let x = 0; x < width; x += 32) {
+          context.beginPath();
+          context.moveTo(x, height);
+          context.lineTo(width / 2, height * 0.36);
+          context.stroke();
+        }
+        for (let y = height * 0.36; y < height; y += 26) {
+          context.beginPath();
+          context.moveTo(0, y);
+          context.lineTo(width, y);
+          context.stroke();
+        }
+        for (let sign = 0; sign < 8; sign++) {
+          context.fillStyle = sign % 2 ? "rgba(34,211,238,0.7)" : "rgba(244,114,182,0.7)";
+          context.fillRect(20 + sign * 58, 40 + (sign % 3) * 34, 34, 12);
+        }
+        return;
+      }
+
       for (let building = 0; building < 22; building++) {
         const buildingWidth = 18 + Math.random() * 34;
         const buildingHeight = 90 + Math.random() * 210;
@@ -209,9 +297,9 @@ export default function VrmStage({
 
     const rugTexture = makeTexture(256, 256, (context, width, height) => {
       const gradient = context.createRadialGradient(width / 2, height / 2, 8, width / 2, height / 2, width / 2);
-      gradient.addColorStop(0, "#2a1b46");
-      gradient.addColorStop(0.7, "#171025");
-      gradient.addColorStop(1, "#0a0712");
+      gradient.addColorStop(0, palette.rugA);
+      gradient.addColorStop(0.7, palette.rugB);
+      gradient.addColorStop(1, palette.rugC);
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
       context.strokeStyle = "rgba(167,139,250,0.2)";
@@ -271,7 +359,7 @@ export default function VrmStage({
     const windowBarH = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.035, 0.04), frameMaterial);
     windowBarH.position.set(1.2, 1.62, -1.92);
     room.add(windowBarH);
-    const windowLight = new THREE.PointLight(0x67e8f9, 4.5, 5);
+    const windowLight = new THREE.PointLight(palette.window, 4.5, 5);
     windowLight.position.set(1.2, 1.55, -1.2);
     room.add(windowLight);
 
@@ -292,7 +380,7 @@ export default function VrmStage({
     room.add(monitor);
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(0.55, 0.31),
-      new THREE.MeshStandardMaterial({ color: 0x101a30, emissive: 0x7c3aed, emissiveIntensity: 0.7, roughness: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0x101a30, emissive: palette.fill, emissiveIntensity: 0.7, roughness: 0.25 }),
     );
     screen.position.set(-1.35, 1.06, -1.59);
     room.add(screen);
@@ -321,6 +409,61 @@ export default function VrmStage({
     );
     blanket.position.set(1.55, 0.52, -0.7);
     room.add(blanket);
+
+    // Small 3D accessories follow the head bone in world space. They are built
+    // once and toggled by visibility, so changing an accessory never reloads the
+    // 3D model.
+    const accessoryGroups: Record<string, THREE.Group> = {};
+    const addAccessory = (name: string) => {
+      const group = new THREE.Group();
+      group.visible = false;
+      scene.add(group);
+      accessoryGroups[name] = group;
+      return group;
+    };
+
+    const glasses = addAccessory("glasses");
+    const glassesFrame = new THREE.MeshStandardMaterial({ color: 0x0b0b12, roughness: 0.35, metalness: 0.75 });
+    for (const x of [-0.043, 0.043]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.005, 8, 20), glassesFrame);
+      rim.position.set(x, 0.02, 0.075);
+      glasses.add(rim);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.006, 0.006), glassesFrame);
+    bridge.position.set(0, 0.02, 0.075);
+    glasses.add(bridge);
+
+    const headphones = addAccessory("headphones");
+    const headphoneMaterial = new THREE.MeshStandardMaterial({ color: 0x181822, roughness: 0.4, metalness: 0.5 });
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.011, 8, 24, Math.PI), headphoneMaterial);
+    band.position.set(0, 0.02, 0);
+    headphones.add(band);
+    for (const x of [-0.115, 0.115]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 16), headphoneMaterial);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(x, -0.01, 0);
+      headphones.add(cup);
+      const glow = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.022, 0.024, 16),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 0.8, roughness: 0.3 }),
+      );
+      glow.rotation.z = Math.PI / 2;
+      glow.position.set(x, -0.01, 0);
+      headphones.add(glow);
+    }
+
+    const ribbon = addAccessory("ribbon");
+    const ribbonMaterial = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5, metalness: 0.05 });
+    for (const side of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.095, 4), ribbonMaterial);
+      loop.position.set(side * 0.035, 0, 0);
+      loop.rotation.z = side * 0.55;
+      loop.rotation.x = -0.2;
+      ribbon.add(loop);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), ribbonMaterial);
+    knot.position.set(0, 0, 0.012);
+    ribbon.add(knot);
 
     // Eye contact: a target in front of the avatar, moved by the pointer.
     const lookTarget = new THREE.Object3D();
@@ -497,6 +640,21 @@ export default function VrmStage({
           headNode.rotation.y = headBase.y + Math.sin(now / 1900) * 0.055;
           headNode.rotation.z = headBase.z + Math.sin(now / 2600) * 0.02;
         }
+        if (headNode) {
+          headNode.updateWorldMatrix(true, false);
+          const selectedAccessory = accessoryRef.current ?? "none";
+          for (const [name, group] of Object.entries(accessoryGroups)) {
+            group.visible = name === selectedAccessory;
+            if (!group.visible) continue;
+            // The avatar is framed at a fixed height, so place the accessory in
+            // world space above the head. This keeps it visible across VRM files
+            // whose head-bone axes differ.
+            group.quaternion.identity();
+            if (name === "ribbon") group.position.set(0, 1.68, 0.04);
+            else if (name === "glasses") group.position.set(0, 1.47, 0.14);
+            else group.position.set(0, 1.62, 0.02);
+          }
+        }
         const spineNode = spine();
         if (spineNode && !spineBase) spineBase = { x: spineNode.rotation.x, y: spineNode.rotation.y, z: spineNode.rotation.z };
         if (spineNode && spineBase) {
@@ -642,7 +800,7 @@ export default function VrmStage({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [url, onError]);
+  }, [url, onError, roomTheme]);
 
   useEffect(() => {
     if (vrmRef.current) tintAvatar(vrmRef.current, appearance ?? {});

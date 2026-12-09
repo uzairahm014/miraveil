@@ -174,6 +174,8 @@ export default function CompanionAvatar({
           blush={blush}
           name={config.name}
           appearance={appearance}
+          roomTheme={config.room}
+          accessory={config.accessory}
           onError={handleVrmError}
         />
 

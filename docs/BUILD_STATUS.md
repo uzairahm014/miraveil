@@ -15,7 +15,7 @@ Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, n
 | 800k automatic switch | **Pass**, phase `premium`, quotas change, ZIP blocked for new accounts, founding accounts keep full access; no charge |
 | Community | **Pass** in the browser: feed, team posts, like toggle and persistence; trending SQL fixed |
 | Messages | **Pass**: DM create, send and read through the API and the messages page |
-| VRM companion | **Pass** visually: 3D-only tab and signed-out preview with four bundled CC0 characters, textured 3D room, upright full-body render with arms down (Vivi and Shibu), hair/eye/outfit tint, Happy expression, cheek blush, scripted chat reply labelled honestly; idle bone animation is implemented but motion was not recorded |
+| VRM companion | **Pass** visually: 3D-only tab and signed-out preview with four bundled CC0 characters, textured 3D room with city loft / night garden / arcade palettes, upright full-body render with arms down (Vivi and Shibu), ribbon and glasses accessories, hair/eye/outfit tint, Happy expression, cheek blush, scripted chat reply labelled honestly; idle bone animation is implemented but motion was not recorded |
 | Settings | **Pass** visually: signed in, live wallpaper played and persisted; theme upload returned 201 and theme save 200 |
 | Library and community at desktop width | **Pass** visually; signed-in states render |
 | ZIP download | **Pass**, valid ZIP built from originals and clips |
