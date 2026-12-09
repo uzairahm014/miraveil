@@ -11,7 +11,7 @@ All routes are JSON unless stated. Mutations require the session cookie. Errors 
 | POST | `/api/auth/logout` | session | Delete session. |
 | GET | `/api/auth/me` | optional | Current user + live growth data. |
 | GET | `/api/growth` | no | `{count, milestone, remaining, percent, phase, premiumEnabled}`. Also checks the milestone. |
-| GET | `/api/growth/tick` | cron | Hourly Vercel cron. Uses `CRON_SECRET` when set. |
+| GET | `/api/growth/tick` | cron | Daily Vercel cron (Hobby limit). Every counter request also checks the milestone. Uses `CRON_SECRET` when set. |
 | GET | `/api/account/export` | session | Full personal data export as a JSON attachment. |
 | DELETE | `/api/account` | session | Delete the account. Body: password. Cascades related rows. |
 

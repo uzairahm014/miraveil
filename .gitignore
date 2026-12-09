@@ -16,3 +16,6 @@ desktop/node_modules/
 desktop/dist/
 ios/build/
 *.xcuserstate
+
+.vercel
+.env*

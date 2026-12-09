@@ -86,7 +86,7 @@ export default async function PricingPage() {
           <p className="mt-1 text-[0.72rem] text-[#8b8b9e]">the planned supporter plan</p>
 
           <div className="mt-5 space-y-3 text-[0.76rem] leading-relaxed text-[#a6a6b8]">
-            <p className="flex gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" /> An hourly scheduled check counts real accounts. No fake counter.</p>
+            <p className="flex gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" /> A scheduled check and every counter request count real accounts. No fake counter.</p>
             <p className="flex gap-2"><Users size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" /> When the count reaches {growth.milestone.toLocaleString("en-GB")}, the site changes phase automatically and shows the new plan.</p>
             <p className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" /> Nobody is charged automatically. A payment needs your explicit action and Stripe checkout.</p>
           </div>
@@ -118,7 +118,7 @@ export default async function PricingPage() {
             </div>
             <div>
               <p className="text-white">2 · Check</p>
-              <p className="mt-1">`/api/growth/tick` runs hourly on Vercel, and every counter request checks the milestone.</p>
+              <p className="mt-1">`/api/growth/tick` runs daily on Vercel, and every counter request also checks the milestone.</p>
             </div>
             <div>
               <p className="text-white">3 · Switch</p>

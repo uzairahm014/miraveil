@@ -54,7 +54,7 @@ Environment variables (all optional for local use; see `.env.example`):
 | Nightfall game | Playable Three.js vertical slice; not browser-tested in this run |
 | Downloads | Real server-built ZIP for originals, clips, music and user-owned files; tested (702 KB archive) |
 | Auth | Real scrypt passwords, HTTP-only session cookies; tested |
-| Member counter and 100k switch | Tested; automatic hourly cron and counter check |
+| Member counter and 100k switch | Tested; automatic daily cron and a check on every counter request |
 | Windows EXE / macOS DMG / iOS IPA | Source and CI workflows included; **no binaries were built in this run** |
 | Vercel | See `KNOWN_ISSUES.md`: SQLite needs a persistent server. Vercel's serverless filesystem is not durable. |
 

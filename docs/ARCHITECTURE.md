@@ -20,7 +20,7 @@ Browser (React 19 client components)
 - Server components query SQLite directly through `src/lib/db.ts` (`all`, `get`, `run`).
 - Mutations go through `/api/*` route handlers. Every mutation validates input, checks ownership and uses parameterised SQL.
 - Auth: scrypt password hashes, random 32-byte session tokens, HTTP-only SameSite=Lax cookies, 30-day expiry. Sessions are rows in `sessions`.
-- Growth: `src/lib/growth.ts` counts real `users` rows. `/api/growth` and the hourly `/api/growth/tick` call `advanceLaunchPhase()`, which flips `meta.launch_phase` once at 100,000 members. The switch is public and does not charge anyone.
+- Growth: `src/lib/growth.ts` counts real `users` rows. `/api/growth` (on every request) and the daily `/api/growth/tick` call `advanceLaunchPhase()`, which flips `meta.launch_phase` once at 100,000 members. The switch is public and does not charge anyone.
 
 ## Database
 

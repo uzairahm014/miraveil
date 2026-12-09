@@ -37,7 +37,7 @@ export function getGrowth(): Growth {
 }
 
 /**
- * Called by the public counter and the hourly Vercel cron.
+ * Called by the public counter on every request and by the daily Vercel cron.
  * It changes the launch phase exactly once when the real member count reaches the milestone.
  * Nothing is charged here; it only opens the paid plan that the pricing page already describes.
  */
