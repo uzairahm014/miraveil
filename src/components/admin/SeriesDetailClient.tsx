@@ -18,7 +18,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
   const [episodeTitle, setEpisodeTitle] = useState("");
   const [episodeDescription, setEpisodeDescription] = useState("");
   const [runtime, setRuntime] = useState("24");
-  const [sourceKind, setSourceKind] = useState<"upload" | "url">("upload");
+  const [sourceKind, setSourceKind] = useState<"none" | "upload" | "url">("upload");
   const [video, setVideo] = useState<File | null>(null);
   const [secondVideo, setSecondVideo] = useState<File | null>(null);
   const [quality, setQuality] = useState("Original");
@@ -56,7 +56,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
           const second = await uploadAdminFile(secondVideo);
           sources.push({ kind: "upload", uploadId: second.id, quality: secondQuality || "Low" });
         }
-      } else {
+      } else if (sourceKind === "url") {
         if (!externalUrl.trim()) throw new Error("Add an external stream URL.");
         sources.push({ kind: "url", url: externalUrl.trim(), quality: "External" });
       }
@@ -100,8 +100,12 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
     setBusy(id);
     setNotice("");
     try {
-      const result = await adminJson<{ notified: number; pushSent: number }>(`/api/admin/episodes/${id}/publish`, {});
-      setNotice(`Episode published. Notified ${result.notified ?? 0} follower(s); sent ${result.pushSent ?? 0} push(es).`);
+      const result = await adminJson<{ notified: number; pushSent: number; planned?: boolean }>(`/api/admin/episodes/${id}/publish`, {});
+      setNotice(
+        result.planned
+          ? "Planned episode published. It has no source yet, so no notification was sent."
+          : `Episode published. Notified ${result.notified ?? 0} follower(s); sent ${result.pushSent ?? 0} push(es).`,
+      );
       router.refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The episode could not be published.");
@@ -203,9 +207,18 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-[0.7rem] text-[#b9b9c9]">Source
-                <select className="select mt-1 w-full" value={sourceKind} onChange={(event) => setSourceKind(event.target.value === "url" ? "url" : "upload")} data-testid="episode-source-kind">
+                <select
+                  className="select mt-1 w-full"
+                  value={sourceKind}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setSourceKind(next === "url" ? "url" : next === "none" ? "none" : "upload");
+                  }}
+                  data-testid="episode-source-kind"
+                >
                   <option value="upload">Uploaded video file</option>
                   <option value="url">External stream URL</option>
+                  <option value="none">No source yet (planned)</option>
                 </select>
               </label>
               {sourceKind === "upload" ? (
@@ -215,10 +228,14 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                     <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setVideo(event.target.files?.[0] ?? null)} data-testid="episode-video" />
                   </span>
                 </label>
-              ) : (
+              ) : sourceKind === "url" ? (
                 <label className="text-[0.7rem] text-[#b9b9c9]">External URL
-                  <input className="input mt-1 w-full" type="url" value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="https://example.com/episode.mp4" data-testid="episode-url" />
+                  <input className="input mt-1 w-full" type="url" value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="https://example.com/episode.mp4 or .m3u8" data-testid="episode-url" />
                 </label>
+              ) : (
+                <p className="self-end rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[0.68rem] leading-relaxed text-[#8b8b9e]" data-testid="episode-no-source-note">
+                  Save this planned episode now. You can publish it later; the player will show “No playable source yet.”
+                </p>
               )}
             </div>
             {sourceKind === "upload" && (
@@ -266,11 +283,15 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
               </div>
               <p className="mt-1 text-[0.68rem] text-[#8b8b9e]">{episode.description || "No episode description."}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {episode.sources.map((source) => (
-                  <span key={source.id} className="chip !px-2 !py-0.5 text-[0.6rem]">
-                    {source.kind === "upload" ? "Uploaded" : "External"} · {source.quality}
-                  </span>
-                ))}
+                {episode.sources.length === 0 ? (
+                  <span className="chip !px-2 !py-0.5 text-[0.6rem] text-[#fbbf24]">No source yet · planned</span>
+                ) : (
+                  episode.sources.map((source) => (
+                    <span key={source.id} className="chip !px-2 !py-0.5 text-[0.6rem]">
+                      {source.kind === "upload" ? "Uploaded" : "External"} · {source.quality}
+                    </span>
+                  ))
+                )}
               </div>
             </div>
           ))}

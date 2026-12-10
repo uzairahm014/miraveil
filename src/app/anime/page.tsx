@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft, ChevronRight, Clapperboard, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Play, Sparkles } from "lucide-react";
 import { all, get, json } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
 import { rowToAnime } from "@/lib/media";
 import type { Anime } from "@/lib/types";
 import AnimeCard from "@/components/AnimeCard";
@@ -87,6 +88,31 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
   const genres = [...genreSet].sort();
   const years = yearRows.map((row) => row.year);
 
+  const user = await getSessionUser();
+  const continueWatching = user
+    ? await all<{
+        anime_id: number;
+        title: string;
+        cover: string | null;
+        ref: string;
+        label: string | null;
+        position: number;
+        duration: number;
+        ep: number;
+        updated_at: string;
+      }>(
+        `SELECT a.id AS anime_id, COALESCE(a.title_english, a.title) AS title, a.cover,
+                p.ref, p.label, p.position, p.duration, p.updated_at,
+                CAST(split_part(p.ref, ':', 2) AS INTEGER) AS ep
+         FROM progress p JOIN anime a ON a.id = CAST(split_part(p.ref, ':', 1) AS INTEGER)
+         WHERE p.user_id = ? AND p.kind = 'episode' AND p.position > 0 AND p.duration > 0
+           AND p.position < p.duration * 0.9 AND a.published = 1
+           AND p.ref ~ '^[0-9]+:[0-9]+$'
+         ORDER BY p.updated_at DESC LIMIT 10`,
+        user.id,
+      )
+    : [];
+
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const nextParams = new URLSearchParams();
   for (const [key, value] of Object.entries({ q, genre, year, season, status, format, sort })) {
@@ -115,6 +141,44 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
           </p>
         </div>
       </header>
+
+      {continueWatching.length > 0 && (
+        <section className="mt-6" data-testid="continue-watching">
+          <div className="section-head">
+            <h2>Continue watching</h2>
+            <span className="inline-flex items-center gap-1 text-[0.68rem] text-[#61627a]">
+              <Play size={11} /> Your unfinished episodes
+            </span>
+          </div>
+          <div className="scroll-row">
+            {continueWatching.map((item) => {
+              const percent = Math.max(2, Math.min(100, Math.round((item.position / item.duration) * 100)));
+              return (
+                <Link
+                  key={item.ref}
+                  href={`/anime/${item.anime_id}/watch?ep=${item.ep}`}
+                  className="media-card"
+                  data-testid="continue-watching-item"
+                >
+                  <div className="poster glow-ring">
+                    {item.cover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={item.cover} alt={item.title} loading="lazy" />
+                    ) : (
+                      <div className="grid h-full place-items-center text-xs text-[#61627a]">No poster</div>
+                    )}
+                    <div className="absolute inset-x-2 bottom-2 z-[2] h-1 overflow-hidden rounded-full bg-black/60">
+                      <span className="block h-full rounded-full bg-[color:var(--t-accent-2)]" style={{ width: `${percent}%` }} />
+                    </div>
+                  </div>
+                  <div className="title line-clamp-1">{item.title}</div>
+                  <div className="sub line-clamp-1">{item.label || `Episode ${item.ep}`} · {percent}% watched</div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="mt-6">
         <Suspense fallback={<SuspenseFallback />}>

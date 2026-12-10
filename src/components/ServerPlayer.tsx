@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import Hls from "hls.js";
 import { Gauge, Play, RotateCcw, TriangleAlert } from "lucide-react";
 
 export type PlayerSource = {
@@ -39,10 +40,12 @@ export default function ServerPlayer({
   signedIn: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const lastSave = useRef(0);
   const didResume = useRef(false);
   const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
   const [sourceIndex, setSourceIndex] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
   const [current, setCurrent] = useState(0);
@@ -87,6 +90,35 @@ export default function ServerPlayer({
     setResumeNotice("");
     if (!source) return;
 
+    const isHls = /\.m3u8(?:$|[?#])/i.test(source.url);
+    if (isHls) {
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = source.url;
+        video.load();
+      } else if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90 });
+        hlsRef.current = hls;
+        hls.attachMedia(video);
+        hls.loadSource(source.url);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => setError(""));
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (!data.fatal) return;
+          setError(
+            data.type === Hls.ErrorTypes.NETWORK_ERROR
+              ? "This HLS stream could not load. Check the stream URL, its CORS rules or your connection, then retry."
+              : data.type === Hls.ErrorTypes.MEDIA_ERROR
+                ? "This HLS stream has a media error. Retry to recover the decoder."
+                : "This browser cannot play this HLS stream. Try an MP4 source or another browser.",
+          );
+        });
+      } else {
+        setError("This browser cannot play HLS streams. Try a Chrome-based browser or an MP4 source.");
+      }
+    } else {
+      video.src = source.url;
+      video.load();
+    }
+
     const onMeta = () => {
       setDuration(video.duration || 0);
       if (pendingQuality.current) {
@@ -122,10 +154,15 @@ export default function ServerPlayer({
       video.removeEventListener("pause", onPause);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+      video.removeAttribute("src");
     };
     // The event listeners belong to one source. Changing quality reattaches them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source?.url, resume, signedIn]);
+  }, [source?.url, resume, signedIn, attempt]);
 
   useEffect(() => {
     return () => save(true);
@@ -168,7 +205,6 @@ export default function ServerPlayer({
       <video
         ref={videoRef}
         className="aspect-video w-full bg-black"
-        src={source.url}
         controls
         playsInline
         preload="metadata"
@@ -209,7 +245,7 @@ export default function ServerPlayer({
             const video = videoRef.current;
             if (!video) return;
             setError("");
-            video.load();
+            setAttempt((value) => value + 1);
           }}><RotateCcw size={11} /> Retry</button>
         </div>
       )}

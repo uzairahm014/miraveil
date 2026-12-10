@@ -11,6 +11,8 @@ import {
   SORT_OPTIONS,
 } from "./queries";
 import { formatCount, mangaTitle, statusLabel, type MangaSummary } from "@/lib/manga";
+import { getSessionUser } from "@/lib/auth";
+import { all } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +83,25 @@ export default async function MangaPage({
     catalogueCount(),
   ]);
   const currentPage = Math.min(filters.page, pages);
+  const user = await getSessionUser();
+  const continueReading = user
+    ? await all<{
+        manga_id: number;
+        chapter: string | null;
+        chapter_id: string | null;
+        page: number;
+        updated_at: string;
+        title: string;
+        cover: string | null;
+      }>(
+        `SELECT p.manga_id, p.chapter, p.chapter_id, p.page, p.updated_at,
+                COALESCE(m.title_english, m.title) AS title, m.cover
+         FROM manga_progress p JOIN manga m ON m.id = p.manga_id
+         WHERE p.user_id = ? AND m.published = 1
+         ORDER BY p.updated_at DESC LIMIT 10`,
+        user.id,
+      )
+    : [];
 
   return (
     <div className="pt-4">
@@ -121,6 +142,40 @@ export default async function MangaPage({
           </div>
         </div>
       </section>
+
+      {continueReading.length > 0 && (
+        <section className="mb-6" data-testid="continue-reading">
+          <div className="section-head">
+            <h2>Continue reading</h2>
+            <span className="inline-flex items-center gap-1 text-[0.68rem] text-[#61627a]">
+              <BookOpen size={11} /> Pick up where you stopped
+            </span>
+          </div>
+          <div className="scroll-row">
+            {continueReading.map((item) => {
+              const href = `/manga/read?mangaId=${item.manga_id}${
+                item.chapter_id ? `&chapterId=${encodeURIComponent(item.chapter_id)}` : ""
+              }&title=${encodeURIComponent(item.title)}`;
+              return (
+                <Link key={item.manga_id} href={href} className="media-card" data-testid="continue-reading-item">
+                  <div className="poster glow-ring">
+                    {item.cover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={item.cover} alt={item.title} loading="lazy" />
+                    ) : (
+                      <div className="grid h-full place-items-center text-xs text-[#61627a]">No cover</div>
+                    )}
+                  </div>
+                  <div className="title line-clamp-1">{item.title}</div>
+                  <div className="sub line-clamp-1">
+                    {item.chapter || `Page ${item.page + 1}`} · page {item.page + 1}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <MangaFilters
         genres={genres}

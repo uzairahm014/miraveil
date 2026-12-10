@@ -129,8 +129,14 @@ export default function MangaReader({
         try {
           const response = await fetch("/api/manga/progress");
           if (response.ok) {
-            const data = (await response.json()) as { progress?: { manga_id: number; page: number }[] };
-            const remote = data.progress?.find((row) => row.manga_id === book.mangaId);
+            const data = (await response.json()) as {
+              progress?: { manga_id: number; chapter_id: string | null; page: number }[];
+            };
+            const remote = data.progress?.find(
+              (row) =>
+                row.manga_id === book.mangaId &&
+                (!book.chapterId || !row.chapter_id || row.chapter_id === book.chapterId),
+            );
             // The account is the source of truth, so moving backward on another
             // device also restores here. Local progress is only a fallback.
             if (remote && Number.isFinite(remote.page)) savedPage = remote.page;
@@ -251,6 +257,7 @@ export default function MangaReader({
           title: initialTitle || "Published manga",
           mangaId: initialMangaId,
           chapter: initialChapterNumber ? `Ch. ${initialChapterNumber}${initialChapterTitle ? ` · ${initialChapterTitle}` : ""}` : initialChapterTitle,
+          chapterId: initialChapterId,
           fileName: initialChapterTitle || `Chapter ${initialChapterNumber}`,
           kind: "archive",
           blob,
@@ -283,6 +290,7 @@ export default function MangaReader({
     if (!activeBook || !urls.length) return;
     const bookId = activeBook.id;
     const chapter = activeBook.chapter;
+    const chapterId = activeBook.chapterId;
     const mangaId = activeBook.mangaId;
     const timer = setTimeout(() => {
       writeLocalProgress(bookId, page, chapter);
@@ -292,7 +300,7 @@ export default function MangaReader({
         fetch("/api/manga/progress", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ mangaId, chapter, page, pages: pages.length }),
+          body: JSON.stringify({ mangaId, chapter, chapterId, page, pages: pages.length }),
         })
           .then((response) => setSaveState(response.ok ? "saved" : "local"))
           .catch(() => setSaveState("local"));

@@ -398,10 +398,12 @@ CREATE TABLE IF NOT EXISTS manga_progress (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   manga_id INTEGER NOT NULL,
   chapter TEXT,
+  chapter_id TEXT,
   page INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, manga_id)
 );
+ALTER TABLE manga_progress ADD COLUMN IF NOT EXISTS chapter_id TEXT;
 
 CREATE TABLE IF NOT EXISTS favourites (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

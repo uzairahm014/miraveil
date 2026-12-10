@@ -345,8 +345,9 @@ async function resolveSources(
   ownerId: string,
   sources: EpisodeSourceInput[],
 ): Promise<{ kind: "upload" | "url"; uploadId: string | null; url: string; quality: string }[]> {
-  if (!Array.isArray(sources) || sources.length === 0) throw new AdminError("Add one video source.");
+  if (!Array.isArray(sources)) throw new AdminError("Add a video source or save a planned episode.");
   if (sources.length > 4) throw new AdminError("An episode can have up to four source versions.");
+  if (sources.length === 0) return [];
   const resolved: { kind: "upload" | "url"; uploadId: string | null; url: string; quality: string }[] = [];
   for (const source of sources) {
     const kind = source.kind === "url" ? "url" : source.kind === "upload" ? "upload" : null;
@@ -474,7 +475,7 @@ async function markEpisodeUploadsShared(episodeId: string): Promise<void> {
 export async function publishEpisode(
   ownerId: string,
   episodeId: string,
-): Promise<{ duplicate: boolean; notified: number; pushSent: number }> {
+): Promise<{ duplicate: boolean; notified: number; pushSent: number; planned?: boolean }> {
   const episode = await get<{
     id: string;
     anime_id: number;
@@ -502,6 +503,13 @@ export async function publishEpisode(
   }
   await run("UPDATE series_episodes SET published = 1 WHERE id = ?", episodeId);
   await markEpisodeUploadsShared(episodeId);
+  const sourceCount = await get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM episode_sources WHERE episode_id = ?",
+    episodeId,
+  );
+  if (Number(sourceCount?.c ?? 0) === 0) {
+    return { duplicate: false, notified: 0, pushSent: 0, planned: true };
+  }
   return notifyNewEpisode({
     animeId: episode.anime_id,
     animeTitle: series.title_english || series.title,

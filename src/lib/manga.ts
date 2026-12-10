@@ -64,6 +64,7 @@ export type LocalBook = {
   title: string;
   mangaId: number | null;
   chapter: string;
+  chapterId?: string;
   fileName: string;
   kind: "archive" | "images";
   blob?: Blob;
