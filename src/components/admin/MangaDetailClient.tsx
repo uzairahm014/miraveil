@@ -119,16 +119,16 @@ export default function MangaDetailClient({ manga }: { manga: AdminManga }) {
         <form onSubmit={addChapter} className="mt-4 grid gap-3 rounded-2xl border border-white/[0.08] p-4" data-testid="admin-chapter-form">
           <div className="grid gap-3 sm:grid-cols-[110px_1fr]">
             <label className="text-[0.7rem] text-[#b9b9c9]">Number
-              <input className="input mt-1 w-full" type="number" min={1} value={number} onChange={(event) => setNumber(event.target.value)} />
+              <input className="input mt-1 w-full" type="number" min={1} value={number} onChange={(event) => setNumber(event.target.value)} data-testid="chapter-number" />
             </label>
             <label className="text-[0.7rem] text-[#b9b9c9]">Chapter title
-              <input className="input mt-1 w-full" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The room at the end" />
+              <input className="input mt-1 w-full" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The room at the end" data-testid="chapter-title" />
             </label>
           </div>
           <label className="text-[0.7rem] text-[#b9b9c9]">CBZ or ZIP of images
             <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-3 text-[0.7rem] text-[#8b8b9e] hover:border-white/30">
               <FileArchive size={15} /> {archive ? archive.name : "Choose a .cbz or .zip file (20 MB maximum)"}
-              <input type="file" accept=".cbz,.zip,application/zip,application/x-cbz" className="sr-only" onChange={(event) => setArchive(event.target.files?.[0] ?? null)} />
+              <input type="file" accept=".cbz,.zip,application/zip,application/x-cbz" className="sr-only" onChange={(event) => setArchive(event.target.files?.[0] ?? null)} data-testid="chapter-archive" />
             </span>
           </label>
           <p className="text-[0.64rem] leading-relaxed text-[#61627a]">

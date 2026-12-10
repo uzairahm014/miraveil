@@ -154,8 +154,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
         <p className="eyebrow">Seasons</p>
         <h2 className="display mt-1 text-2xl">Set the order</h2>
         <form onSubmit={addSeason} className="mt-3 grid gap-2 sm:grid-cols-[90px_1fr_auto]">
-          <input className="input" type="number" min={1} value={seasonNumber} onChange={(event) => setSeasonNumber(event.target.value)} aria-label="Season number" />
-          <input className="input" value={seasonTitle} onChange={(event) => setSeasonTitle(event.target.value)} placeholder="Season title" aria-label="Season title" />
+          <input className="input" type="number" min={1} value={seasonNumber} onChange={(event) => setSeasonNumber(event.target.value)} aria-label="Season number" data-testid="season-number" />
+          <input className="input" value={seasonTitle} onChange={(event) => setSeasonTitle(event.target.value)} placeholder="Season title" aria-label="Season title" data-testid="season-title" />
           <button className="btn btn-sm" disabled={Boolean(busy)} type="submit"><Plus size={12} /> Add</button>
         </form>
         {series.seasons.length === 0 ? (
@@ -182,26 +182,26 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
           <form onSubmit={addEpisode} className="mt-4 grid gap-3 rounded-2xl border border-white/[0.08] p-4" data-testid="admin-episode-form">
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-[0.7rem] text-[#b9b9c9]">Season
-                <select className="select mt-1 w-full" value={seasonId} onChange={(event) => setSeasonId(event.target.value)}>
+                <select className="select mt-1 w-full" value={seasonId} onChange={(event) => setSeasonId(event.target.value)} data-testid="episode-season">
                   {series.seasons.map((season) => <option key={season.id} value={season.id}>Season {season.number}</option>)}
                 </select>
               </label>
               <label className="text-[0.7rem] text-[#b9b9c9]">Episode number
-                <input className="input mt-1 w-full" type="number" min={1} value={episodeNumber} onChange={(event) => setEpisodeNumber(event.target.value)} />
+                <input className="input mt-1 w-full" type="number" min={1} value={episodeNumber} onChange={(event) => setEpisodeNumber(event.target.value)} data-testid="episode-number" />
               </label>
               <label className="text-[0.7rem] text-[#b9b9c9]">Runtime (minutes)
-                <input className="input mt-1 w-full" type="number" min={0} max={600} value={runtime} onChange={(event) => setRuntime(event.target.value)} />
+                <input className="input mt-1 w-full" type="number" min={0} max={600} value={runtime} onChange={(event) => setRuntime(event.target.value)} data-testid="episode-runtime" />
               </label>
             </div>
             <label className="text-[0.7rem] text-[#b9b9c9]">Title
-              <input className="input mt-1 w-full" value={episodeTitle} onChange={(event) => setEpisodeTitle(event.target.value)} placeholder="The street that remembers" required />
+              <input className="input mt-1 w-full" value={episodeTitle} onChange={(event) => setEpisodeTitle(event.target.value)} placeholder="The street that remembers" required data-testid="episode-title" />
             </label>
             <label className="text-[0.7rem] text-[#b9b9c9]">Description
-              <textarea className="input mt-1 min-h-20 w-full" value={episodeDescription} onChange={(event) => setEpisodeDescription(event.target.value)} />
+              <textarea className="input mt-1 min-h-20 w-full" value={episodeDescription} onChange={(event) => setEpisodeDescription(event.target.value)} data-testid="episode-description" />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-[0.7rem] text-[#b9b9c9]">Source
-                <select className="select mt-1 w-full" value={sourceKind} onChange={(event) => setSourceKind(event.target.value === "url" ? "url" : "upload")}>
+                <select className="select mt-1 w-full" value={sourceKind} onChange={(event) => setSourceKind(event.target.value === "url" ? "url" : "upload")} data-testid="episode-source-kind">
                   <option value="upload">Uploaded video file</option>
                   <option value="url">External stream URL</option>
                 </select>
@@ -210,28 +210,28 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                 <label className="text-[0.7rem] text-[#b9b9c9]">Video (8 MB maximum)
                   <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.68rem] text-[#8b8b9e]">
                     <Upload size={13} /> {video ? video.name : "Choose MP4, WebM or MOV"}
-                    <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setVideo(event.target.files?.[0] ?? null)} />
+                    <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setVideo(event.target.files?.[0] ?? null)} data-testid="episode-video" />
                   </span>
                 </label>
               ) : (
                 <label className="text-[0.7rem] text-[#b9b9c9]">External URL
-                  <input className="input mt-1 w-full" type="url" value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="https://example.com/episode.mp4" />
+                  <input className="input mt-1 w-full" type="url" value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="https://example.com/episode.mp4" data-testid="episode-url" />
                 </label>
               )}
             </div>
             {sourceKind === "upload" && (
               <div className="grid gap-3 rounded-xl bg-white/[0.025] p-3 sm:grid-cols-2">
                 <label className="text-[0.68rem] text-[#b9b9c9]">Quality label
-                  <input className="input mt-1 w-full" value={quality} onChange={(event) => setQuality(event.target.value)} placeholder="Original" />
+                  <input className="input mt-1 w-full" value={quality} onChange={(event) => setQuality(event.target.value)} placeholder="Original" data-testid="episode-quality" />
                 </label>
                 <label className="text-[0.68rem] text-[#b9b9c9]">Second version (optional)
                   <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
                     <Upload size={13} /> {secondVideo ? secondVideo.name : "Add another quality"}
-                    <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setSecondVideo(event.target.files?.[0] ?? null)} />
+                    <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setSecondVideo(event.target.files?.[0] ?? null)} data-testid="episode-video-2" />
                   </span>
                 </label>
                 {secondVideo && <label className="text-[0.68rem] text-[#b9b9c9]">Second quality label
-                  <input className="input mt-1 w-full" value={secondQuality} onChange={(event) => setSecondQuality(event.target.value)} />
+                  <input className="input mt-1 w-full" value={secondQuality} onChange={(event) => setSecondQuality(event.target.value)} data-testid="episode-quality-2" />
                 </label>}
               </div>
             )}
