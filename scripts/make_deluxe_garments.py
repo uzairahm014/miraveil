@@ -166,7 +166,6 @@ def build_jeans(mat_main):
             lambda p, s=side: 0.16 <= p.z <= 0.9 and p.x * s > 0.01,
             0.02,
         ))
-    parts.append(copy_body("jeans_pelvis", lambda p: 0.78 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.02))
     obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
@@ -188,12 +187,9 @@ def build_cargo(mat_main):
                 vertex.co.y *= 1.14
         leg.data.update()
         parts.append(leg)
-    parts.append(copy_body("cargo_pelvis", lambda p: 0.78 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.022))
     obj = base.finish(base.join(parts, "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
-    pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
     paint(obj, seam, lambda c: c.z <= 0.21)
-    paint(obj, pocket, lambda c: 0.52 < c.z < 0.69 and abs(c.x) > 0.09)
     return obj
 
 def build_slip(mat_main):
