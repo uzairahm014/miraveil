@@ -23,9 +23,9 @@
   {
     "name": "bottom-jeans",
     "file": "/models/garments/bottom-jeans.glb",
-    "polygons": 9168,
-    "vertices": 9545,
-    "bytes": 758276
+    "polygons": 7323,
+    "vertices": 7654,
+    "bytes": 637228
   },
   {
     "name": "bottom-skirt",
@@ -86,16 +86,16 @@
   {
     "name": "bottom-cargo",
     "file": "/models/garments/bottom-cargo.glb",
-    "polygons": 9552,
-    "vertices": 9941,
-    "bytes": 784312
+    "polygons": 7675,
+    "vertices": 8018,
+    "bytes": 661008
   },
   {
     "name": "dress-slip",
     "file": "/models/garments/dress-slip.glb",
     "polygons": 11710,
     "vertices": 11971,
-    "bytes": 903012
+    "bytes": 902804
   },
   {
     "name": "shoes-loafers",
