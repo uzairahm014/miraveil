@@ -25,8 +25,15 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const row = await get("SELECT title, title_english, description FROM anime WHERE id = ?", Number(id));
+  const row = await get<{ title: string; title_english: string | null; description: string | null; origin: string | null; owner_id: string | null; published: number }>(
+    "SELECT title, title_english, description, origin, owner_id, published FROM anime WHERE id = ?",
+    Number(id),
+  );
   if (!row) return { title: "Anime" };
+  if (row.origin === "admin" && Number(row.published) !== 1) {
+    const user = await getSessionUser();
+    if (!user || user.id !== row.owner_id) return { title: "Anime", robots: { index: false, follow: false } };
+  }
   return {
     title: String(row.title_english || row.title),
     description: String(row.description ?? "").slice(0, 160),

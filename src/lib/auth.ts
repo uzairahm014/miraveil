@@ -34,7 +34,7 @@ export function verifyPassword(password: string, stored: string): boolean {
   return test.length === known.length && crypto.timingSafeEqual(test, known);
 }
 
-export async function createSession(userId: string): Promise<string> {
+export async function createSession(userId: string, role = "member"): Promise<string> {
   const token = crypto.randomBytes(32).toString("hex");
   const now = new Date();
   const expires = new Date(now.getTime() + MAX_AGE * 1000);
@@ -46,13 +46,19 @@ export async function createSession(userId: string): Promise<string> {
     expires.toISOString(),
   );
   const jar = await cookies();
-  jar.set(COOKIE, token, {
+  const cookieOptions = {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: MAX_AGE,
-  });
+  };
+  jar.set(COOKIE, token, cookieOptions);
+  const secret = process.env.AFTERHOUR_SECRET ?? "";
+  if (secret) {
+    const signature = crypto.createHmac("sha256", secret).update(`role:${role}`).digest("hex");
+    jar.set("ah_role", `${role}.${signature}`, cookieOptions);
+  }
   return token;
 }
 
@@ -61,6 +67,7 @@ export async function destroySession() {
   const token = jar.get(COOKIE)?.value;
   if (token) await run("DELETE FROM sessions WHERE token = ?", token);
   jar.delete(COOKIE);
+  jar.delete("ah_role");
 }
 
 export async function getSessionUser(): Promise<User | null> {

@@ -87,7 +87,7 @@ export default function ServerPlayer({
 
     const onMeta = () => {
       setDuration(video.duration || 0);
-      if (resume > 10 && video.duration > resume + 15) {
+      if (resume > 1 && video.duration > resume + 0.5) {
         video.currentTime = resume;
         setCurrent(resume);
         setResumeNotice(`Resumed from ${fmt(resume)}.`);

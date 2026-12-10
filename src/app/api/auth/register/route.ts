@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       [uid("pt_"), id, "Starter balance for the room shop", id, startedAt],
     );
   });
-  await createSession(id);
+  await createSession(id, "member");
   await advanceLaunchPhase();
 
   const user = await get<User>("SELECT * FROM users WHERE id = ?", id);

@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       const teamId = await ensureTeamAccount();
       const owner = await get<User>("SELECT * FROM users WHERE id = ?", teamId);
       if (!owner) return NextResponse.json({ error: "The owner account is not ready." }, { status: 503 });
-      await createSession(owner.id);
+      await createSession(owner.id, owner.role);
       return NextResponse.json({ user: publicUser(owner) });
     }
   }
@@ -36,6 +36,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
 
-  await createSession(user.id);
+  await createSession(user.id, user.role);
   return NextResponse.json({ user: publicUser(user) });
 }

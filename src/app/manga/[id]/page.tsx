@@ -17,6 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const { id } = await params;
   const manga = await getManga(Number(id));
   if (!manga) return { title: "Manga not found" };
+  if (manga.origin === "admin" && !manga.published) {
+    const user = await getSessionUser();
+    const owner = user
+      ? await get<{ owner_id: string | null }>("SELECT owner_id FROM manga WHERE id = ?", manga.id)
+      : undefined;
+    if (!owner || owner.owner_id !== user?.id) return { title: "Manga", robots: { index: false, follow: false } };
+  }
   return {
     title: mangaTitle(manga),
     description: (manga.description ?? "").slice(0, 155),
