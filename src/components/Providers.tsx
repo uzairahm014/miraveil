@@ -63,6 +63,7 @@ function applyVars(theme: ThemeConfig) {
 function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeConfig>(THEME_PRESETS[0]);
   const [videoBroken, setVideoBroken] = useState(false);
+  const themeTouched = useRef(false);
 
   useEffect(() => {
     setVideoBroken(false);
@@ -83,6 +84,26 @@ function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/theme")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { theme?: ThemeConfig | null } | null) => {
+        if (!active || themeTouched.current || !data?.theme?.accent) return;
+        setThemeState(data.theme);
+        applyVars(data.theme);
+        try {
+          localStorage.setItem("miraveil.theme", JSON.stringify(data.theme));
+        } catch {
+          /* storage can be full or blocked */
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const persist = useCallback((next: ThemeConfig) => {
     try {
       localStorage.setItem("miraveil.theme", JSON.stringify(next));
@@ -98,6 +119,7 @@ function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback(
     (next: ThemeConfig) => {
+      themeTouched.current = true;
       setThemeState(next);
       applyVars(next);
       persist(next);
@@ -114,6 +136,7 @@ function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   const reset = useCallback(() => {
+    themeTouched.current = true;
     setThemeState(THEME_PRESETS[0]);
     applyVars(THEME_PRESETS[0]);
     localStorage.removeItem("miraveil.theme");
@@ -172,6 +195,10 @@ type PlayerValue = {
   volume: number;
   repeat: boolean;
   shuffle: boolean;
+  queue: Track[];
+  enqueue: (track: Track) => void;
+  removeQueued: (index: number) => void;
+  clearQueue: () => void;
   play: (track: Track) => void;
   toggle: () => void;
   next: () => void;
@@ -190,11 +217,14 @@ const PlayerContext = createContext<PlayerValue | null>(null);
 
 function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const nextRef = useRef<() => void>(() => {});
+  const repeatRef = useRef(false);
   const [current, setCurrent] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolumeState] = useState(0.7);
   const [repeat, setRepeat] = useState(false);
   const [shuffle, setShuffle] = useState(false);
+  const [queue, setQueue] = useState<Track[]>([]);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -207,11 +237,11 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     const onTime = () => setProgress(audio.currentTime);
     const onMeta = () => setDuration(audio.duration || 0);
     const onEnd = () => {
-      if (repeat) {
+      if (repeatRef.current) {
         audio.currentTime = 0;
         void audio.play();
       } else {
-        setPlaying(false);
+        nextRef.current();
       }
     };
     audio.addEventListener("timeupdate", onTime);
@@ -225,7 +255,7 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       audioRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repeat]);
+  }, []);
 
   const play = useCallback(
     (track: Track) => {
@@ -274,8 +304,29 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     [current, play, shuffle],
   );
 
-  const next = useCallback(() => step(1), [step]);
+  const next = useCallback(() => {
+    if (queue.length) {
+      const [queued, ...rest] = queue;
+      setQueue(rest);
+      play(queued);
+      return;
+    }
+    step(1);
+  }, [queue, play, step]);
   const prev = useCallback(() => step(-1), [step]);
+  useEffect(() => {
+    nextRef.current = next;
+  }, [next]);
+  useEffect(() => {
+    repeatRef.current = repeat;
+  }, [repeat]);
+  const enqueue = useCallback((track: Track) => {
+    setQueue((existing) => [...existing, track]);
+  }, []);
+  const removeQueued = useCallback((index: number) => {
+    setQueue((existing) => existing.filter((_, position) => position !== index));
+  }, []);
+  const clearQueue = useCallback(() => setQueue([]), []);
 
   const seek = useCallback((seconds: number) => {
     if (audioRef.current) audioRef.current.currentTime = seconds;
@@ -307,6 +358,10 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       volume,
       repeat,
       shuffle,
+      queue,
+      enqueue,
+      removeQueued,
+      clearQueue,
       play,
       toggle,
       next,
@@ -320,7 +375,7 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       expanded,
       setExpanded,
     }),
-    [current, playing, volume, repeat, shuffle, play, toggle, next, prev, seek, setVolume, progress, duration, expanded],
+    [current, playing, volume, repeat, shuffle, queue, enqueue, removeQueued, clearQueue, play, toggle, next, prev, seek, setVolume, progress, duration, expanded],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

@@ -11,8 +11,8 @@ export type VrmMotion = "idle" | "walk" | "sit" | "sleep" | "eat" | "window" | "
 
 const MOTION_CYCLE: { state: VrmMotion; duration: number; x: number; z: number }[] = [
   { state: "idle", duration: 4, x: 0, z: 0 },
-  { state: "walk", duration: 2.4, x: 0.3, z: -0.3 },
-  { state: "window", duration: 5, x: 0.3, z: -0.3 },
+  { state: "walk", duration: 2.4, x: 0.65, z: -1.25 },
+  { state: "window", duration: 5, x: 0.65, z: -1.25 },
   { state: "walk", duration: 2.4, x: -0.3, z: -0.3 },
   { state: "eat", duration: 5, x: -0.3, z: -0.3 },
   { state: "walk", duration: 2.4, x: -0.45, z: -0.55 },
@@ -302,6 +302,7 @@ export default function VrmStage({
     let frame = 0;
     let blinkAt = performance.now() + 2500;
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
+    const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
@@ -589,9 +590,18 @@ export default function VrmStage({
     );
     pillow.position.set(1.55, 0.54, -1.68);
     fixedFurniture.add(pillow);
+    const blanketGeometry = new THREE.PlaneGeometry(1.25, 1.8, 16, 22);
+    blanketGeometry.rotateX(-Math.PI / 2);
+    const blanketPositions = blanketGeometry.attributes.position;
+    for (let index = 0; index < blanketPositions.count; index++) {
+      const x = blanketPositions.getX(index);
+      const z = blanketPositions.getZ(index);
+      blanketPositions.setY(index, Math.cos((x / 1.25) * Math.PI) * 0.1 + Math.sin(z * 7) * 0.008);
+    }
+    blanketGeometry.computeVertexNormals();
     const blanket = new THREE.Mesh(
-      new THREE.BoxGeometry(1.28, 0.08, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x7c5f9e, roughness: 0.98 }),
+      blanketGeometry,
+      new THREE.MeshStandardMaterial({ color: 0x7c5f9e, roughness: 0.98, side: THREE.DoubleSide }),
     );
     blanket.position.set(1.55, 0.52, -0.7);
     blanket.name = "fixed-blanket";
@@ -718,6 +728,7 @@ export default function VrmStage({
     const outfitMaterial = new THREE.MeshStandardMaterial({ color: 0x3b2a5a, roughness: 0.72, side: THREE.DoubleSide });
     const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
     const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x17121f, roughness: 0.45 });
+    const legCoverMaterial = new THREE.MeshStandardMaterial({ color: 0xf1cdb8, roughness: 0.8 });
     const hairGroups: Record<string, THREE.Group> = {};
     const outfitGroups: Record<string, THREE.Group> = {};
     const makeHair = (style: string) => {
@@ -839,15 +850,32 @@ export default function VrmStage({
     for (const group of [leftShoe, rightShoe]) {
       const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), shoeMaterial);
       shoe.scale.set(0.85, 0.55, 1.5);
-      shoe.position.set(0, -0.025, 0.075);
+      shoe.position.set(0, 0.015, 0.13);
       group.add(shoe);
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.25), shoeMaterial);
-      sole.position.set(0, -0.075, 0.075);
+      sole.position.set(0, 0.0, 0.13);
       group.add(sole);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.32), shoeMaterial);
+      foot.position.set(0, 0.05, 0.16);
+      group.add(foot);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), shoeMaterial);
+      toe.scale.set(0.95, 0.55, 1.2);
+      toe.position.set(0, 0.045, 0.3);
+      group.add(toe);
       const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.25, 12), shoeMaterial);
-      boot.position.set(0, 0.075, 0.005);
+      boot.position.set(0, 0.1, 0.005);
       group.add(boot);
       bootMeshes.push(boot);
+      // The bundled VRoid bodies paint lace boots into the body texture, so a
+      // shoe mesh alone cannot cover them. A fitted shin cover hides that
+      // texture and reads as a sock or boot shaft.
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.076, 0.5, 14), legCoverMaterial);
+      shin.position.set(0, 0.25, 0.005);
+      group.add(shin);
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.009, 6, 16), legCoverMaterial);
+      cuff.position.set(0, 0.49, 0.005);
+      cuff.rotation.x = Math.PI / 2;
+      group.add(cuff);
       group.visible = false;
       scene.add(group);
     }
@@ -981,18 +1009,25 @@ export default function VrmStage({
           }
           if (object instanceof THREE.Mesh) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
-            const names = materials.map((material) => material.name ?? "");
             const meshName = object.name ?? "";
-            const part = /hair/i.test(meshName) || names.some((name) => /_?hair/i.test(name))
-              ? "hair"
-              : names.some((name) => /tops/i.test(name))
-                ? "tops"
-                : names.some((name) => /bottoms|skirt|pants|shorts/i.test(name))
-                  ? "bottoms"
-                  : names.some((name) => /shoes/i.test(name))
-                    ? "shoes"
-                    : null;
-            if (part) baseWardrobe.push({ mesh: object, part });
+            const meshPart = /hair/i.test(meshName) ? "hair" : null;
+            if (meshPart) baseWardrobe.push({ mesh: object, part: meshPart });
+            // VRoid avatars often pack body, top, bottom and shoes into one
+            // skinned mesh with separate material groups. Hiding the mesh would
+            // hide the body, so hide the clothing material groups instead.
+            for (const material of materials) {
+              const name = material.name ?? "";
+              const part = /_?hair/i.test(name)
+                ? "hair"
+                : /tops/i.test(name)
+                  ? "tops"
+                  : /bottoms|skirt|pants|shorts/i.test(name)
+                    ? "bottoms"
+                    : /shoes|socks?|stockings?|boots?/i.test(name)
+                      ? "shoes"
+                      : null;
+              if (part) baseMaterials.push({ material, part });
+            }
           }
         });
         scene.add(vrm.scene);
@@ -1084,6 +1119,8 @@ export default function VrmStage({
     let baseX = 0;
     let baseY = 0;
     let baseZ = 0;
+    let baseRotationY = 0;
+    let userRotationY = 0;
 
     const aimBone = (bone: THREE.Object3D | null, child: THREE.Object3D | null, desired: THREE.Vector3) => {
       if (!bone || !child || !bone.parent) return;
@@ -1112,6 +1149,7 @@ export default function VrmStage({
           baseX = vrm.scene.position.x;
           baseY = vrm.scene.position.y;
           baseZ = vrm.scene.position.z;
+          baseRotationY = vrm.scene.rotation.y;
           baseCaptured = true;
           motionStarted = now;
         }
@@ -1119,7 +1157,8 @@ export default function VrmStage({
           forcedSent = true;
           motionCallbackRef.current?.(forcedMotion);
         }
-        const step = MOTION_CYCLE[motionIndex];
+        const forcedStep = forcedMotion ? MOTION_CYCLE.find((item) => item.state === forcedMotion) : undefined;
+        const step = forcedMotion ? (forcedStep ?? MOTION_CYCLE[0]) : MOTION_CYCLE[motionIndex];
         if (!forcedMotion && (now - motionStarted) / 1000 >= step.duration) {
           motionIndex = (motionIndex + 1) % MOTION_CYCLE.length;
           motionStarted = now;
@@ -1144,6 +1183,8 @@ export default function VrmStage({
         const bodyY = sleeping ? 0.66 : sitting ? -0.42 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
+        const facing = baseRotationY + userRotationY + (atWindow ? Math.PI : 0);
+        vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
         phoneProp.visible = phoning;
         if (phoning && rightHandNode) {
           rightHandNode.getWorldPosition(phoneProp.position);
@@ -1210,6 +1251,18 @@ export default function VrmStage({
             (entry.part === "shoes" && activeShoes === "original");
           entry.mesh.visible = sleeping || natural;
         }
+        for (const entry of baseMaterials) {
+          if (entry.part === "tops" || entry.part === "bottoms") {
+            // Keep the base layer under the overlay so the shoulders and waist
+            // never open into a gap. The custom garment sits on top.
+            entry.material.visible = true;
+            continue;
+          }
+          const natural =
+            (entry.part === "hair" && activeHair === "original") ||
+            (entry.part === "shoes" && activeShoes === "original");
+          entry.material.visible = sleeping || natural;
+        }
         const wearingShoes = activeShoes === "sneakers" || activeShoes === "boots";
         leftShoe.visible = !sleeping && wearingShoes;
         rightShoe.visible = !sleeping && wearingShoes;
@@ -1230,7 +1283,8 @@ export default function VrmStage({
         }
         hairMaterial.color.set(appearanceRef.current?.hairColor ?? "#2a2033");
         outfitMaterial.color.set(appearanceRef.current?.outfitColor ?? "#3b2a5a");
-        shoeMaterial.color.set(activeShoes === "boots" ? "#2a1c33" : "#17121f");
+        shoeMaterial.color.set(activeShoes === "boots" ? "#2a1c33" : "#d7d2e8");
+        legCoverMaterial.color.set(activeShoes === "boots" ? "#2a1c33" : "#f1cdb8");
         if (spineNode && !spineBase) spineBase = { x: spineNode.rotation.x, y: spineNode.rotation.y, z: spineNode.rotation.z };
         if (spineNode && spineBase) {
           spineNode.rotation.z = spineBase.z + Math.sin(now / 3200) * 0.012;
@@ -1344,26 +1398,26 @@ export default function VrmStage({
             blanketHome = { x: bedBlanket.position.x, y: bedBlanket.position.y, z: bedBlanket.position.z, rx: bedBlanket.rotation.x };
           }
           const blanketX = sleeping ? 1.55 : blanketHome.x;
-          const blanketY = sleeping ? 0.7 : blanketHome.y;
+          const blanketY = sleeping ? 0.78 : blanketHome.y;
           // Her head rests at the pillow (z -1.68). The blanket starts below it
           // and covers the torso and legs, instead of only the foot end.
-          const blanketZ = sleeping ? -0.7 : blanketHome.z;
+          const blanketZ = sleeping ? -0.3 : blanketHome.z;
           bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
           bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
           bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);
           bedBlanket.rotation.x = THREE.MathUtils.lerp(bedBlanket.rotation.x, sleeping ? 0 : blanketHome.rx, 0.06);
-          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 1.3 : 1, 0.06);
-          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.65 : 1, 0.06);
-          bedBlanket.scale.y = THREE.MathUtils.lerp(bedBlanket.scale.y, sleeping ? 0.45 : 1, 0.06);
+          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 1.02 : 1, 0.06);
+          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.96 : 1, 0.06);
+          bedBlanket.scale.y = THREE.MathUtils.lerp(bedBlanket.scale.y, sleeping ? 1 : 1, 0.06);
         }
 
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
-        const focusX = sleeping ? 1.55 : 0;
-        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : 0, 0.05);
-        camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : 3.4, 0.05);
+        const focusX = sleeping ? 1.55 : atWindow ? 0.8 : 0;
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : atWindow ? 0.7 : 0, 0.05);
+        camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
         camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
-        camera.lookAt(focusX, sleeping ? 0.55 : 0.9, sleeping ? -1.0 : 0);
+        camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : atWindow ? -1.2 : 0);
 
         const manager = vrm.expressionManager;
         if (manager) {
@@ -1437,7 +1491,7 @@ export default function VrmStage({
       if (!dragging || !vrmRef.current) return;
       const delta = (event.clientX - lastX) / 180;
       lastX = event.clientX;
-      vrmRef.current.scene.rotation.y += delta;
+      userRotationY += delta;
     };
     const up = () => {
       dragging = false;

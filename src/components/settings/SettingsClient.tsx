@@ -349,7 +349,10 @@ export default function SettingsClient({
                     <button
                       key={item.id}
                       onClick={() => {
-                        if (!item.video_url) return;
+                        if (!item.video_url || !/^(https?:\/\/|\/)/i.test(item.video_url)) {
+                          message("This live wallpaper has no playable video yet.");
+                          return;
+                        }
                         setTheme({ ...theme, wallpaper: item.video_url, wallpaperKind: "video" });
                         message(`${item.title} is now your live background.`);
                       }}

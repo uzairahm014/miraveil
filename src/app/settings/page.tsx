@@ -24,11 +24,19 @@ export default async function SettingsPage() {
         )
       : Promise.resolve([]),
   ]);
+  // Imported rows can contain the word "video" instead of a playable URL.
+  const playableLive = live.filter((item) => /^(https?:\/\/|\/)/i.test(item.video_url ?? ""));
+  const builtInLive = {
+    id: "miraveil-drift",
+    title: "Miraveil Drift",
+    thumb_url: "/wallpapers/static/silver-rooftop.jpg",
+    video_url: "/wallpapers/live/miraveil-drift.mp4",
+  };
   return (
     <SettingsClient
       user={user ? publicUser(user) : null}
       stills={stills}
-      live={live}
+      live={[builtInLive, ...playableLive.filter((item) => item.id !== builtInLive.id)]}
       own={own}
       growth={growth}
     />

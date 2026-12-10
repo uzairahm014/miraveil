@@ -7,6 +7,7 @@ import {
   Disc3,
   Heart,
   ListMusic,
+  ListPlus,
   Pause,
   Play,
   Plus,
@@ -135,6 +136,10 @@ export default function MusicPage() {
     repeat,
     setRepeat,
     seek,
+    queue,
+    enqueue,
+    removeQueued,
+    clearQueue,
   } = player;
 
   const [tab, setTab] = useState<Tab>("tracks");
@@ -564,7 +569,7 @@ export default function MusicPage() {
                       <span className="chip hidden text-[0.6rem] sm:inline-flex">{track.mood}</span>
                       <span className="hidden w-12 text-right text-[0.66rem] tabular-nums text-[#61627a] md:block">{track.bpm}</span>
                       <span className="w-10 text-right text-[0.66rem] tabular-nums text-[#61627a]">{fmt(track.duration)}</span>
-                      <div className="flex w-16 items-center justify-end gap-0.5">
+                      <div className="flex w-24 items-center justify-end gap-0.5">
                         <button
                           className="icon-btn h-7 w-7 border-0"
                           onClick={() => toggleFavourite(track.id)}
@@ -572,6 +577,14 @@ export default function MusicPage() {
                           aria-pressed={favourites.includes(track.id)}
                         >
                           <Heart size={12} fill={favourites.includes(track.id) ? "currentColor" : "none"} className={favourites.includes(track.id) ? "text-[#fb7185]" : ""} />
+                        </button>
+                        <button
+                          className="icon-btn h-7 w-7 border-0"
+                          onClick={() => enqueue(track)}
+                          aria-label="Add to queue"
+                          title="Add to queue"
+                        >
+                          <ListPlus size={13} />
                         </button>
                         <button
                           className="icon-btn h-7 w-7 border-0"
@@ -627,22 +640,40 @@ export default function MusicPage() {
 
         <aside className="space-y-4">
           <section className="panel p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="eyebrow">Up next</h2>
-              <span className="text-[0.62rem] text-[#61627a]">Station order</span>
+              {queue.length > 0 ? (
+                <button onClick={clearQueue} className="text-[0.62rem] text-[#8b8b9e] hover:text-white">
+                  Clear queue
+                </button>
+              ) : (
+                <span className="text-[0.62rem] text-[#61627a]">Station order</span>
+              )}
             </div>
             <div className="mt-3 space-y-2">
-              {upcoming.map((track) => (
-                <button key={track.id} onClick={() => play(track)} className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-white/[0.05]">
-                  <Art track={track} index={indexOf.get(track.id) ?? 0} size={32} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[0.75rem]">{track.title}</span>
-                    <span className="block text-[0.62rem] text-[#61627a]">{track.mood}</span>
-                  </span>
-                </button>
+              {(queue.length ? queue : upcoming).map((track, position) => (
+                <div key={`${track.id}-${position}`} className="flex items-center gap-1 rounded-lg hover:bg-white/[0.05]">
+                  <button onClick={() => play(track)} className="flex min-w-0 flex-1 items-center gap-2.5 p-1.5 text-left">
+                    <Art track={track} index={indexOf.get(track.id) ?? 0} size={32} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.75rem]">{track.title}</span>
+                      <span className="block text-[0.62rem] text-[#61627a]">{track.mood}</span>
+                    </span>
+                  </button>
+                  {queue.length > 0 && (
+                    <button
+                      className="icon-btn mr-1 h-7 w-7 border-0"
+                      onClick={() => removeQueued(position)}
+                      aria-label={`Remove ${track.title} from queue`}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
               ))}
-              {upcoming.length === 0 && <p className="text-[0.72rem] text-[#8b8b9e]">The queue is empty.</p>}
+              {(queue.length ? queue : upcoming).length === 0 && <p className="text-[0.72rem] text-[#8b8b9e]">The queue is empty.</p>}
             </div>
+            {queue.length > 0 && <p className="mt-2 text-[0.6rem] text-[#61627a]">Queued tracks play before station order.</p>}
           </section>
 
           <section className="panel p-4">
