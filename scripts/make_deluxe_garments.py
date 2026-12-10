@@ -164,7 +164,7 @@ def build_jeans(mat_main):
     for side in (-1, 1):
         legs.append(loft(
             f"jeans_leg_under_{side}",
-            [(0.18, 0.075, 0.075, side * 0.07, 0), (0.4, 0.08, 0.08, side * 0.07, 0), (0.65, 0.085, 0.085, side * 0.07, 0), (0.9, 0.1, 0.1, side * 0.07, 0)],
+            [(0.18, 0.11, 0.11, side * 0.07, 0), (0.4, 0.115, 0.115, side * 0.07, 0), (0.65, 0.12, 0.12, side * 0.07, 0), (0.9, 0.125, 0.125, side * 0.07, 0)],
             segments=24,
         ))
     obj = base.finish(base.join([lower] + legs, "bottom-jeans"), mat_main, 0.003, 1)
@@ -186,7 +186,7 @@ def build_cargo(mat_main):
     for side in (-1, 1):
         legs.append(loft(
             f"cargo_leg_under_{side}",
-            [(0.18, 0.08, 0.08, side * 0.07, 0), (0.4, 0.085, 0.085, side * 0.07, 0), (0.65, 0.09, 0.09, side * 0.07, 0), (0.9, 0.1, 0.1, side * 0.07, 0)],
+            [(0.18, 0.115, 0.115, side * 0.07, 0), (0.4, 0.12, 0.12, side * 0.07, 0), (0.65, 0.125, 0.125, side * 0.07, 0), (0.9, 0.13, 0.13, side * 0.07, 0)],
             segments=24,
         ))
     obj = base.finish(base.join([lower] + legs, "bottom-cargo"), mat_main, 0.003, 1)
@@ -228,7 +228,7 @@ def build_boots(mat_main):
     for side in (-1, 1):
         parts.append(loft(
             f"boot_shaft_{side}",
-            [(0.15, 0.095, 0.095, side * 0.04, 0), (0.3, 0.095, 0.095, side * 0.04, 0), (0.45, 0.1, 0.1, side * 0.04, 0), (0.52, 0.105, 0.105, side * 0.04, 0)],
+            [(0.15, 0.12, 0.12, side * 0.04, 0), (0.3, 0.12, 0.12, side * 0.04, 0), (0.45, 0.125, 0.125, side * 0.04, 0), (0.52, 0.13, 0.13, side * 0.04, 0)],
             segments=24,
         ))
     obj = base.finish(base.join(parts, "shoes-boots"), mat_main, 0.003, 1)
