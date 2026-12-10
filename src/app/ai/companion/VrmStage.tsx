@@ -338,11 +338,20 @@ export default function VrmStage({
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const bodyMaterials: { material: THREE.MeshStandardMaterial; map: THREE.Texture | null; color: THREE.Color }[] = [];
+    const shoeGroups = new Map<THREE.Mesh, { groups: { start: number; count: number; materialIndex?: number }[]; indices: number[] }>();
     const garmentRoot = new THREE.Group();
     garmentRoot.name = "garment-root";
     const garmentCache = new Map<string, THREE.Group>();
     const garmentSkins = new Map<string, THREE.Bone[]>();
     const garmentPending = new Set<string>();
+    let sleepBlanket: THREE.Group | null = null;
+    new GLTFLoader().load("/models/garments/sleep-blanket.glb", (gltf) => {
+      if (disposed) return;
+      sleepBlanket = gltf.scene;
+      sleepBlanket.visible = false;
+      sleepBlanket.position.set(1.55, 0.55, -0.1);
+      scene.add(sleepBlanket);
+    });
     const loadGarment = (key: string, url: string) => {
       if (garmentCache.has(key) || garmentPending.has(key)) return;
       garmentPending.add(key);
@@ -379,6 +388,15 @@ export default function VrmStage({
     };
     const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
+    const legCovers = new THREE.Group();
+    const legCoverMaterial = new THREE.MeshStandardMaterial({ color: "#f2d6c8", roughness: 0.85 });
+    for (const side of [-1, 1]) {
+      const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.5, 16), legCoverMaterial);
+      cover.position.set(side * 0.1, 0.3, 0);
+      legCovers.add(cover);
+    }
+    legCovers.visible = false;
+    scene.add(legCovers);
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
     camera.position.set(0, 1.15, 3.4);
     camera.lookAt(0, 0.9, 0);
@@ -1061,6 +1079,10 @@ export default function VrmStage({
           if (object instanceof THREE.Mesh) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
             const meshName = object.name ?? "";
+            if (Array.isArray(object.material)) {
+              const shoeIndices = object.material.map((material, index) => (/shoe|boot|lace/i.test(material.name || "") ? index : -1)).filter((index) => index >= 0);
+              if (shoeIndices.length) shoeGroups.set(object, { groups: object.geometry.groups.map((group: { start: number; count: number; materialIndex?: number }) => ({ ...group })), indices: shoeIndices });
+            }
             let meshPart: "hair" | "tops" | "bottoms" | "shoes" | null = /hair/i.test(meshName) ? "hair" : null;
             // VRoid avatars often pack body, top, bottom and shoes into one
             // skinned mesh with separate material groups. Hide the material
@@ -1175,6 +1197,7 @@ export default function VrmStage({
         ? (new URLSearchParams(window.location.search).get("motion") as VrmMotion | null)
         : null;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
+    const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     let baseCaptured = false;
     let forcedSent = false;
     let blanketHome: { x: number; y: number; z: number; rx: number } | null = null;
@@ -1245,7 +1268,7 @@ export default function VrmStage({
         const bodyY = sleeping ? 0.66 : sitting ? -0.48 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
-        const facing = baseRotationY + userRotationY + (atWindow ? Math.PI : 0);
+        const facing = frontView ? Math.PI : baseRotationY + userRotationY + (atWindow ? Math.PI : 0);
         vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
         garmentRoot.position.copy(vrm.scene.position);
         garmentRoot.rotation.set(vrm.scene.rotation.x, vrm.scene.rotation.y - baseRotationY, vrm.scene.rotation.z);
@@ -1329,7 +1352,7 @@ export default function VrmStage({
         const hideBaseTop = showDress || showTop;
         const hideBaseBottom = showDress || showBottom;
         const hideBaseHair = activeHair !== "original";
-        const hideBaseShoes = activeShoes !== "original";
+        const hideBaseShoes = activeShoes !== "original" || showDress || showBottom;
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
         const clearBodyTexture = hideBaseShoes || hideBaseTop || hideBaseBottom || showDress;
@@ -1342,6 +1365,9 @@ export default function VrmStage({
             entry.material.color.copy(entry.color);
           }
           entry.material.needsUpdate = true;
+        }
+        for (const [mesh, entry] of shoeGroups) {
+          mesh.geometry.groups = hideBaseShoes ? entry.groups.filter((group) => !entry.indices.includes(group.materialIndex ?? 0)) : entry.groups;
         }
         if (hideBaseShoes) {
           vrm.scene.traverse((object) => {
@@ -1362,7 +1388,7 @@ export default function VrmStage({
         }
         if (hideBaseHair) {
           vrm.scene.traverse((object) => {
-            if (object instanceof THREE.Mesh && /Hair001/i.test(object.name)) object.visible = false;
+            if (object instanceof THREE.Mesh && (/hair/i.test(object.name) || (Array.isArray(object.material) ? object.material.some((m) => /hair/i.test(m.name || "")) : /hair/i.test(object.material?.name || "")))) object.visible = false;
           });
         }
         for (const entry of baseMaterials) {
@@ -1374,6 +1400,7 @@ export default function VrmStage({
               (entry.part === "bottoms" && !hideBaseBottom) ||
               (entry.part === "shoes" && !hideBaseShoes);
           entry.material.visible = sleeping || natural;
+          if (entry.part === "shoes") (entry.material as THREE.MeshStandardMaterial).colorWrite = sleeping || natural;
         }
         hairMaterial.color.set(appearanceRef.current?.hairColor ?? "#2a2033");
         outfitMaterial.color.set(appearanceRef.current?.outfitColor ?? "#3b2a5a");
@@ -1435,6 +1462,20 @@ export default function VrmStage({
             0.12,
           );
         }
+        if (sitting && leftArmNode && leftArmBase) {
+          leftArmNode.rotation.x = THREE.MathUtils.lerp(leftArmNode.rotation.x, leftArmBase.x - 0.95, 0.1);
+          leftArmNode.rotation.z = THREE.MathUtils.lerp(leftArmNode.rotation.z, leftArmBase.z + 0.25, 0.1);
+        }
+        if (sitting && rightArmNode && rightArmBase) {
+          rightArmNode.rotation.x = THREE.MathUtils.lerp(rightArmNode.rotation.x, rightArmBase.x - 0.95, 0.1);
+          rightArmNode.rotation.z = THREE.MathUtils.lerp(rightArmNode.rotation.z, rightArmBase.z - 0.25, 0.1);
+        }
+        if (sitting && leftLowerNode && leftLowerBase) {
+          leftLowerNode.rotation.x = THREE.MathUtils.lerp(leftLowerNode.rotation.x, leftLowerBase.x - 1.1, 0.1);
+        }
+        if (sitting && rightLowerNode && rightLowerBase) {
+          rightLowerNode.rotation.x = THREE.MathUtils.lerp(rightLowerNode.rotation.x, rightLowerBase.x - 1.1, 0.1);
+        }
         if (eating && leftArmNode && leftArmBase) {
           leftArmNode.rotation.x = THREE.MathUtils.lerp(leftArmNode.rotation.x, leftArmBase.x - 0.75, 0.1);
           leftArmNode.rotation.z = THREE.MathUtils.lerp(leftArmNode.rotation.z, leftArmBase.z, 0.1);
@@ -1484,8 +1525,11 @@ export default function VrmStage({
         }
 
 
+        if (sleepBlanket) sleepBlanket.visible = sleeping;
+        legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         const bedBlanket = room.getObjectByName("fixed-blanket") as THREE.Mesh | null;
         if (bedBlanket) {
+          bedBlanket.visible = false;
           if (!blanketHome) {
             blanketHome = { x: bedBlanket.position.x, y: bedBlanket.position.y, z: bedBlanket.position.z, rx: bedBlanket.rotation.x };
           }
