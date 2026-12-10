@@ -82,7 +82,7 @@ async function main() {
     "/signup",
     "/does-not-exist",
   ]) {
-    const expected = route === "/does-not-exist" ? 404 : route === "/login" || route === "/signup" ? [200, 307] : 200;
+    const expected = route === "/does-not-exist" ? 404 : route === "/login" || route === "/signup" ? 307 : 200;
     await check(route, route, expected);
   }
 
