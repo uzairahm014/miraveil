@@ -1,0 +1,79 @@
+[
+  {
+    "name": "top-tee",
+    "file": "/models/garments/top-tee.glb",
+    "polygons": 10128,
+    "vertices": 10140,
+    "bytes": 645340
+  },
+  {
+    "name": "top-hoodie",
+    "file": "/models/garments/top-hoodie.glb",
+    "polygons": 11936,
+    "vertices": 11964,
+    "bytes": 724080
+  },
+  {
+    "name": "top-jacket",
+    "file": "/models/garments/top-jacket.glb",
+    "polygons": 9648,
+    "vertices": 9674,
+    "bytes": 629532
+  },
+  {
+    "name": "bottom-jeans",
+    "file": "/models/garments/bottom-jeans.glb",
+    "polygons": 9088,
+    "vertices": 9116,
+    "bytes": 610448
+  },
+  {
+    "name": "bottom-skirt",
+    "file": "/models/garments/bottom-skirt.glb",
+    "polygons": 12208,
+    "vertices": 12268,
+    "bytes": 740936
+  },
+  {
+    "name": "dress",
+    "file": "/models/garments/dress.glb",
+    "polygons": 15840,
+    "vertices": 15856,
+    "bytes": 932180
+  },
+  {
+    "name": "shoes-sneakers",
+    "file": "/models/garments/shoes-sneakers.glb",
+    "polygons": 22416,
+    "vertices": 22496,
+    "bytes": 1354048
+  },
+  {
+    "name": "shoes-boots",
+    "file": "/models/garments/shoes-boots.glb",
+    "polygons": 24720,
+    "vertices": 24816,
+    "bytes": 1497288
+  },
+  {
+    "name": "hair-long",
+    "file": "/models/garments/hair-long.glb",
+    "polygons": 8422,
+    "vertices": 8424,
+    "bytes": 572828
+  },
+  {
+    "name": "hair-bob",
+    "file": "/models/garments/hair-bob.glb",
+    "polygons": 4222,
+    "vertices": 4226,
+    "bytes": 343600
+  },
+  {
+    "name": "hair-twin",
+    "file": "/models/garments/hair-twin.glb",
+    "polygons": 7590,
+    "vertices": 7592,
+    "bytes": 538712
+  }
+]

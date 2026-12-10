@@ -198,6 +198,9 @@ export default function CompanionAvatar({
           accessory={config.accessory}
           hairStyle={config.hair}
           outfitStyle={config.outfitStyle}
+          top={config.top}
+          bottom={config.bottom}
+          dress={config.dress}
           shoes={config.shoes}
           roomItems={config.roomItems}
           onError={handleVrmError}

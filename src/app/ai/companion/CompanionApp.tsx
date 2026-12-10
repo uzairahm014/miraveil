@@ -26,14 +26,17 @@ import {
 import { INTERESTS, jsonFetch } from "../client-data";
 import {
   ACCESSORY_META,
+  BOTTOM_META,
   DEFAULT_CONFIG,
   DEFAULT_STATE,
+  DRESS_META,
   HAIR_META,
   OUTFIT_META,
   PERSONALITY_META,
   RELATIONSHIP_META,
   ROOM_META,
   SHOES_META,
+  TOP_META,
   type ApiData,
   type ChatLine,
   type CompanionConfig,
@@ -42,6 +45,20 @@ import {
 } from "./types";
 import CompanionAvatar from "./CompanionAvatar";
 import { ROOM_ITEMS } from "@/lib/companionCatalog";
+
+const GARMENT_SHOP: { kind: "top" | "bottom" | "dress" | "shoes" | "hair"; id: string; label: string; slot: string }[] = [
+  { kind: "top", id: "tee", label: "Fitted tee", slot: "Top" },
+  { kind: "top", id: "hoodie", label: "Oversized hoodie", slot: "Top" },
+  { kind: "top", id: "jacket", label: "Cropped jacket", slot: "Top" },
+  { kind: "bottom", id: "jeans", label: "Jeans", slot: "Bottom" },
+  { kind: "bottom", id: "skirt", label: "Pleated skirt", slot: "Bottom" },
+  { kind: "dress", id: "dress", label: "Soft dress", slot: "Dress" },
+  { kind: "shoes", id: "sneakers", label: "Sneakers", slot: "Shoes" },
+  { kind: "shoes", id: "boots", label: "Lace boots", slot: "Shoes" },
+  { kind: "hair", id: "long", label: "Long hair", slot: "Hair" },
+  { kind: "hair", id: "bob", label: "Short bob", slot: "Hair" },
+  { kind: "hair", id: "twin", label: "Twin tails", slot: "Hair" },
+];
 
 const IDLE_QUESTIONS = [
   "What was the best part of your day?",
@@ -170,6 +187,11 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     } finally {
       setBusyAction(null);
     }
+  }
+
+  function wear(partial: Partial<CompanionConfig>) {
+    if (!companion) return;
+    void createCompanion({ ...companion.config, ...partial }, "update");
   }
 
   async function act(which: "feed" | "play" | "rest" | "study") {
@@ -678,6 +700,58 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
           </section>
 
           <section className="panel p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium">Wardrobe shop</h2>
+              <span className="chip">11 meshes</span>
+            </div>
+            <p className="mt-1 text-[0.66rem] leading-relaxed text-[#7c7d90]">
+              These are real GLB garments. Wear one here; the preview updates. A top and a bottom can layer. A dress replaces both.
+            </p>
+            <div className="mt-3 grid max-h-[360px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+              {GARMENT_SHOP.map((item) => {
+                const active =
+                  item.kind === "top"
+                    ? companion.config.top === item.id
+                    : item.kind === "bottom"
+                      ? companion.config.bottom === item.id
+                      : item.kind === "dress"
+                        ? companion.config.dress === item.id
+                        : item.kind === "shoes"
+                          ? companion.config.shoes === item.id
+                          : companion.config.hair === item.id;
+                return (
+                  <button
+                    key={`${item.kind}-${item.id}`}
+                    type="button"
+                    className="rounded-xl border p-2 text-left transition-colors"
+                    style={{
+                      borderColor: active ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : "rgba(255,255,255,0.08)",
+                      background: active ? "color-mix(in srgb, var(--t-accent-2) 10%, transparent)" : "transparent",
+                    }}
+                    onClick={() =>
+                      wear(
+                        item.kind === "top"
+                          ? { top: item.id as CompanionConfig["top"], dress: "original", outfitStyle: "original" }
+                          : item.kind === "bottom"
+                            ? { bottom: item.id as CompanionConfig["bottom"], dress: "original", outfitStyle: "original" }
+                            : item.kind === "dress"
+                              ? { dress: item.id as CompanionConfig["dress"], top: "original", bottom: "original", outfitStyle: "original" }
+                              : item.kind === "shoes"
+                                ? { shoes: item.id as CompanionConfig["shoes"] }
+                                : { hair: item.id as CompanionConfig["hair"] },
+                      )
+                    }
+                  >
+                    <span className="block text-[0.62rem] uppercase tracking-[0.12em] text-[#6f7083]">{item.slot}</span>
+                    <span className="mt-0.5 block text-[0.74rem] text-white">{item.label}</span>
+                    <span className="mt-1 block text-[0.6rem] text-[color:var(--t-accent-2)]">{active ? "Wearing" : "Wear"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel p-4">
             <div className="flex items-center gap-2">
               <RoutineIcon size={14} style={{ color: "var(--t-accent-2)" }} />
               <h2 className="text-sm font-medium">Right now</h2>
@@ -885,12 +959,86 @@ function Creator({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Tops</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {TOP_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() =>
+                      patch({
+                        top: item.id,
+                        bottom: item.id !== "original" && config.bottom === "original" ? "jeans" : config.bottom,
+                        dress: "original",
+                        outfitStyle: "original",
+                      })
+                    }
+                    style={{
+                      borderColor: config.top === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.top === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Bottoms</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {BOTTOM_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() =>
+                      patch({
+                        bottom: item.id,
+                        top: item.id !== "original" && config.top === "original" ? "tee" : config.top,
+                        dress: "original",
+                        outfitStyle: "original",
+                      })
+                    }
+                    style={{
+                      borderColor: config.bottom === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.bottom === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[0.78rem] text-[#9a9ab0]">Dress</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {DRESS_META.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="chip"
+                    onClick={() => patch({ dress: item.id, top: "original", bottom: "original", outfitStyle: "original" })}
+                    style={{
+                      borderColor: config.dress === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                      color: config.dress === item.id ? "white" : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[0.78rem] text-[#9a9ab0]">Outfit</p>
+                <p className="text-[0.78rem] text-[#9a9ab0]">Legacy outfit</p>
                 <button
                   type="button"
                   className="text-[0.66rem] text-[color:var(--t-accent-2)] hover:underline"
-                  onClick={() => patch({ hair: "original", outfitStyle: "original", shoes: "original" })}
+                  onClick={() => patch({ hair: "original", outfitStyle: "original", top: "original", bottom: "original", dress: "original", shoes: "original" })}
                 >
                   Natural look
                 </button>
@@ -901,7 +1049,7 @@ function Creator({
                     key={item.id}
                     type="button"
                     className="chip"
-                    onClick={() => patch({ outfitStyle: item.id })}
+                    onClick={() => patch({ outfitStyle: item.id, top: "original", bottom: "original", dress: "original" })}
                     style={{
                       borderColor: config.outfitStyle === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
                       color: config.outfitStyle === item.id ? "white" : undefined,

@@ -14,9 +14,9 @@ const MOTION_CYCLE: { state: VrmMotion; duration: number; x: number; z: number }
   { state: "walk", duration: 2.4, x: 0.65, z: -1.25 },
   { state: "window", duration: 5, x: 0.65, z: -1.25 },
   { state: "walk", duration: 2.4, x: -0.3, z: -0.3 },
-  { state: "eat", duration: 5, x: -0.3, z: -0.3 },
-  { state: "walk", duration: 2.4, x: -0.45, z: -0.55 },
-  { state: "sit", duration: 5, x: -0.45, z: -0.55 },
+  { state: "eat", duration: 5, x: -0.45, z: -0.72 },
+  { state: "walk", duration: 2.4, x: -0.45, z: -0.72 },
+  { state: "sit", duration: 5, x: -0.45, z: -0.72 },
   { state: "walk", duration: 2.4, x: 0, z: 0 },
   { state: "wave", duration: 3, x: 0, z: 0 },
   { state: "walk", duration: 2.4, x: 1.55, z: -1.1 },
@@ -25,6 +25,28 @@ const MOTION_CYCLE: { state: VrmMotion; duration: number; x: number; z: number }
   { state: "phone", duration: 5, x: 0, z: 0 },
   { state: "idle", duration: 4, x: 0, z: 0 },
 ];
+
+const GARMENT_URLS = {
+  top: {
+    tee: "/models/garments/top-tee.glb",
+    hoodie: "/models/garments/top-hoodie.glb",
+    jacket: "/models/garments/top-jacket.glb",
+  },
+  bottom: {
+    jeans: "/models/garments/bottom-jeans.glb",
+    skirt: "/models/garments/bottom-skirt.glb",
+  },
+  dress: { dress: "/models/garments/dress.glb" },
+  shoes: {
+    sneakers: "/models/garments/shoes-sneakers.glb",
+    boots: "/models/garments/shoes-boots.glb",
+  },
+  hair: {
+    bob: "/models/garments/hair-bob.glb",
+    long: "/models/garments/hair-long.glb",
+    twin: "/models/garments/hair-twin.glb",
+  },
+} as const;
 
 export const MOTION_LABEL: Record<VrmMotion, string> = {
   idle: "idle",
@@ -248,6 +270,9 @@ export default function VrmStage({
   accessory,
   hairStyle,
   outfitStyle,
+  top,
+  bottom,
+  dress,
   shoes,
   roomItems,
   onError,
@@ -262,6 +287,9 @@ export default function VrmStage({
   accessory?: string;
   hairStyle?: string;
   outfitStyle?: string;
+  top?: string;
+  bottom?: string;
+  dress?: string;
   shoes?: string;
   roomItems?: RoomPlacement[];
   onError?: (message: string) => void;
@@ -275,6 +303,9 @@ export default function VrmStage({
   const accessoryRef = useRef(accessory);
   const hairStyleRef = useRef(hairStyle);
   const outfitStyleRef = useRef(outfitStyle);
+  const topRef = useRef(top);
+  const bottomRef = useRef(bottom);
+  const dressRef = useRef(dress);
   const shoesRef = useRef(shoes);
   const roomItemsRef = useRef(roomItems);
   const shopFurnitureRef = useRef<THREE.Group | null>(null);
@@ -288,6 +319,9 @@ export default function VrmStage({
   accessoryRef.current = accessory;
   hairStyleRef.current = hairStyle;
   outfitStyleRef.current = outfitStyle;
+  topRef.current = top;
+  bottomRef.current = bottom;
+  dressRef.current = dress;
   shoesRef.current = shoes;
   roomItemsRef.current = roomItems;
   motionCallbackRef.current = onMotionState;
@@ -303,6 +337,51 @@ export default function VrmStage({
     let blinkAt = performance.now() + 2500;
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
+    const bodyMaterials: { material: THREE.MeshStandardMaterial; map: THREE.Texture | null; color: THREE.Color }[] = [];
+    const garmentRoot = new THREE.Group();
+    garmentRoot.name = "garment-root";
+    const garmentCache = new Map<string, THREE.Group>();
+    const garmentPending = new Set<string>();
+    const loadGarment = (key: string, url: string) => {
+      if (garmentCache.has(key) || garmentPending.has(key)) return;
+      garmentPending.add(key);
+      new GLTFLoader().load(
+        url,
+        (gltf) => {
+          if (disposed) return;
+          const object = gltf.scene;
+          object.name = key;
+          object.traverse((child) => {
+            child.frustumCulled = false;
+            if (child instanceof THREE.Mesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
+          object.visible = false;
+          garmentRoot.add(object);
+          const bone = key.startsWith("hair:")
+            ? head()
+            : key.startsWith("top:")
+              ? spine()
+              : key.startsWith("bottom:") || key.startsWith("dress:")
+                ? hipsNode
+                : null;
+          if (bone) {
+            garmentRoot.updateMatrixWorld(true);
+            bone.updateWorldMatrix(true, false);
+            bone.attach(object);
+          }
+          garmentCache.set(key, object);
+          garmentPending.delete(key);
+        },
+        undefined,
+        () => {
+          garmentPending.delete(key);
+          onError?.(`The ${key.replace(":", " ")} garment could not load.`);
+        },
+      );
+    };
     const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
@@ -596,14 +675,23 @@ export default function VrmStage({
     for (let index = 0; index < blanketPositions.count; index++) {
       const x = blanketPositions.getX(index);
       const z = blanketPositions.getZ(index);
-      blanketPositions.setY(index, Math.cos((x / 1.25) * Math.PI) * 0.1 + Math.sin(z * 7) * 0.008);
+      // A low, soft drape with one long fold. The old cosine arch made a tent.
+      const headDrop = Math.max(0, -0.55 - z) * 0.55;
+      blanketPositions.setY(
+        index,
+        0.012 +
+          Math.sin(z * 4.2) * 0.018 +
+          Math.cos(x * 7.5) * 0.012 +
+          Math.exp(-Math.pow((x - 0.18) / 0.09, 2)) * 0.028 -
+          headDrop,
+      );
     }
     blanketGeometry.computeVertexNormals();
     const blanket = new THREE.Mesh(
       blanketGeometry,
       new THREE.MeshStandardMaterial({ color: 0x7c5f9e, roughness: 0.98, side: THREE.DoubleSide }),
     );
-    blanket.position.set(1.55, 0.52, -0.7);
+    blanket.position.set(1.55, 0.52, 0.0);
     blanket.name = "fixed-blanket";
     fixedFurniture.add(blanket);
 
@@ -611,29 +699,29 @@ export default function VrmStage({
     // happen. They sit near the centre so the character stays in frame.
     const chairMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2a4d, roughness: 0.75 });
     const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.52), chairMaterial);
-    chairSeat.position.set(-0.45, 0.45, -0.55);
+    chairSeat.position.set(-0.45, 0.45, -0.72);
     chairSeat.castShadow = true;
     fixedFurniture.add(chairSeat);
     const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.07), chairMaterial);
-    chairBack.position.set(-0.45, 0.76, -0.82);
+    chairBack.position.set(-0.45, 0.76, -0.99);
     chairBack.castShadow = true;
     fixedFurniture.add(chairBack);
     for (const x of [-0.22, 0.22]) {
       for (const z of [-0.18, 0.18]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), frameMaterial);
-        leg.position.set(-0.45 + x, 0.225, -0.55 + z);
+        leg.position.set(-0.45 + x, 0.225, -0.72 + z);
         fixedFurniture.add(leg);
       }
     }
 
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.46), deskWood);
-    tableTop.position.set(-0.3, 0.72, -0.3);
+    tableTop.position.set(-0.3, 0.72, 0.15);
     tableTop.castShadow = true;
     fixedFurniture.add(tableTop);
     for (const x of [-0.24, 0.24]) {
       for (const z of [-0.16, 0.16]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.72, 0.045), frameMaterial);
-        leg.position.set(-0.3 + x, 0.36, -0.3 + z);
+        leg.position.set(-0.3 + x, 0.36, 0.15 + z);
         fixedFurniture.add(leg);
       }
     }
@@ -641,13 +729,13 @@ export default function VrmStage({
       new THREE.CylinderGeometry(0.11, 0.075, 0.07, 18),
       new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.45 }),
     );
-    bowl.position.set(-0.3, 0.79, -0.3);
+    bowl.position.set(-0.3, 0.79, 0.15);
     fixedFurniture.add(bowl);
     const food = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.8 }),
     );
-    food.position.set(-0.3, 0.81, -0.3);
+    food.position.set(-0.3, 0.81, 0.15);
     fixedFurniture.add(food);
 
     // The sofa is part of the original loft. Shop items are added around it;
@@ -727,8 +815,6 @@ export default function VrmStage({
     const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2033, roughness: 0.55 });
     const outfitMaterial = new THREE.MeshStandardMaterial({ color: 0x3b2a5a, roughness: 0.72, side: THREE.DoubleSide });
     const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
-    const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x17121f, roughness: 0.45 });
-    const legCoverMaterial = new THREE.MeshStandardMaterial({ color: 0xf1cdb8, roughness: 0.8 });
     const hairGroups: Record<string, THREE.Group> = {};
     const outfitGroups: Record<string, THREE.Group> = {};
     const makeHair = (style: string) => {
@@ -844,42 +930,6 @@ export default function VrmStage({
       scene.add(group);
       outfitGroups[style] = group;
     }
-    const leftShoe = new THREE.Group();
-    const rightShoe = new THREE.Group();
-    const bootMeshes: THREE.Mesh[] = [];
-    for (const group of [leftShoe, rightShoe]) {
-      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), shoeMaterial);
-      shoe.scale.set(0.85, 0.55, 1.5);
-      shoe.position.set(0, 0.015, 0.13);
-      group.add(shoe);
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.25), shoeMaterial);
-      sole.position.set(0, 0.0, 0.13);
-      group.add(sole);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.32), shoeMaterial);
-      foot.position.set(0, 0.05, 0.16);
-      group.add(foot);
-      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), shoeMaterial);
-      toe.scale.set(0.95, 0.55, 1.2);
-      toe.position.set(0, 0.045, 0.3);
-      group.add(toe);
-      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.25, 12), shoeMaterial);
-      boot.position.set(0, 0.1, 0.005);
-      group.add(boot);
-      bootMeshes.push(boot);
-      // The bundled VRoid bodies paint lace boots into the body texture, so a
-      // shoe mesh alone cannot cover them. A fitted shin cover hides that
-      // texture and reads as a sock or boot shaft.
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.076, 0.5, 14), legCoverMaterial);
-      shin.position.set(0, 0.25, 0.005);
-      group.add(shin);
-      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.009, 6, 16), legCoverMaterial);
-      cuff.position.set(0, 0.49, 0.005);
-      cuff.rotation.x = Math.PI / 2;
-      group.add(cuff);
-      group.visible = false;
-      scene.add(group);
-    }
-
     // Eye contact: a target in front of the avatar, moved by the pointer.
     const lookTarget = new THREE.Object3D();
     lookTarget.position.set(0, 1.3, 2.1);
@@ -1010,28 +1060,38 @@ export default function VrmStage({
           if (object instanceof THREE.Mesh) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
             const meshName = object.name ?? "";
-            const meshPart = /hair/i.test(meshName) ? "hair" : null;
-            if (meshPart) baseWardrobe.push({ mesh: object, part: meshPart });
+            let meshPart: "hair" | "tops" | "bottoms" | "shoes" | null = /hair/i.test(meshName) ? "hair" : null;
             // VRoid avatars often pack body, top, bottom and shoes into one
-            // skinned mesh with separate material groups. Hiding the mesh would
-            // hide the body, so hide the clothing material groups instead.
+            // skinned mesh with separate material groups. Hide the material
+            // groups, and hide a dedicated clothing mesh when it has one.
             for (const material of materials) {
               const name = material.name ?? "";
+              if (/body.*skin/i.test(name) && !/outline/i.test(name) && material instanceof THREE.MeshStandardMaterial) {
+                bodyMaterials.push({ material, map: material.map, color: material.color.clone() });
+              }
               const part = /_?hair/i.test(name)
                 ? "hair"
-                : /tops/i.test(name)
+                : /tops|_cloth|sleeve|dress|uniform/i.test(name)
                   ? "tops"
                   : /bottoms|skirt|pants|shorts/i.test(name)
                     ? "bottoms"
                     : /shoes|socks?|stockings?|boots?/i.test(name)
                       ? "shoes"
                       : null;
-              if (part) baseMaterials.push({ material, part });
+              if (part) {
+                baseMaterials.push({ material, part });
+                if (!meshPart) meshPart = part;
+              }
             }
+            if (meshPart) baseWardrobe.push({ mesh: object, part: meshPart });
           }
         });
         scene.add(vrm.scene);
         vrmRef.current = vrm;
+        // The garment meshes are authored in world units (1.66 m). They must
+        // not inherit the avatar's normalisation scale, so they live in the
+        // scene and copy the avatar's world transform each frame.
+        scene.add(garmentRoot);
         // Update the humanoid once before measuring the rest pose. Without this
         // the bone world matrices can still hold the pre-load values.
         vrm.update(0);
@@ -1180,11 +1240,14 @@ export default function VrmStage({
         const moveTargetZ = sleeping ? sleepZ : baseZ + step.z;
         vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
         vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
-        const bodyY = sleeping ? 0.66 : sitting ? -0.42 : 0;
+        const bodyY = sleeping ? 0.66 : sitting ? -0.48 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
         const facing = baseRotationY + userRotationY + (atWindow ? Math.PI : 0);
         vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
+        garmentRoot.position.copy(vrm.scene.position);
+        garmentRoot.rotation.set(vrm.scene.rotation.x, vrm.scene.rotation.y - baseRotationY, vrm.scene.rotation.z);
+        garmentRoot.scale.setScalar(1);
         phoneProp.visible = phoning;
         if (phoning && rightHandNode) {
           rightHandNode.getWorldPosition(phoneProp.position);
@@ -1213,25 +1276,40 @@ export default function VrmStage({
           }
         }
         const activeHair = hairStyleRef.current ?? "original";
-        // The separate hair, outfit and shoe meshes are built upright. While
-        // she lies down, show the avatar's own wardrobe instead; otherwise the
-        // overlays float above the body.
-        for (const [style, group] of Object.entries(hairGroups)) group.visible = !sleeping && style === activeHair;
-        if (headNode) {
-          headNode.getWorldPosition(headWorld);
-          headNode.getWorldQuaternion(headQuaternion);
-          const hair = hairGroups[activeHair];
-          if (hair) {
-            hair.position.copy(headWorld);
-            hair.position.y += 0.06;
-            // Keep the overlay upright. The VRM 0.x root is turned 180°, so
-            // copying the head quaternion would put the front of the hair at
-            // the back of the head.
-            hair.quaternion.identity();
-          }
-        }
+        const activeTop = topRef.current ?? "original";
+        const activeBottom = bottomRef.current ?? "original";
+        const activeDress = dressRef.current ?? "original";
         const activeOutfit = outfitStyleRef.current ?? "original";
-        for (const [style, group] of Object.entries(outfitGroups)) group.visible = !sleeping && style === activeOutfit;
+        const activeShoes = shoesRef.current ?? "none";
+        const showTop = activeTop !== "original" && activeDress === "original";
+        const showBottom = activeBottom !== "original" && activeDress === "original";
+        const showDress = activeDress !== "original";
+        const showShoes = activeShoes === "sneakers" || activeShoes === "boots";
+        const load = (type: keyof typeof GARMENT_URLS, value: string) => {
+          const url = (GARMENT_URLS[type] as Record<string, string>)[value];
+          if (url) loadGarment(`${type}:${value}`, url);
+        };
+        if (showTop) load("top", activeTop);
+        if (showBottom) load("bottom", activeBottom);
+        if (showDress) load("dress", activeDress);
+        if (showShoes) load("shoes", activeShoes);
+        if (activeHair !== "original") load("hair", activeHair);
+        const wanted = new Set<string>();
+        if (showTop) wanted.add(`top:${activeTop}`);
+        if (showBottom) wanted.add(`bottom:${activeBottom}`);
+        if (showDress) wanted.add(`dress:${activeDress}`);
+        if (showShoes) wanted.add(`shoes:${activeShoes}`);
+        if (activeHair !== "original") wanted.add(`hair:${activeHair}`);
+        for (const [key, object] of garmentCache) {
+          const isHair = key.startsWith("hair:");
+          object.visible = wanted.has(key) && (!sleeping || isHair);
+        }
+        // The old procedural hair and outfit are kept only as a fallback for
+        // saved legacy outfits. The new wardrobe uses the GLB meshes above.
+        for (const group of Object.values(hairGroups)) group.visible = false;
+        for (const [style, group] of Object.entries(outfitGroups)) {
+          group.visible = !sleeping && style === activeOutfit && !showTop && !showBottom && !showDress;
+        }
         const spineNode = spine();
         if (spineNode) {
           spineNode.getWorldPosition(bodyWorld);
@@ -1241,50 +1319,56 @@ export default function VrmStage({
             outfit.quaternion.identity();
           }
         }
-        const activeShoes = shoesRef.current ?? "none";
-        // One avatar, one hairstyle and one outfit. Original hair, tops, bottoms
-        // and shoes stay hidden while the matching 3D layer is shown.
+        // One avatar, one hairstyle, one top, one bottom or dress, one pair of
+        // shoes. The base layer stays only where no GLB garment covers it.
+        // A top alone can sit over the avatar's own skirt. A bottom alone can
+        // sit under the avatar's own bodice. When both are chosen, the GLB set
+        // replaces the base layer completely.
+        const hideBaseTop = showDress || (showTop && showBottom);
+        const hideBaseBottom = showDress || showBottom;
+        const hideBaseHair = activeHair !== "original";
+        const hideBaseShoes = activeShoes !== "original";
+        // The bundled bodies paint lace boots into the skin texture. A plain
+        // skin material under the new shoe mesh removes that texture cleanly.
+        for (const entry of bodyMaterials) {
+          if (hideBaseShoes) {
+            entry.material.map = null;
+            entry.material.color.set("#f2d6c8");
+          } else {
+            entry.material.map = entry.map;
+            entry.material.color.copy(entry.color);
+          }
+          entry.material.needsUpdate = true;
+        }
+        if (hideBaseShoes) {
+          vrm.scene.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            const materials = Array.isArray(object.material) ? object.material : [object.material];
+            if (object.name.includes("Bodybaked_5") || materials.some((material) => /shoes/i.test(material.name || ""))) {
+              object.visible = false;
+            }
+          });
+        }
         for (const entry of baseWardrobe) {
           const natural =
-            (entry.part === "hair" && activeHair === "original") ||
-            ((entry.part === "tops" || entry.part === "bottoms") && activeOutfit === "original") ||
-            (entry.part === "shoes" && activeShoes === "original");
+            (entry.part === "hair" && !hideBaseHair) ||
+            (entry.part === "tops" && !hideBaseTop) ||
+            (entry.part === "bottoms" && !hideBaseBottom) ||
+            (entry.part === "shoes" && !hideBaseShoes);
           entry.mesh.visible = sleeping || natural;
         }
         for (const entry of baseMaterials) {
-          if (entry.part === "tops" || entry.part === "bottoms") {
-            // Keep the base layer under the overlay so the shoulders and waist
-            // never open into a gap. The custom garment sits on top.
-            entry.material.visible = true;
-            continue;
-          }
-          const natural =
-            (entry.part === "hair" && activeHair === "original") ||
-            (entry.part === "shoes" && activeShoes === "original");
+          const bodyMaterial = /body|skin|face|eye|hair|brow|lash|mouth|teeth|tongue|ear|nose|head/i.test(entry.material.name || "");
+          const natural = showDress
+            ? bodyMaterial
+            : (entry.part === "hair" && !hideBaseHair) ||
+              (entry.part === "tops" && !hideBaseTop) ||
+              (entry.part === "bottoms" && !hideBaseBottom) ||
+              (entry.part === "shoes" && !hideBaseShoes);
           entry.material.visible = sleeping || natural;
-        }
-        const wearingShoes = activeShoes === "sneakers" || activeShoes === "boots";
-        leftShoe.visible = !sleeping && wearingShoes;
-        rightShoe.visible = !sleeping && wearingShoes;
-        for (const boot of bootMeshes) boot.visible = !sleeping && activeShoes === "boots";
-        if (leftFootNode) {
-          leftFootNode.getWorldPosition(bodyWorld);
-          leftShoe.position.copy(bodyWorld);
-          leftShoe.position.y -= 0.005;
-          leftShoe.position.z += 0.09;
-          leftShoe.quaternion.identity();
-        }
-        if (rightFootNode) {
-          rightFootNode.getWorldPosition(bodyWorld);
-          rightShoe.position.copy(bodyWorld);
-          rightShoe.position.y -= 0.005;
-          rightShoe.position.z += 0.09;
-          rightShoe.quaternion.identity();
         }
         hairMaterial.color.set(appearanceRef.current?.hairColor ?? "#2a2033");
         outfitMaterial.color.set(appearanceRef.current?.outfitColor ?? "#3b2a5a");
-        shoeMaterial.color.set(activeShoes === "boots" ? "#2a1c33" : "#d7d2e8");
-        legCoverMaterial.color.set(activeShoes === "boots" ? "#2a1c33" : "#f1cdb8");
         if (spineNode && !spineBase) spineBase = { x: spineNode.rotation.x, y: spineNode.rotation.y, z: spineNode.rotation.z };
         if (spineNode && spineBase) {
           spineNode.rotation.z = spineBase.z + Math.sin(now / 3200) * 0.012;
@@ -1318,28 +1402,28 @@ export default function VrmStage({
         if (leftLegNode && leftLegBase) {
           leftLegNode.rotation.x = THREE.MathUtils.lerp(
             leftLegNode.rotation.x,
-            leftLegBase.x + (sitting ? 1.35 : swing),
+            leftLegBase.x + (sitting ? 1.2 : swing),
             0.12,
           );
         }
         if (rightLegNode && rightLegBase) {
           rightLegNode.rotation.x = THREE.MathUtils.lerp(
             rightLegNode.rotation.x,
-            rightLegBase.x + (sitting ? 1.35 : -swing),
+            rightLegBase.x + (sitting ? 1.2 : -swing),
             0.12,
           );
         }
         if (leftKneeNode && leftKneeBase) {
           leftKneeNode.rotation.x = THREE.MathUtils.lerp(
             leftKneeNode.rotation.x,
-            leftKneeBase.x + (sitting ? -1.5 : walking ? Math.max(0, -swing) * 0.9 : 0),
+            leftKneeBase.x + (sitting ? -1.35 : walking ? Math.max(0, -swing) * 0.9 : 0),
             0.12,
           );
         }
         if (rightKneeNode && rightKneeBase) {
           rightKneeNode.rotation.x = THREE.MathUtils.lerp(
             rightKneeNode.rotation.x,
-            rightKneeBase.x + (sitting ? -1.5 : walking ? Math.max(0, swing) * 0.9 : 0),
+            rightKneeBase.x + (sitting ? -1.35 : walking ? Math.max(0, swing) * 0.9 : 0),
             0.12,
           );
         }
@@ -1401,7 +1485,7 @@ export default function VrmStage({
           const blanketY = sleeping ? 0.78 : blanketHome.y;
           // Her head rests at the pillow (z -1.68). The blanket starts below it
           // and covers the torso and legs, instead of only the foot end.
-          const blanketZ = sleeping ? -0.3 : blanketHome.z;
+          const blanketZ = sleeping ? 0.0 : blanketHome.z;
           bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
           bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
           bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);

@@ -5,6 +5,9 @@ export type HairStyle = "original" | "bob" | "long" | "twin";
 export type Room = "loft" | "garden" | "arcade";
 export type Relationship = "stranger" | "friend" | "close" | "partner";
 export type OutfitStyle = "original" | "street" | "hoodie" | "dress" | "uniform";
+export type TopStyle = "original" | "tee" | "hoodie" | "jacket";
+export type BottomStyle = "original" | "jeans" | "skirt";
+export type DressStyle = "original" | "dress";
 export type Accessory = "none" | "headphones" | "glasses" | "ribbon";
 export type Shoes = "none" | "original" | "sneakers" | "boots";
 export type RoomPlacement = { itemId: string; x: number; z: number; rotation: number };
@@ -17,6 +20,9 @@ export type CompanionConfig = {
   eyeColor: string;
   outfitColor: string;
   outfitStyle: OutfitStyle;
+  top: TopStyle;
+  bottom: BottomStyle;
+  dress: DressStyle;
   accessory: Accessory;
   shoes: Shoes;
   relationship: Relationship;
@@ -94,6 +100,24 @@ export const OUTFIT_META: { id: OutfitStyle; label: string }[] = [
   { id: "uniform", label: "Uniform" },
 ];
 
+export const TOP_META: { id: TopStyle; label: string }[] = [
+  { id: "original", label: "Natural" },
+  { id: "tee", label: "Fitted tee" },
+  { id: "hoodie", label: "Oversized hoodie" },
+  { id: "jacket", label: "Cropped jacket" },
+];
+
+export const BOTTOM_META: { id: BottomStyle; label: string }[] = [
+  { id: "original", label: "Natural" },
+  { id: "jeans", label: "Jeans" },
+  { id: "skirt", label: "Pleated skirt" },
+];
+
+export const DRESS_META: { id: DressStyle; label: string }[] = [
+  { id: "original", label: "None" },
+  { id: "dress", label: "Soft dress" },
+];
+
 export const SHOES_META: { id: Shoes; label: string }[] = [
   { id: "none", label: "Barefoot" },
   { id: "original", label: "Original" },
@@ -122,6 +146,9 @@ export const DEFAULT_CONFIG: CompanionConfig = {
   eyeColor: "#8b5cf6",
   outfitColor: "#3b2a5a",
   outfitStyle: "original",
+  top: "original",
+  bottom: "original",
+  dress: "original",
   accessory: "none",
   shoes: "original",
   relationship: "friend",

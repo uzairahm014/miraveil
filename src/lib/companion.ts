@@ -11,6 +11,9 @@ export const HAIR_STYLES = ["original", "bob", "long", "twin"] as const;
 export const ROOMS = ["loft", "garden", "arcade"] as const;
 export const RELATIONSHIPS = ["stranger", "friend", "close", "partner"] as const;
 export const OUTFITS = ["original", "street", "hoodie", "dress", "uniform"] as const;
+export const TOPS = ["original", "tee", "hoodie", "jacket"] as const;
+export const BOTTOMS = ["original", "jeans", "skirt"] as const;
+export const DRESSES = ["original", "dress"] as const;
 export const ACCESSORIES = ["none", "headphones", "glasses", "ribbon"] as const;
 export const SHOES = ["none", "original", "sneakers", "boots"] as const;
 
@@ -19,6 +22,9 @@ export type HairStyle = (typeof HAIR_STYLES)[number];
 export type Room = (typeof ROOMS)[number];
 export type Relationship = (typeof RELATIONSHIPS)[number];
 export type OutfitStyle = (typeof OUTFITS)[number];
+export type TopStyle = (typeof TOPS)[number];
+export type BottomStyle = (typeof BOTTOMS)[number];
+export type DressStyle = (typeof DRESSES)[number];
 export type Accessory = (typeof ACCESSORIES)[number];
 export type Shoes = (typeof SHOES)[number];
 
@@ -30,6 +36,9 @@ export type CompanionConfig = {
   eyeColor: string;
   outfitColor: string;
   outfitStyle: OutfitStyle;
+  top: TopStyle;
+  bottom: BottomStyle;
+  dress: DressStyle;
   accessory: Accessory;
   shoes: Shoes;
   relationship: Relationship;
@@ -80,6 +89,9 @@ export function defaultConfig(input?: Partial<CompanionConfig>): CompanionConfig
     eyeColor: HEX.test(String(input?.eyeColor)) ? String(input?.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input?.outfitColor)) ? String(input?.outfitColor) : "#3b2a5a",
     outfitStyle: OUTFITS.includes(input?.outfitStyle as OutfitStyle) ? (input?.outfitStyle as OutfitStyle) : "original",
+    top: TOPS.includes(input?.top as TopStyle) ? (input?.top as TopStyle) : "original",
+    bottom: BOTTOMS.includes(input?.bottom as BottomStyle) ? (input?.bottom as BottomStyle) : "original",
+    dress: DRESSES.includes(input?.dress as DressStyle) ? (input?.dress as DressStyle) : "original",
     accessory: ACCESSORIES.includes(input?.accessory as Accessory) ? (input?.accessory as Accessory) : "none",
     shoes: SHOES.includes(input?.shoes as Shoes) ? (input?.shoes as Shoes) : "original",
     relationship: RELATIONSHIPS.includes(input?.relationship as Relationship)
@@ -330,6 +342,9 @@ export function validateConfig(input: Record<string, unknown>): CompanionConfig 
     eyeColor: HEX.test(String(input.eyeColor)) ? String(input.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input.outfitColor)) ? String(input.outfitColor) : "#3b2a5a",
     outfitStyle: OUTFITS.includes(input.outfitStyle as OutfitStyle) ? (input.outfitStyle as OutfitStyle) : "original",
+    top: TOPS.includes(input.top as TopStyle) ? (input.top as TopStyle) : "original",
+    bottom: BOTTOMS.includes(input.bottom as BottomStyle) ? (input.bottom as BottomStyle) : "original",
+    dress: DRESSES.includes(input.dress as DressStyle) ? (input.dress as DressStyle) : "original",
     accessory: ACCESSORIES.includes(input.accessory as Accessory) ? (input.accessory as Accessory) : "none",
     shoes: SHOES.includes(input.shoes as Shoes) ? (input.shoes as Shoes) : "original",
     relationship: RELATIONSHIPS.includes(input.relationship as Relationship)
