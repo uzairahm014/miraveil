@@ -1488,7 +1488,8 @@ export default function VrmStage({
         const showTop = activeTop !== "original" && activeDress === "original";
         const showBottom = activeBottom !== "original" && activeDress === "original";
         const showDress = activeDress !== "original";
-        const showShoes = activeShoes === "sneakers" || activeShoes === "boots" || activeShoes === "loafers";
+        const useOriginalBoots = activeShoes === "boots";
+        const showShoes = activeShoes === "sneakers" || activeShoes === "loafers";
         const load = (type: keyof typeof GARMENT_URLS, value: string) => {
           const url = (GARMENT_URLS[type] as Record<string, string>)[value];
           if (url) loadGarment(`${type}:${value}`, url);
@@ -1531,7 +1532,7 @@ export default function VrmStage({
         const hideBaseTop = showDress || showTop;
         const hideBaseBottom = showDress || showBottom;
         const hideBaseHair = activeHair !== "original";
-        const hideBaseShoes = activeShoes !== "original" || showDress || showBottom;
+        const hideBaseShoes = (activeShoes !== "original" && !useOriginalBoots) || (showDress && !useOriginalBoots) || (showBottom && !useOriginalBoots);
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
         const clearBodyTexture = hideBaseShoes || hideBaseTop || hideBaseBottom || showDress;

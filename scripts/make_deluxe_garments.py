@@ -134,10 +134,10 @@ def build_jacket(mat_main):
     parts = [torso, hem, collar]
     # Sleeves follow the real arms, from shoulder to wrist.
     for side in (-1, 1):
-        parts.append(copy_body(
+        parts.append(copy_skin(
             f"jacket_sleeve_{side}",
             lambda p, s=side: 0.18 <= abs(p.x) <= 0.49 and 0.96 <= p.z <= 1.14 and p.x * s > 0,
-            0.018,
+            0.020,
         ))
     # Two small angled lapels and a centre zip. These are details, not a board.
     for side in (-1, 1):
