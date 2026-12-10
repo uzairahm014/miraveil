@@ -128,6 +128,7 @@ def build_jacket(mat_main):
         lambda p: 0.84 <= p.z <= 1.15 and abs(p.x) < 0.19,
         0.018,
     )
+    weight_torso(torso)
     hem = band("jacket_hem", 0.835, 0.875, 0.150, 0.110, segments=40)
     collar = band("jacket_collar", 1.125, 1.165, 0.105, 0.092, segments=32)
     parts = [torso, hem, collar]
@@ -163,6 +164,7 @@ def build_cardigan(mat_main):
         lambda p: 0.72 <= p.z <= 1.15 and abs(p.x) < 0.19,
         0.020,
     )
+    weight_torso(torso)
     hem = band("cardigan_hem", 0.715, 0.755, 0.150, 0.110, segments=40)
     parts = [torso, hem]
     for side in (-1, 1):
@@ -243,11 +245,23 @@ def build_loafers(mat_main):
 
 
 def build_boots(mat_main):
-    # A full body-copy shaft and foot, plus a real sole, heel and cuff.
-    parts = [copy_body("boot_shell", lambda p: p.z <= 0.42, 0.040)]
+    # A wide fitted shaft outside the leg, a copied foot, a sole and a cuff.
+    parts = [copy_body("boot_foot", lambda p: p.z <= 0.14, 0.030)]
     for side in (-1, 1):
+        parts.append(loft(
+            f"boot_shaft_{side}",
+            [
+                (0.08, 0.118, 0.122, side * 0.06, 0),
+                (0.18, 0.122, 0.126, side * 0.06, 0),
+                (0.28, 0.126, 0.130, side * 0.06, 0),
+                (0.36, 0.130, 0.134, side * 0.06, 0),
+                (0.42, 0.133, 0.137, side * 0.06, 0),
+            ],
+            segments=28,
+            caps=False,
+        ))
         parts.append(band(
-            f"boot_cuff_{side}", 0.365, 0.425, 0.100, 0.104, side * 0.06, 0, 28,
+            f"boot_cuff_{side}", 0.365, 0.425, 0.137, 0.141, side * 0.06, 0, 28,
         ))
         parts.append(panel(
             f"boot_sole_{side}",
@@ -286,6 +300,18 @@ def build_boots(mat_main):
     paint(obj, cuff, lambda c: c.z > 0.36)
     paint(obj, lace, lambda c: c.y > 0.105 and 0.10 < c.z < 0.36 and abs(c.x) < 0.10)
     return obj
+
+
+def weight_torso(obj):
+    """Keep the jacket body on the spine, not on the arms."""
+    hips = obj.vertex_groups.get("J_Bip_C_Hips") or obj.vertex_groups.new(name="J_Bip_C_Hips")
+    spine = obj.vertex_groups.get("J_Bip_C_Spine") or obj.vertex_groups.new(name="J_Bip_C_Spine")
+    chest = obj.vertex_groups.get("J_Bip_C_UpperChest") or obj.vertex_groups.new(name="J_Bip_C_UpperChest")
+    for vertex in obj.data.vertices:
+        target = hips if vertex.co.z < 0.90 else spine if vertex.co.z < 1.04 else chest
+        for group in obj.vertex_groups:
+            group.remove([vertex.index])
+        target.add([vertex.index], 1.0, "REPLACE")
 
 
 def weight_slip(obj):
