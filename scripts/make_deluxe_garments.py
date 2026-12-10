@@ -122,17 +122,11 @@ def paint(obj, material, predicate):
 
 
 def build_jacket(mat_main):
-    # The torso is a smooth fitted shell, not a copied flat panel.
-    torso = loft(
+    # Copy the real torso surface so the side panels keep the body weights.
+    torso = copy_skin(
         "jacket_torso",
-        [
-            (0.84, 0.145, 0.105, 0, 0),
-            (0.90, 0.155, 0.115, 0, 0),
-            (1.00, 0.170, 0.128, 0, 0),
-            (1.08, 0.180, 0.138, 0, 0),
-            (1.13, 0.155, 0.125, 0, 0),
-        ],
-        segments=40,
+        lambda p: 0.84 <= p.z <= 1.15 and abs(p.x) < 0.19,
+        0.018,
     )
     hem = band("jacket_hem", 0.835, 0.875, 0.150, 0.110, segments=40)
     collar = band("jacket_collar", 1.125, 1.165, 0.105, 0.092, segments=32)
@@ -164,16 +158,10 @@ def build_jacket(mat_main):
 
 
 def build_cardigan(mat_main):
-    torso = loft(
+    torso = copy_skin(
         "cardigan_torso",
-        [
-            (0.72, 0.145, 0.105, 0, 0),
-            (0.82, 0.155, 0.115, 0, 0),
-            (0.95, 0.165, 0.125, 0, 0),
-            (1.08, 0.180, 0.138, 0, 0),
-            (1.15, 0.155, 0.125, 0, 0),
-        ],
-        segments=40,
+        lambda p: 0.72 <= p.z <= 1.15 and abs(p.x) < 0.19,
+        0.020,
     )
     hem = band("cardigan_hem", 0.715, 0.755, 0.150, 0.110, segments=40)
     parts = [torso, hem]
@@ -300,6 +288,17 @@ def build_boots(mat_main):
     return obj
 
 
+def weight_slip(obj):
+    """Keep the skirt on the hips so the hem does not follow the knees."""
+    hips = obj.vertex_groups.get("J_Bip_C_Hips") or obj.vertex_groups.new(name="J_Bip_C_Hips")
+    chest = obj.vertex_groups.get("J_Bip_C_UpperChest") or obj.vertex_groups.new(name="J_Bip_C_UpperChest")
+    for vertex in obj.data.vertices:
+        target = hips if vertex.co.z < 0.90 else chest
+        for group in obj.vertex_groups:
+            group.remove([vertex.index])
+        target.add([vertex.index], 1.0, "REPLACE")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     base.import_body()
@@ -310,7 +309,7 @@ def main():
         "cargo": base.material("Cargo twill", None, 0.92, (0.16, 0.12, 0.08, 1)),
         "slip": mat("Slip satin", "fabric-dress.png", 0.55),
         "loafers": mat("Loafer leather", "fabric-boots.png", 0.42),
-        "boots": mat("Boot leather", "fabric-boots.png", 0.48),
+        "boots": base.material("Boot leather", None, 0.48, (0.09, 0.06, 0.05, 1)),
     }
     builders = [
         ("top-jacket", lambda: build_jacket(materials["jacket"])),
@@ -325,6 +324,8 @@ def main():
     for slug, builder in builders:
         obj = builder()
         base.skin(obj)
+        if slug == "dress-slip":
+            weight_slip(obj)
         base.export_asset(obj, slug, manifest)
         bpy.data.objects.remove(obj, do_unlink=True)
     old_path = os.path.join(OUT, "manifest.json")
