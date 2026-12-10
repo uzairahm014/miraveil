@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { jsonError, rateLimit, saveUpload } from "@/lib/community";
+import { awardPoints, jsonError, rateLimit, saveUpload } from "@/lib/community";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     const scope = SCOPES.has(scopeRaw) ? (scopeRaw as "post" | "avatar" | "banner") : "post";
     if (!(file instanceof File)) return Response.json({ error: "Choose a file first." }, { status: 400 });
     const saved = await saveUpload(file, scope);
+    await awardPoints(user.id, "first_upload", 20, "First upload bonus", user.id);
     return Response.json(saved, { status: 201 });
   } catch (error) {
     return jsonError(error);

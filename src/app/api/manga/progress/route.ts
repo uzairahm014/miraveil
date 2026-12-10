@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { all, get, run } from "@/lib/db";
+import { awardPoints } from "@/lib/community";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
   }
   const mangaId = Number(body.mangaId);
   const page = Number(body.page);
+  const pages = Number(body.pages);
   const chapter = typeof body.chapter === "string" ? body.chapter.slice(0, 140) : null;
   if (!Number.isInteger(mangaId) || mangaId <= 0) {
     return NextResponse.json({ error: "mangaId must be a positive integer." }, { status: 400 });
@@ -33,6 +35,11 @@ export async function POST(request: Request) {
   }
   const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
   if (!exists) return NextResponse.json({ error: "That manga is not in the catalogue." }, { status: 404 });
+  const chapterFinished = Number.isInteger(pages) && pages > 0 && page >= pages - 1;
+  const awarded =
+    chapterFinished && chapter
+      ? await awardPoints(user.id, "chapter_complete", 10, `Finished ${chapter}`, `${mangaId}:${chapter}`)
+      : false;
 
   await run(
     `INSERT INTO manga_progress (user_id, manga_id, chapter, page, updated_at) VALUES (?, ?, ?, ?, ?)
@@ -44,5 +51,5 @@ export async function POST(request: Request) {
     new Date().toISOString(),
   );
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, awarded });
 }

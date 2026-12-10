@@ -78,8 +78,13 @@ export function canExportToLively(row: Row): boolean {
 
 export function mapCard(row: Row): WallpaperCardData {
   const origin = str(row.origin);
-  const video = str(row.video_url) || null;
-  const thumb = str(row.thumb_url) || null;
+  const rawVideo = str(row.video_url);
+  const rawThumb = str(row.thumb_url);
+  // Imported catalogue rows sometimes contain the placeholder word "video"
+  // instead of a URL. Rendering that makes the browser request /wallpapers/video.
+  const validMedia = (value: string) => /^(https?:\/\/|\/)/i.test(value) ? value : null;
+  const video = validMedia(rawVideo);
+  const thumb = validMedia(rawThumb);
   const isLocal = isLocalOrigin(origin);
   return {
     id: str(row.id),

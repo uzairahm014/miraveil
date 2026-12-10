@@ -277,6 +277,7 @@ export default function VrmStage({
     let disposed = false;
     let frame = 0;
     let blinkAt = performance.now() + 2500;
+    const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
@@ -559,14 +560,14 @@ export default function VrmStage({
     mattress.receiveShadow = true;
     fixedFurniture.add(mattress);
     const pillow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.13, 0.32),
-      new THREE.MeshStandardMaterial({ color: 0x5b4a78, roughness: 0.9 }),
+      new THREE.BoxGeometry(0.82, 0.14, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0xe4dcf0, roughness: 0.9 }),
     );
-    pillow.position.set(1.55, 0.53, -1.72);
+    pillow.position.set(1.55, 0.54, -1.68);
     fixedFurniture.add(pillow);
     const blanket = new THREE.Mesh(
       new THREE.BoxGeometry(1.28, 0.08, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x3b2a5c, roughness: 0.98 }),
+      new THREE.MeshStandardMaterial({ color: 0x7c5f9e, roughness: 0.98 }),
     );
     blanket.position.set(1.55, 0.52, -0.7);
     blanket.name = "fixed-blanket";
@@ -624,7 +625,9 @@ export default function VrmStage({
       group.rotation.y = placement.rotation;
       room.add(group);
     }
-    fixedFurniture.visible = layout.length === 0;
+    // Fixed furniture is the room. Shop items are additions, never a
+    // replacement, so placing one item cannot hide the bed or the desk.
+    fixedFurniture.visible = true;
 
     // Small 3D accessories follow the head bone in world space. They are built
     // once and toggled by visibility, so changing an accessory never reloads the
@@ -691,27 +694,37 @@ export default function VrmStage({
     const outfitGroups: Record<string, THREE.Group> = {};
     const makeHair = (style: string) => {
       const group = new THREE.Group();
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMaterial);
-      cap.position.y = 0.07;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.64), hairMaterial);
+      cap.position.y = 0.075;
       group.add(cap);
-      if (style === "bob") {
-        for (const side of [-1, 1]) {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.16, 0.09), hairMaterial);
-          panel.position.set(side * 0.095, -0.01, 0.01);
-          group.add(panel);
-        }
-      } else if (style === "long") {
-        for (const side of [-1, 1]) {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.06), hairMaterial);
-          panel.position.set(side * 0.075, -0.16, -0.04);
-          panel.rotation.z = side * 0.05;
-          group.add(panel);
-        }
+      // A rounded back mass reads as hair rather than a helmet. Side locks
+      // and a soft fringe frame the face without hiding the eyes.
+      const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.108, style === "long" ? 0.18 : 0.06, 6, 14), hairMaterial);
+      back.scale.set(1.08, 1, 0.92);
+      back.position.set(0, style === "long" ? -0.1 : -0.02, -0.045);
+      group.add(back);
+      for (const side of [-1, 1]) {
+        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, style === "long" ? 0.28 : 0.12, 4, 10), hairMaterial);
+        lock.position.set(side * 0.108, style === "long" ? -0.13 : -0.035, 0.005);
+        lock.rotation.z = side * 0.08;
+        group.add(lock);
+      }
+      for (const x of [-0.065, 0, 0.065]) {
+        const fringe = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.055, 4, 8), hairMaterial);
+        fringe.position.set(x, 0.055, 0.102);
+        fringe.rotation.x = -0.15;
+        group.add(fringe);
+      }
+      if (style === "long") {
+        const fall = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.26, 6, 14), hairMaterial);
+        fall.scale.set(1.15, 1, 0.6);
+        fall.position.set(0, -0.23, -0.08);
+        group.add(fall);
       } else if (style === "twin") {
         for (const side of [-1, 1]) {
-          const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.22, 4, 8), hairMaterial);
-          tail.position.set(side * 0.135, -0.02, -0.02);
-          tail.rotation.z = side * 0.25;
+          const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.26, 5, 10), hairMaterial);
+          tail.position.set(side * 0.155, -0.12, -0.025);
+          tail.rotation.z = side * 0.18;
           group.add(tail);
         }
       }
@@ -728,11 +741,11 @@ export default function VrmStage({
       if (style === "dress" || style === "uniform") {
         // A fitted bodice and a skirt read as a real garment and leave the
         // character's neck and collar visible.
-        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.165, 0.26, 14), outfitMaterial);
-        bodice.position.y = 0.04;
+        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.54, 16), outfitMaterial);
+        bodice.position.y = -0.06;
         group.add(bodice);
-        const skirt = new THREE.Mesh(new THREE.ConeGeometry(style === "dress" ? 0.3 : 0.27, style === "dress" ? 0.38 : 0.3, 18, 1, true), outfitMaterial);
-        skirt.position.y = style === "dress" ? -0.22 : -0.18;
+        const skirt = new THREE.Mesh(new THREE.ConeGeometry(style === "dress" ? 0.3 : 0.27, style === "dress" ? 0.4 : 0.34, 18, 1, true), outfitMaterial);
+        skirt.position.y = style === "dress" ? -0.33 : -0.3;
         group.add(skirt);
         const trim = new THREE.Mesh(new THREE.TorusGeometry(style === "dress" ? 0.29 : 0.26, 0.012, 6, 24), trimMaterial);
         trim.position.y = style === "dress" ? -0.41 : -0.33;
@@ -744,9 +757,15 @@ export default function VrmStage({
           group.add(collar);
         }
       } else {
-        // Open jacket: two front panels, a back panel and a shoulder yoke.
-        // This avoids the flat purple slab that a full cylinder made on top of
-        // the bundled character's dress.
+        // A full base garment replaces the hidden original top. The open
+        // jacket panels sit over it, so hiding the original dress never leaves
+        // bare skin in the gap.
+        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.185, 0.56, 16), outfitMaterial);
+        bodice.position.y = -0.06;
+        group.add(bodice);
+        const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.32, 18, 1, true), outfitMaterial);
+        skirt.position.y = -0.31;
+        group.add(skirt);
         for (const side of [-1, 1]) {
           const front = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.25, 0.03), outfitMaterial);
           front.position.set(side * 0.075, 0.0, 0.17);
@@ -789,11 +808,11 @@ export default function VrmStage({
     const rightShoe = new THREE.Group();
     const bootMeshes: THREE.Mesh[] = [];
     for (const group of [leftShoe, rightShoe]) {
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.2), shoeMaterial);
-      shoe.position.set(0, -0.015, 0.055);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.085, 0.27), shoeMaterial);
+      shoe.position.set(0, -0.035, 0.095);
       group.add(shoe);
-      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.16, 10), shoeMaterial);
-      boot.position.set(0, 0.07, 0.01);
+      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.27, 12), shoeMaterial);
+      boot.position.set(0, 0.1, 0.005);
       group.add(boot);
       bootMeshes.push(boot);
       group.visible = false;
@@ -926,6 +945,21 @@ export default function VrmStage({
           if (object instanceof THREE.SkinnedMesh) {
             object.castShadow = true;
             object.receiveShadow = true;
+          }
+          if (object instanceof THREE.Mesh) {
+            const materials = Array.isArray(object.material) ? object.material : [object.material];
+            const names = materials.map((material) => material.name ?? "");
+            const meshName = object.name ?? "";
+            const part = /hair/i.test(meshName) || names.some((name) => /_?hair/i.test(name))
+              ? "hair"
+              : names.some((name) => /tops/i.test(name))
+                ? "tops"
+                : names.some((name) => /bottoms|skirt|pants|shorts/i.test(name))
+                  ? "bottoms"
+                  : names.some((name) => /shoes/i.test(name))
+                    ? "shoes"
+                    : null;
+            if (part) baseWardrobe.push({ mesh: object, part });
           }
         });
         scene.add(vrm.scene);
@@ -1060,22 +1094,23 @@ export default function VrmStage({
           motionCallbackRef.current?.(motionState);
         }
         const walking = motionState === "walk";
-        const sitting = motionState === "sit" || motionState === "eat" || motionState === "sleep";
+        const sitting = motionState === "sit" || motionState === "eat";
         const sleeping = motionState === "sleep";
         const eating = motionState === "eat";
         const phoning = motionState === "phone";
         const waving = motionState === "wave";
         const atWindow = motionState === "window";
-        const seatPlacement =
-          roomItemsRef.current?.find((item) => item.itemId === "sofa") ??
-          roomItemsRef.current?.find((item) => item.itemId === "chair");
-        const moveTargetX = sleeping ? seatPlacement?.x ?? 0.35 : baseX + step.x;
-        const moveTargetZ = sleeping ? seatPlacement?.z ?? -0.55 : baseZ + step.z;
+        // The fixed bed is always present. Her feet rest near its foot end, so
+        // the head lands on the pillow after the body turns flat.
+        const sleepX = 1.55;
+        const sleepZ = -0.05;
+        const moveTargetX = sleeping ? sleepX : baseX + step.x;
+        const moveTargetZ = sleeping ? sleepZ : baseZ + step.z;
         vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
         vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
-        const bodyY = sitting ? -0.42 : 0;
+        const bodyY = sleeping ? 0.66 : sitting ? -0.42 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
-        vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, 0, 0.06);
+        vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
         phoneProp.visible = phoning;
         if (phoning && rightHandNode) {
           rightHandNode.getWorldPosition(phoneProp.position);
@@ -1092,7 +1127,7 @@ export default function VrmStage({
           headNode.updateWorldMatrix(true, false);
           const selectedAccessory = accessoryRef.current ?? "none";
           for (const [name, group] of Object.entries(accessoryGroups)) {
-            group.visible = name === selectedAccessory;
+            group.visible = !sleeping && name === selectedAccessory;
             if (!group.visible) continue;
             // The avatar is framed at a fixed height, so place the accessory in
             // world space above the head. This keeps it visible across VRM files
@@ -1104,7 +1139,10 @@ export default function VrmStage({
           }
         }
         const activeHair = hairStyleRef.current ?? "bob";
-        for (const [style, group] of Object.entries(hairGroups)) group.visible = style === activeHair;
+        // The separate hair, outfit and shoe meshes are built upright. While
+        // she lies down, show the avatar's own wardrobe instead; otherwise the
+        // overlays float above the body.
+        for (const [style, group] of Object.entries(hairGroups)) group.visible = !sleeping && style === activeHair;
         if (headNode) {
           headNode.getWorldPosition(headWorld);
           headNode.getWorldQuaternion(headQuaternion);
@@ -1119,7 +1157,7 @@ export default function VrmStage({
           }
         }
         const activeOutfit = outfitStyleRef.current ?? "street";
-        for (const [style, group] of Object.entries(outfitGroups)) group.visible = style === activeOutfit;
+        for (const [style, group] of Object.entries(outfitGroups)) group.visible = !sleeping && style === activeOutfit;
         const spineNode = spine();
         if (spineNode) {
           spineNode.getWorldPosition(bodyWorld);
@@ -1129,22 +1167,27 @@ export default function VrmStage({
             outfit.quaternion.identity();
           }
         }
-        const activeShoes = shoesRef.current ?? "sneakers";
-        leftShoe.visible = activeShoes !== "none";
-        rightShoe.visible = activeShoes !== "none";
-        for (const boot of bootMeshes) boot.visible = activeShoes === "boots";
+        const activeShoes = shoesRef.current ?? "none";
+        // One avatar, one hairstyle and one outfit. Original hair, tops, bottoms
+        // and shoes stay hidden while the matching 3D layer is shown.
+        for (const entry of baseWardrobe) {
+          entry.mesh.visible = sleeping || (entry.part === "shoes" ? activeShoes === "none" : false);
+        }
+        leftShoe.visible = !sleeping && activeShoes !== "none";
+        rightShoe.visible = !sleeping && activeShoes !== "none";
+        for (const boot of bootMeshes) boot.visible = !sleeping && activeShoes === "boots";
         if (leftFootNode) {
           leftFootNode.getWorldPosition(bodyWorld);
           leftShoe.position.copy(bodyWorld);
-          leftShoe.position.y -= 0.02;
-          leftShoe.position.z += 0.05;
+          leftShoe.position.y -= 0.06;
+          leftShoe.position.z += 0.09;
           leftShoe.quaternion.identity();
         }
         if (rightFootNode) {
           rightFootNode.getWorldPosition(bodyWorld);
           rightShoe.position.copy(bodyWorld);
-          rightShoe.position.y -= 0.02;
-          rightShoe.position.z += 0.05;
+          rightShoe.position.y -= 0.06;
+          rightShoe.position.z += 0.09;
           rightShoe.quaternion.identity();
         }
         hairMaterial.color.set(appearanceRef.current?.hairColor ?? "#2a2033");
@@ -1255,28 +1298,32 @@ export default function VrmStage({
         if (phoning && headNode && headBase) {
           headNode.rotation.x = headBase.x + 0.14;
         }
-        if (sleeping && headNode && headBase) {
-          headNode.rotation.x = headBase.x + 0.38;
-          headNode.rotation.z = headBase.z + 0.12;
-        }
-        if (sleeping && spineNode && spineBase) {
-          spineNode.rotation.x = spineBase.x + 0.16;
-        }
 
-        const bedBlanket = (room.getObjectByName("bed-blanket") ?? room.getObjectByName("fixed-blanket")) as THREE.Mesh | null;
+
+        const bedBlanket = room.getObjectByName("fixed-blanket") as THREE.Mesh | null;
         if (bedBlanket) {
           if (!blanketHome) {
             blanketHome = { x: bedBlanket.position.x, y: bedBlanket.position.y, z: bedBlanket.position.z, rx: bedBlanket.rotation.x };
           }
-          const blanketX = sleeping ? moveTargetX : blanketHome.x;
-          const blanketY = sleeping ? 0.62 : blanketHome.y;
-          const blanketZ = sleeping ? moveTargetZ + 0.12 : blanketHome.z;
+          const blanketX = sleeping ? 1.55 : blanketHome.x;
+          const blanketY = sleeping ? 0.72 : blanketHome.y;
+          const blanketZ = sleeping ? -0.2 : blanketHome.z;
           bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
           bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
           bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);
-          bedBlanket.rotation.x = THREE.MathUtils.lerp(bedBlanket.rotation.x, sleeping ? -0.28 : blanketHome.rx, 0.06);
-          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 0.72 : 1, 0.06);
+          bedBlanket.rotation.x = THREE.MathUtils.lerp(bedBlanket.rotation.x, sleeping ? 0 : blanketHome.rx, 0.06);
+          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 0.62 : 1, 0.06);
+          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.62 : 1, 0.06);
+          bedBlanket.scale.y = THREE.MathUtils.lerp(bedBlanket.scale.y, sleeping ? 0.45 : 1, 0.06);
         }
+
+        // Move the frame to the bed while she sleeps. The fixed bed sits at the
+        // right edge of the loft, so a fixed camera would hide her completely.
+        const focusX = sleeping ? 1.55 : 0;
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : 0, 0.05);
+        camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : 3.4, 0.05);
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 1.85 : 1.15, 0.05);
+        camera.lookAt(focusX, sleeping ? 0.55 : 0.9, sleeping ? -1.0 : 0);
 
         const manager = vrm.expressionManager;
         if (manager) {

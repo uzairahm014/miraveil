@@ -238,7 +238,7 @@ export default function MangaReader({
         fetch("/api/manga/progress", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ mangaId, chapter, page }),
+          body: JSON.stringify({ mangaId, chapter, page, pages: pages.length }),
         })
           .then((response) => setSaveState(response.ok ? "saved" : "local"))
           .catch(() => setSaveState("local"));

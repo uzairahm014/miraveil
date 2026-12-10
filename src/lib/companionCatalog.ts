@@ -20,10 +20,10 @@ export type RoomPlacement = {
 
 export const ROOM_ITEMS: RoomItem[] = [
   { id: "sofa", name: "Cloud sofa", category: "furniture", price: 120, detail: "A low sofa with two soft cushions.", defaultX: 0.35, defaultZ: -0.55, rotation: 0 },
-  { id: "bed", name: "Night bed", category: "furniture", price: 150, detail: "A single bed with a pillow and blanket.", defaultX: 1.55, defaultZ: -1.1, rotation: 0 },
-  { id: "desk", name: "Study desk", category: "furniture", price: 100, detail: "A desk with a monitor and a lamp.", defaultX: -1.35, defaultZ: -1.5, rotation: 0 },
-  { id: "chair", name: "Soft chair", category: "furniture", price: 60, detail: "A chair for sitting and reading.", defaultX: -0.45, defaultZ: -0.55, rotation: 0 },
-  { id: "table", name: "Low table", category: "furniture", price: 70, detail: "A table with a warm bowl.", defaultX: -0.3, defaultZ: -0.3, rotation: 0 },
+  { id: "bed", name: "Night bed", category: "furniture", price: 150, detail: "A single bed with a pillow and blanket.", defaultX: -1.45, defaultZ: 0.55, rotation: 0 },
+  { id: "desk", name: "Study desk", category: "furniture", price: 100, detail: "A desk with a monitor and a lamp.", defaultX: 1.55, defaultZ: 0.55, rotation: 0 },
+  { id: "chair", name: "Soft chair", category: "furniture", price: 60, detail: "A chair for sitting and reading.", defaultX: -0.55, defaultZ: -0.1, rotation: 0 },
+  { id: "table", name: "Low table", category: "furniture", price: 70, detail: "A table with a warm bowl.", defaultX: 0.45, defaultZ: 0.55, rotation: 0 },
   { id: "gaming", name: "Gaming setup", category: "gaming", price: 180, detail: "A wide monitor, console and RGB tower.", defaultX: -1.35, defaultZ: -1.5, rotation: 0 },
   { id: "peripherals", name: "Peripherals", category: "peripherals", price: 60, detail: "Keyboard, mouse and a headset.", defaultX: -0.9, defaultZ: -0.9, rotation: 0 },
   { id: "petbed", name: "Pet bed", category: "pet", price: 80, detail: "A round bed with a small sleeping cat.", defaultX: 1.0, defaultZ: 0.1, rotation: 0 },

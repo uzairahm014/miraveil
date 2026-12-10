@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { getSessionUser } from "@/lib/auth";
 import { all, get, run, uid, type Row } from "@/lib/db";
+import { awardPoints } from "@/lib/community";
 import { mapCard } from "@/lib/wallpapers";
 import { putUpload } from "@/lib/storage";
 
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
     user.id,
   );
 
+  await awardPoints(user.id, "first_upload", 20, "First upload bonus", user.id);
   const row = await get<Row>("SELECT * FROM wallpapers WHERE id = ?", id);
   return NextResponse.json({ item: row ? mapCard(row) : null }, { status: 201 });
 }

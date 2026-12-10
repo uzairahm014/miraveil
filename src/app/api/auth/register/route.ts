@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSession, hashPassword, publicUser, type User } from "@/lib/auth";
-import { get, run, uid } from "@/lib/db";
+import { get, transaction, uid } from "@/lib/db";
 import { clientKey, rateLimit } from "@/lib/rate";
 import { advanceLaunchPhase } from "@/lib/growth";
 
@@ -41,16 +41,18 @@ export async function POST(request: Request) {
   }
 
   const id = uid("u_");
-  await run(
-    `INSERT INTO users (id, email, handle, display_name, password_hash, bio, plan, points, created_at)
-     VALUES (?, ?, ?, ?, ?, '', 'free', 0, ?)`,
-    id,
-    email,
-    handle,
-    displayName,
-    hashPassword(password),
-    new Date().toISOString(),
-  );
+  const startedAt = new Date().toISOString();
+  await transaction(async (client) => {
+    await client.query(
+      `INSERT INTO users (id, email, handle, display_name, password_hash, bio, plan, points, created_at)
+       VALUES ($1, $2, $3, $4, $5, '', 'free', 50, $6)`,
+      [id, email, handle, displayName, hashPassword(password), startedAt],
+    );
+    await client.query(
+      "INSERT INTO points_ledger (id, user_id, kind, points, note, ref, created_at) VALUES ($1, $2, 'starter', 50, $3, $4, $5)",
+      [uid("pt_"), id, "Starter balance for the room shop", id, startedAt],
+    );
+  });
   await createSession(id);
   await advanceLaunchPhase();
 

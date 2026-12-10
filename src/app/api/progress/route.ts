@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { all, get, run } from "@/lib/db";
+import { awardPoints } from "@/lib/community";
 
 export const dynamic = "force-dynamic";
 
@@ -44,5 +45,9 @@ export async function POST(request: Request) {
     meta,
     new Date().toISOString(),
   );
-  return NextResponse.json({ ok: true, stored: true });
+  let awarded = false;
+  if (kind === "episode" && position / duration >= 0.9) {
+    awarded = await awardPoints(user.id, "episode_complete", 10, label ? `Finished ${label}` : "Finished an episode", ref);
+  }
+  return NextResponse.json({ ok: true, stored: true, awarded });
 }

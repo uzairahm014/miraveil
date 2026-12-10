@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { all, get, run, uid } from "./db";
+import { all, get, run, transaction, uid } from "./db";
 import { hashPassword, Unauthorized, type User } from "./auth";
 import { putUpload } from "./storage";
 
@@ -264,6 +264,10 @@ export async function ensureTeamAccount(): Promise<string> {
 /* points, achievements, notifications                                        */
 /* -------------------------------------------------------------------------- */
 
+// All earned points in one UTC day share this cap. The starter balance is not
+// part of it. This stops refresh loops and repeated actions from farming points.
+export const DAILY_EARN_CAP = 60;
+
 export const ACHIEVEMENT_KEYS = [
   "first_post",
   "prolific",
@@ -282,29 +286,36 @@ export async function awardPoints(
   note: string,
   ref: string | null = null,
 ): Promise<boolean> {
-  if (ref) {
-    const existing = await get<{ id: string }>(
-      "SELECT id FROM points_ledger WHERE user_id = ? AND kind = ? AND ref = ?",
-      userId,
-      kind,
-      ref,
+  if (points <= 0) return false;
+  return transaction(async (client) => {
+    // One lock per user makes the ref check, daily-cap read and balance write
+    // atomic. Parallel requests can no longer each pass the cap check.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`points:${userId}`]);
+    if (ref) {
+      const existing = await client.query(
+        "SELECT id FROM points_ledger WHERE user_id = $1 AND kind = $2 AND ref = $3 LIMIT 1",
+        [userId, kind, ref],
+      );
+      if (existing.rows[0]) return false;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const earnedResult = await client.query<{ total: number }>(
+      `SELECT COALESCE(SUM(points), 0) AS total FROM points_ledger
+       WHERE user_id = $1 AND points > 0 AND kind <> 'starter' AND substr(created_at, 1, 10) = $2`,
+      [userId, today],
     );
-    if (existing) return false;
-  }
-  const id = uid("pt_");
-  const createdAt = new Date().toISOString();
-  await run(
-    "INSERT INTO points_ledger (id, user_id, kind, points, note, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    id,
-    userId,
-    kind,
-    points,
-    note,
-    ref,
-    createdAt,
-  );
-  await run("UPDATE users SET points = GREATEST(0, points + ?) WHERE id = ?", points, userId);
-  return true;
+    const earned = Number(earnedResult.rows[0]?.total ?? 0);
+    const award = Math.min(points, Math.max(0, DAILY_EARN_CAP - earned));
+    if (award <= 0) return false;
+    const id = uid("pt_");
+    const createdAt = new Date().toISOString();
+    await client.query(
+      "INSERT INTO points_ledger (id, user_id, kind, points, note, ref, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [id, userId, kind, award, note, ref, createdAt],
+    );
+    await client.query("UPDATE users SET points = GREATEST(0, points + $1) WHERE id = $2", [award, userId]);
+    return true;
+  });
 }
 
 export async function checkAchievements(userId: string): Promise<AchievementKey[]> {

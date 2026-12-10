@@ -84,6 +84,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const messageInput = useRef<HTMLInputElement>(null);
   const [idleAsk, setIdleAsk] = useState<string | null>(null);
   const [shopBusy, setShopBusy] = useState<string | null>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
   const idleCount = useRef(0);
 
   const load = useCallback(
@@ -208,6 +209,28 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       setError(caught instanceof Error ? caught.message : "The room shop failed.");
     } finally {
       setShopBusy(null);
+    }
+  }
+
+  async function claimDaily() {
+    if (claimBusy) return;
+    setClaimBusy(true);
+    setError(null);
+    try {
+      const result = await jsonFetch<{ awarded: boolean; points: number; rewards?: { points: number } }>(
+        "/api/community/checkin",
+        { method: "POST" },
+      );
+      setData((prev) =>
+        prev?.account
+          ? { ...prev, account: { ...prev.account, points: result.rewards?.points ?? prev.account.points } }
+          : prev,
+      );
+      setToast(result.awarded ? "Daily check-in: +5 points." : "Daily check-in already claimed today.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not claim the daily points.");
+    } finally {
+      setClaimBusy(false);
     }
   }
 
@@ -595,7 +618,15 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
               <span className="chip chip-accent">{data?.account?.points ?? 0} pts</span>
             </div>
             <p className="mt-1 text-[0.66rem] leading-relaxed text-[#7c7d90]">
-              Buy with points, then place the item. The layout is saved to your account.
+              Buy with points, then place the item. The original room stays; placed items are additions. New accounts start with 50 points.
+            </p>
+            <button className="btn btn-sm mt-2" disabled={claimBusy} onClick={() => void claimDaily()}>
+              {claimBusy ? <Loader2 size={11} className="animate-spin" /> : <Sun size={11} />}
+              Daily check-in +5
+            </button>
+            <p className="mt-2 text-[0.6rem] leading-relaxed text-[#6f7083]">
+              Earn points: daily sign-in +5, finish a chapter +10, finish an episode +10, first post +10, first upload +20.
+              All earned points share a 60-point daily cap. The starter balance does not count toward it.
             </p>
             <div className="mt-3 max-h-[430px] space-y-2 overflow-y-auto pr-1">
               {ROOM_ITEMS.map((item) => {
