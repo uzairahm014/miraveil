@@ -119,13 +119,16 @@ export default async function HomePage() {
       {/* hero */}
       <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] min-h-[78vh] overflow-hidden border-b border-white/[0.06]">
         <div className="absolute inset-0">
-          {spotlight?.banner ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={spotlight.banner} alt="" className="h-full w-full object-cover object-[center_28%]" />
-          ) : (
-            <div className="h-full w-full bg-[radial-gradient(circle_at_70%_20%,rgba(139,92,246,0.25),transparent_60%)]" />
-          )}
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.85)_38%,rgba(5,5,10,0.2)_75%),linear-gradient(0deg,#05050a_2%,transparent_45%)]" />
+          {/* Original brand art. It matches the neon city and avoids borrowed
+              anime key art in the largest surface on the site. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/hero-night-city.jpg"
+            alt=""
+            fetchPriority="high"
+            className="h-full w-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.82)_42%,rgba(5,5,10,0.18)_78%),linear-gradient(0deg,#05050a_2%,rgba(5,5,10,0.3)_48%,transparent_72%)] sm:bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.85)_38%,rgba(5,5,10,0.2)_75%),linear-gradient(0deg,#05050a_2%,transparent_45%)]" />
         </div>
 
         <div className="relative mx-auto flex min-h-[78vh] max-w-[1560px] flex-col justify-between gap-10 px-[clamp(1rem,3vw,2.5rem)] pb-8 pt-[10vh]">

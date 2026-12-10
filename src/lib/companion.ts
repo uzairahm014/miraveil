@@ -7,12 +7,12 @@ import { DEFAULT_LAYOUT, DEFAULT_OWNED, ROOM_ITEMS, type RoomPlacement } from ".
 /* ------------------------------------------------------------------ */
 
 export const PERSONALITIES = ["calm", "playful", "shy", "bold"] as const;
-export const HAIR_STYLES = ["bob", "long", "twin"] as const;
+export const HAIR_STYLES = ["original", "bob", "long", "twin"] as const;
 export const ROOMS = ["loft", "garden", "arcade"] as const;
 export const RELATIONSHIPS = ["stranger", "friend", "close", "partner"] as const;
-export const OUTFITS = ["street", "hoodie", "dress", "uniform"] as const;
+export const OUTFITS = ["original", "street", "hoodie", "dress", "uniform"] as const;
 export const ACCESSORIES = ["none", "headphones", "glasses", "ribbon"] as const;
-export const SHOES = ["none", "sneakers", "boots"] as const;
+export const SHOES = ["none", "original", "sneakers", "boots"] as const;
 
 export type Personality = (typeof PERSONALITIES)[number];
 export type HairStyle = (typeof HAIR_STYLES)[number];
@@ -75,13 +75,13 @@ export function defaultConfig(input?: Partial<CompanionConfig>): CompanionConfig
   return {
     name,
     personality: PERSONALITIES.includes(input?.personality as Personality) ? (input?.personality as Personality) : "calm",
-    hair: HAIR_STYLES.includes(input?.hair as HairStyle) ? (input?.hair as HairStyle) : "bob",
+    hair: HAIR_STYLES.includes(input?.hair as HairStyle) ? (input?.hair as HairStyle) : "original",
     hairColor: HEX.test(String(input?.hairColor)) ? String(input?.hairColor) : "#2a2033",
     eyeColor: HEX.test(String(input?.eyeColor)) ? String(input?.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input?.outfitColor)) ? String(input?.outfitColor) : "#3b2a5a",
-    outfitStyle: OUTFITS.includes(input?.outfitStyle as OutfitStyle) ? (input?.outfitStyle as OutfitStyle) : "street",
+    outfitStyle: OUTFITS.includes(input?.outfitStyle as OutfitStyle) ? (input?.outfitStyle as OutfitStyle) : "original",
     accessory: ACCESSORIES.includes(input?.accessory as Accessory) ? (input?.accessory as Accessory) : "none",
-    shoes: SHOES.includes(input?.shoes as Shoes) ? (input?.shoes as Shoes) : "none",
+    shoes: SHOES.includes(input?.shoes as Shoes) ? (input?.shoes as Shoes) : "original",
     relationship: RELATIONSHIPS.includes(input?.relationship as Relationship)
       ? (input?.relationship as Relationship)
       : "friend",
@@ -325,13 +325,13 @@ export function validateConfig(input: Record<string, unknown>): CompanionConfig 
   return {
     name,
     personality: PERSONALITIES.includes(input.personality as Personality) ? (input.personality as Personality) : "calm",
-    hair: HAIR_STYLES.includes(input.hair as HairStyle) ? (input.hair as HairStyle) : "bob",
+    hair: HAIR_STYLES.includes(input.hair as HairStyle) ? (input.hair as HairStyle) : "original",
     hairColor: HEX.test(String(input.hairColor)) ? String(input.hairColor) : "#2a2033",
     eyeColor: HEX.test(String(input.eyeColor)) ? String(input.eyeColor) : "#8b5cf6",
     outfitColor: HEX.test(String(input.outfitColor)) ? String(input.outfitColor) : "#3b2a5a",
-    outfitStyle: OUTFITS.includes(input.outfitStyle as OutfitStyle) ? (input.outfitStyle as OutfitStyle) : "street",
+    outfitStyle: OUTFITS.includes(input.outfitStyle as OutfitStyle) ? (input.outfitStyle as OutfitStyle) : "original",
     accessory: ACCESSORIES.includes(input.accessory as Accessory) ? (input.accessory as Accessory) : "none",
-    shoes: SHOES.includes(input.shoes as Shoes) ? (input.shoes as Shoes) : "none",
+    shoes: SHOES.includes(input.shoes as Shoes) ? (input.shoes as Shoes) : "original",
     relationship: RELATIONSHIPS.includes(input.relationship as Relationship)
       ? (input.relationship as Relationship)
       : "friend",

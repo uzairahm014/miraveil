@@ -1138,7 +1138,7 @@ export default function VrmStage({
             else group.position.set(0, 1.62, 0.02);
           }
         }
-        const activeHair = hairStyleRef.current ?? "bob";
+        const activeHair = hairStyleRef.current ?? "original";
         // The separate hair, outfit and shoe meshes are built upright. While
         // she lies down, show the avatar's own wardrobe instead; otherwise the
         // overlays float above the body.
@@ -1156,7 +1156,7 @@ export default function VrmStage({
             hair.quaternion.identity();
           }
         }
-        const activeOutfit = outfitStyleRef.current ?? "street";
+        const activeOutfit = outfitStyleRef.current ?? "original";
         for (const [style, group] of Object.entries(outfitGroups)) group.visible = !sleeping && style === activeOutfit;
         const spineNode = spine();
         if (spineNode) {
@@ -1171,10 +1171,15 @@ export default function VrmStage({
         // One avatar, one hairstyle and one outfit. Original hair, tops, bottoms
         // and shoes stay hidden while the matching 3D layer is shown.
         for (const entry of baseWardrobe) {
-          entry.mesh.visible = sleeping || (entry.part === "shoes" ? activeShoes === "none" : false);
+          const natural =
+            (entry.part === "hair" && activeHair === "original") ||
+            ((entry.part === "tops" || entry.part === "bottoms") && activeOutfit === "original") ||
+            (entry.part === "shoes" && activeShoes === "original");
+          entry.mesh.visible = sleeping || natural;
         }
-        leftShoe.visible = !sleeping && activeShoes !== "none";
-        rightShoe.visible = !sleeping && activeShoes !== "none";
+        const wearingShoes = activeShoes === "sneakers" || activeShoes === "boots";
+        leftShoe.visible = !sleeping && wearingShoes;
+        rightShoe.visible = !sleeping && wearingShoes;
         for (const boot of bootMeshes) boot.visible = !sleeping && activeShoes === "boots";
         if (leftFootNode) {
           leftFootNode.getWorldPosition(bodyWorld);

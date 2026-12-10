@@ -1,12 +1,12 @@
 import { DEFAULT_LAYOUT, DEFAULT_OWNED } from "@/lib/companionCatalog";
 
 export type Personality = "calm" | "playful" | "shy" | "bold";
-export type HairStyle = "bob" | "long" | "twin";
+export type HairStyle = "original" | "bob" | "long" | "twin";
 export type Room = "loft" | "garden" | "arcade";
 export type Relationship = "stranger" | "friend" | "close" | "partner";
-export type OutfitStyle = "street" | "hoodie" | "dress" | "uniform";
+export type OutfitStyle = "original" | "street" | "hoodie" | "dress" | "uniform";
 export type Accessory = "none" | "headphones" | "glasses" | "ribbon";
-export type Shoes = "none" | "sneakers" | "boots";
+export type Shoes = "none" | "original" | "sneakers" | "boots";
 export type RoomPlacement = { itemId: string; x: number; z: number; rotation: number };
 
 export type CompanionConfig = {
@@ -73,6 +73,7 @@ export const PERSONALITY_META: { id: Personality; label: string; detail: string 
 ];
 
 export const HAIR_META: { id: HairStyle; label: string }[] = [
+  { id: "original", label: "Natural" },
   { id: "bob", label: "Bob" },
   { id: "long", label: "Long" },
   { id: "twin", label: "Twin tails" },
@@ -86,6 +87,7 @@ export const RELATIONSHIP_META: { id: Relationship; label: string; detail: strin
 ];
 
 export const OUTFIT_META: { id: OutfitStyle; label: string }[] = [
+  { id: "original", label: "Natural" },
   { id: "street", label: "Street" },
   { id: "hoodie", label: "Hoodie" },
   { id: "dress", label: "Dress" },
@@ -94,6 +96,7 @@ export const OUTFIT_META: { id: OutfitStyle; label: string }[] = [
 
 export const SHOES_META: { id: Shoes; label: string }[] = [
   { id: "none", label: "Barefoot" },
+  { id: "original", label: "Original" },
   { id: "sneakers", label: "Sneakers" },
   { id: "boots", label: "Boots" },
 ];
@@ -114,13 +117,13 @@ export const ROOM_META: { id: Room; label: string; detail: string }[] = [
 export const DEFAULT_CONFIG: CompanionConfig = {
   name: "Yoru",
   personality: "calm",
-  hair: "bob",
+  hair: "original",
   hairColor: "#2a2033",
   eyeColor: "#8b5cf6",
   outfitColor: "#3b2a5a",
-  outfitStyle: "street",
+  outfitStyle: "original",
   accessory: "none",
-  shoes: "none",
+  shoes: "original",
   relationship: "friend",
   room: "loft",
   interests: ["night drives", "lo-fi", "ramen"],

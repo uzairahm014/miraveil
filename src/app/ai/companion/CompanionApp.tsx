@@ -885,7 +885,16 @@ function Creator({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-[0.78rem] text-[#9a9ab0]">Outfit</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[0.78rem] text-[#9a9ab0]">Outfit</p>
+                <button
+                  type="button"
+                  className="text-[0.66rem] text-[color:var(--t-accent-2)] hover:underline"
+                  onClick={() => patch({ hair: "original", outfitStyle: "original", shoes: "original" })}
+                >
+                  Natural look
+                </button>
+              </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {OUTFIT_META.map((item) => (
                   <button
@@ -966,11 +975,20 @@ function Creator({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <ColourField label="Hair" value={config.hairColor} onChange={(value) => patch({ hairColor: value })} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {config.hair !== "original" && (
+              <ColourField label="Hair" value={config.hairColor} onChange={(value) => patch({ hairColor: value })} />
+            )}
             <ColourField label="Eyes" value={config.eyeColor} onChange={(value) => patch({ eyeColor: value })} />
-            <ColourField label="Outfit" value={config.outfitColor} onChange={(value) => patch({ outfitColor: value })} />
+            {config.outfitStyle !== "original" && (
+              <ColourField label="Outfit" value={config.outfitColor} onChange={(value) => patch({ outfitColor: value })} />
+            )}
           </div>
+          {(config.hair === "original" || config.outfitStyle === "original") && (
+            <p className="text-[0.66rem] text-[#7c7d90]">
+              Natural hair and clothing keep the VRM&apos;s own colours. Pick a styled option to use the colour controls.
+            </p>
+          )}
 
           <div>
             <p className="text-[0.78rem] text-[#9a9ab0]">Interests <span className="text-[#5f6074]">(up to 6)</span></p>
