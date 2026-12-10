@@ -5,16 +5,16 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 export class StorageNotConfiguredError extends Error {
   constructor() {
     super(
-      "Object storage is not configured. Set S3_BUCKET, S3_PUBLIC_URL, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Uploads are not written to the Vercel filesystem.",
+      "Object storage is not configured. Set S3_BUCKET, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Uploads fall back to Postgres; they are not written to the Vercel filesystem.",
     );
     this.name = "StorageNotConfiguredError";
   }
 }
 
 /**
- * Stores an upload in a durable S3-compatible bucket. In local development it
- * falls back to public/uploads so the app still works without cloud keys. On
- * Vercel it refuses to write to the filesystem.
+ * Stores a private S3 copy. The uploads row is still the access-control
+ * record and the authenticated route is the only URL the app returns. In
+ * local development the unreachable fallback writes to public/uploads.
  */
 export async function putUpload(buffer: Buffer, key: string, contentType: string): Promise<string> {
   const bucket = process.env.S3_BUCKET;
@@ -35,11 +35,11 @@ export async function putUpload(buffer: Buffer, key: string, contentType: string
         Key: key,
         Body: buffer,
         ContentType: contentType,
-        CacheControl: "public, max-age=31536000, immutable",
+        ACL: "private",
+        CacheControl: "private, max-age=0, no-store",
       }),
     );
-    const base = (process.env.S3_PUBLIC_URL ?? `${endpoint.replace(/\/$/, "")}/${bucket}`).replace(/\/$/, "");
-    return `${base}/${key}`;
+    return key;
   }
 
   if (process.env.NODE_ENV !== "production") {

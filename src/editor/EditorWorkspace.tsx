@@ -121,6 +121,9 @@ export default function EditorWorkspace({
   const mediaRef = useRef<MediaMap>(new Map());
   const urlsRef = useRef<Map<string, string>>(new Map());
   const blobsRef = useRef<Map<string, Blob>>(new Map());
+  const uploadPromisesRef = useRef<Map<string, Promise<string>>>(new Map());
+  const uploadedIdsRef = useRef<Map<string, string>>(new Map());
+  const mediaSyncErrorRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playheadRef = useRef(0);
   const undoRef = useRef<Project[]>([]);
@@ -151,7 +154,16 @@ export default function EditorWorkspace({
       target.assets.map(async (asset) => {
         if (asset.kind !== "font" && mediaRef.current.has(asset.id)) return;
         try {
-          const blob = blobsRef.current.get(asset.id) ?? (await getMedia(target.id, asset.id));
+          if (asset.uploadId) uploadedIdsRef.current.set(asset.id, asset.uploadId);
+          let blob = blobsRef.current.get(asset.id) ?? (await getMedia(target.id, asset.id));
+          if (!blob && asset.uploadId) {
+            const response = await fetch(`/api/uploads/${asset.uploadId}`, { cache: "no-store" });
+            if (response.ok) {
+              blob = await response.blob();
+              blobsRef.current.set(asset.id, blob);
+              await putMedia(target.id, asset.id, blob).catch(() => undefined);
+            }
+          }
           if (!blob) {
             missing.push(asset.name);
             return;
@@ -290,10 +302,108 @@ export default function EditorWorkspace({
 
   /* --------------------------------- persistence ----------------------------- */
 
+  const uploadAssetToAccount = useCallback(
+    async (asset: Asset): Promise<string> => {
+      if (asset.uploadId) return asset.uploadId;
+      const known = uploadedIdsRef.current.get(asset.id);
+      if (known) return known;
+      const existing = uploadPromisesRef.current.get(asset.id);
+      if (existing) return existing;
+      const blob = blobsRef.current.get(asset.id);
+      if (!blob) throw new Error(`${asset.name} is not in this browser yet.`);
+
+      const promise = (async () => {
+        const file = new File([blob], asset.name, { type: asset.mime || blob.type || "application/octet-stream" });
+        if (file.size > 4 * 1024 * 1024) {
+          const partId = uid("up_");
+          const chunkSize = 3 * 1024 * 1024;
+          const chunkCount = Math.ceil(file.size / chunkSize);
+          if (chunkCount > 20) throw new Error(`${asset.name} is too large for the account upload path.`);
+          let storedId: string | null = null;
+          for (let index = 0; index < chunkCount; index += 1) {
+            const start = index * chunkSize;
+            const form = new FormData();
+            form.set("chunked", "1");
+            form.set("uploadId", partId);
+            form.set("chunkIndex", String(index));
+            form.set("chunkCount", String(chunkCount));
+            form.set("totalBytes", String(file.size));
+            form.set("name", file.name);
+            form.set("mime", file.type);
+            form.append("file", file.slice(start, Math.min(file.size, start + chunkSize)), file.name);
+            const response = await fetch("/api/uploads", { method: "POST", body: form });
+            const payload = (await response.json().catch(() => ({}))) as { id?: string; error?: string; pending?: boolean };
+            if (!response.ok) throw new Error(payload.error || "The source file could not be uploaded.");
+            if (!payload.pending) storedId = payload.id ?? null;
+          }
+          if (!storedId) throw new Error("The upload did not return a stored file id.");
+          uploadedIdsRef.current.set(asset.id, storedId);
+          return storedId;
+        }
+
+        const form = new FormData();
+        form.append("file", file, file.name);
+        const response = await fetch("/api/uploads", { method: "POST", body: form });
+        const payload = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
+        if (!response.ok || !payload.id) throw new Error(payload.error || "The source file could not be uploaded.");
+        uploadedIdsRef.current.set(asset.id, payload.id);
+        return payload.id;
+      })();
+
+      uploadPromisesRef.current.set(asset.id, promise);
+      try {
+        return await promise;
+      } finally {
+        uploadPromisesRef.current.delete(asset.id);
+      }
+    },
+    [],
+  );
+
   const persistProject = useCallback(
     async (target: Project): Promise<boolean> => {
-      const thumb = renderThumbnail(target, playheadRef.current, mediaRef.current, 480);
-      saveLocalProject(target, thumb);
+      let synced = target;
+      const failures: string[] = [];
+      if (signedIn && !target.id.startsWith("local-")) {
+        const pending = target.assets.filter((asset) => !asset.uploadId && asset.kind !== "font");
+        const ids = new Map<string, string>();
+        await Promise.all(
+          pending.map(async (asset) => {
+            try {
+              const uploadId = await uploadAssetToAccount(asset);
+              if (uploadId) {
+                ids.set(asset.id, uploadId);
+                uploadedIdsRef.current.set(asset.id, uploadId);
+              }
+            } catch (error) {
+              failures.push(`${asset.name}: ${error instanceof Error ? error.message : "upload failed"}`);
+            }
+          }),
+        );
+        if (ids.size > 0) {
+          const addIds = (project: Project): Project => ({
+            ...project,
+            assets: project.assets.map((asset) =>
+              ids.has(asset.id) ? { ...asset, uploadId: ids.get(asset.id) } : asset,
+            ),
+          });
+          synced = addIds(target);
+          const current = projectRef.current;
+          if (current) {
+            const next = addIds(current);
+            projectRef.current = next;
+            setProject(next);
+          }
+        }
+      }
+
+      mediaSyncErrorRef.current = failures.length > 0;
+      if (failures.length > 0) {
+        flash(`Timeline saved, but ${failures.length} source file${failures.length === 1 ? "" : "s"} did not sync. ${failures[0]}`, "error");
+      }
+
+      const thumb = renderThumbnail(synced, playheadRef.current, mediaRef.current, 480);
+      saveLocalProject(synced, thumb);
       if (!signedIn || target.id.startsWith("local-")) {
         setSaveState("local");
         setLastSaved(new Date());
@@ -304,10 +414,10 @@ export default function EditorWorkspace({
         const response = await fetch(`/api/editor/projects/${target.id}`, {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: target.name, data: target, thumb }),
+          body: JSON.stringify({ name: synced.name, data: synced, thumb }),
         });
         if (!response.ok) throw new Error("Save failed");
-        setSaveState("saved");
+        setSaveState(failures.length > 0 ? "error" : "saved");
         setLastSaved(new Date());
         return true;
       } catch {
@@ -317,7 +427,7 @@ export default function EditorWorkspace({
         setBusySaving(false);
       }
     },
-    [signedIn],
+    [flash, signedIn, uploadAssetToAccount],
   );
 
   useEffect(() => {
@@ -341,9 +451,9 @@ export default function EditorWorkspace({
     if (!projectRef.current) return;
     setSaveState("saving");
     const saved = await persistProject(projectRef.current);
-    if (saved) {
+    if (saved && !mediaSyncErrorRef.current) {
       flash("Project saved.");
-    } else {
+    } else if (!saved) {
       flash("The account copy did not save. Your work is still stored in this browser.", "error");
     }
   }, [persistProject, flash]);
@@ -1038,7 +1148,7 @@ export default function EditorWorkspace({
           <button className="icon-btn h-8 w-8 xl:hidden" onClick={() => setDrawer("inspect")} aria-label="Open inspector">
             <SlidersHorizontal size={14} />
           </button>
-          <button className="btn btn-primary btn-sm ml-1" onClick={() => setShowExport(true)}>
+          <button className="btn btn-primary btn-sm ml-1" onClick={() => setShowExport(true)} aria-label="Export">
             <Download size={13} /> <span className="hidden sm:inline">Export</span>
           </button>
         </div>
@@ -1069,7 +1179,7 @@ export default function EditorWorkspace({
           />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PreviewStage
             canvasRef={canvasRef}
             project={activeProject}

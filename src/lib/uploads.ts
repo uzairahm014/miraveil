@@ -234,9 +234,9 @@ export async function resolveFormFile(
 }
 
 /**
- * Stores one user upload. S3 is optional: when it is configured and succeeds,
- * the file goes there. Otherwise the bytes go into the existing Postgres table.
- * The caller never receives a storage-configuration error.
+ * Stores one user upload. Every upload gets a private uploads row; an S3 copy
+ * is optional and never becomes the returned access path. The caller never
+ * receives a storage-configuration error.
  */
 export async function storeFile(
   file: File,
@@ -262,34 +262,41 @@ export async function storeFile(
 
   const id = uid("up_");
   const key = `${ownerId}/${id}.${safeExt}`;
+  // The uploads row is the access-control record and the bytes the signed-in
+  // route serves. An S3 copy is optional, but it must never become a public
+  // side door around the visibility rules.
   let storage: "database" | "s3" = "database";
-  let url = `/api/uploads/${id}?kind=${kind}&ext=${safeExt}`;
   if (isStorageConfigured()) {
     try {
-      url = await putUpload(buffer, key, mime);
+      await putUpload(buffer, key, mime);
       storage = "s3";
     } catch {
       // A bad bucket must not block the feature. Keep the bytes in Postgres.
       storage = "database";
-      url = `/api/uploads/${id}?kind=${kind}&ext=${safeExt}`;
     }
   }
 
-  if (storage === "database") {
-    await run(
-      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes)
-       VALUES (?, ?, ?, ?, ?, 'private', ?, ?)`,
-      id,
-      ownerId,
-      kind,
-      mime,
-      file.size,
-      new Date().toISOString(),
-      buffer,
-    );
-  }
+  await run(
+    `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes)
+     VALUES (?, ?, ?, ?, ?, 'private', ?, ?)`,
+    id,
+    ownerId,
+    kind,
+    mime,
+    file.size,
+    new Date().toISOString(),
+    buffer,
+  );
 
-  return { id, url, mime, kind, bytes: file.size, storage, visibility: "private" };
+  return {
+    id,
+    url: `/api/uploads/${id}?kind=${kind}&ext=${safeExt}`,
+    mime,
+    kind,
+    bytes: file.size,
+    storage,
+    visibility: "private",
+  };
 }
 
 /** Reads the upload id from a stored file URL. External URLs return null. */
@@ -302,7 +309,7 @@ export function uploadIdFromUrl(value: string | null | undefined): string | null
 /**
  * Marks the owner's files as shared after they are used in a place other
  * people can see: a post, a message, a public profile or the wallpaper
- * library. Files that are not stored in Postgres (S3) have no row to update.
+ * library. Every upload has a row, including the optional S3 copy.
  */
 export async function markUploadsShared(
   ownerId: string,

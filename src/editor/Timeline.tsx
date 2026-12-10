@@ -49,6 +49,16 @@ function laneHeight(track: Track): number {
   return track.kind === "audio" || track.kind === "music" ? 44 : 54;
 }
 
+/** Only compatible lane moves are allowed; every other lane keeps the clip. */
+function canMoveClipToTrack(kind: Clip["kind"], track: Track): boolean {
+  if (track.locked) return false;
+  if (kind === "image") return track.kind === "image" || track.kind === "overlay";
+  if (kind === "audio") return track.kind === "audio" || track.kind === "music";
+  if (kind === "sticker") return track.kind === "overlay";
+  if (kind === "text") return track.kind === "text";
+  return track.kind === "video";
+}
+
 function clipStyle(clip: Clip): { background: string; border: string } {
   if (clip.kind === "audio") return { background: "linear-gradient(180deg, rgba(52,211,153,0.24), rgba(52,211,153,0.12))", border: "rgba(52,211,153,0.5)" };
   if (clip.kind === "text") return { background: "linear-gradient(180deg, rgba(232,121,249,0.24), rgba(232,121,249,0.12))", border: "rgba(232,121,249,0.5)" };
@@ -124,6 +134,7 @@ export function Timeline({
 
   const [dragging, setDragging] = useState<string | null>(null);
   const [snapLine, setSnapLine] = useState<number | null>(null);
+  const [dropTrackId, setDropTrackId] = useState<string | null>(null);
 
   const end = projectEnd(project);
   const contentWidth = Math.max(640, end * pps + 240);
@@ -138,6 +149,12 @@ export function Timeline({
   }
 
   function beginDrag(mode: DragMode, event: React.PointerEvent, clip?: Clip) {
+    event.preventDefault();
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      /* pointer capture is best effort */
+    }
     const current = projectRef.current;
     const before = JSON.parse(JSON.stringify(current)) as Project;
     dragRef.current = {
@@ -165,7 +182,6 @@ export function Timeline({
       if (!clip) return;
       const delta = (event.clientX - drag.startX) / ppsRef.current;
       if (Math.abs(delta) > 0.01) drag.moved = true;
-      const current = projectRef.current;
       const base = drag.before;
       const candidates = [
         0,
@@ -237,25 +253,61 @@ export function Timeline({
         nextDuration = Math.max(0.15, rawEnd - clip.start);
       }
 
+      let nextTrackId = clip.trackId;
+      if (drag.mode === "move") {
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+        const lane = under instanceof Element ? under.closest<HTMLElement>("[data-track-id]") : null;
+        const candidate = lane?.dataset.trackId
+          ? base.tracks.find((item) => item.id === lane.dataset.trackId)
+          : null;
+        if (candidate && canMoveClipToTrack(clip.kind, candidate)) {
+          nextTrackId = candidate.id;
+        }
+        if (nextTrackId !== clip.trackId) drag.moved = true;
+        setDropTrackId(nextTrackId !== clip.trackId ? nextTrackId : null);
+      }
+
       const nextProject = JSON.parse(JSON.stringify(base)) as Project;
       const target = nextProject.clips.find((item) => item.id === clip.id);
       if (!target) return;
+      target.trackId = nextTrackId;
       target.start = nextStart;
       target.duration = nextDuration;
       target.inPoint = nextIn;
       nextProject.updatedAt = new Date().toISOString();
       applyRef.current(nextProject);
       setSnapLine(line);
-      // current is referenced to keep the closure honest; the base snapshot is the source of truth.
-      void current;
     };
 
-    const onUp = () => {
+    const onUp = (event: PointerEvent) => {
       const drag = dragRef.current;
+      // Resolve the release point as well: a vertical lane drag can leave the
+      // row under the pointer after the last move event has been delivered.
+      if (drag && drag.mode === "move" && drag.original) {
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+        const lane = under instanceof Element ? under.closest<HTMLElement>("[data-track-id]") : null;
+        const candidate = lane?.dataset.trackId
+          ? drag.before.tracks.find((item) => item.id === lane.dataset.trackId)
+          : null;
+        if (candidate && canMoveClipToTrack(drag.original.kind, candidate)) {
+          const current = projectRef.current;
+          if (current) {
+            const nextProject = JSON.parse(JSON.stringify(current)) as Project;
+            const target = nextProject.clips.find((item) => item.id === drag.original?.id);
+            if (target && target.trackId !== candidate.id) {
+              target.trackId = candidate.id;
+              nextProject.updatedAt = new Date().toISOString();
+              applyRef.current(nextProject);
+              drag.moved = true;
+            }
+          }
+        }
+      }
       if (drag && drag.moved) recordRef.current(drag.before);
       dragRef.current = null;
       setDragging(null);
       setSnapLine(null);
+      setDropTrackId(null);
     };
 
     window.addEventListener("pointermove", onMove);
@@ -273,7 +325,7 @@ export function Timeline({
   }
 
   return (
-    <div className="flex h-[42vh] min-h-[236px] max-h-[380px] shrink-0 flex-col border-t border-white/[0.08] bg-[#07080e] sm:h-[300px]">
+    <div className="flex h-[46vh] min-h-[300px] max-h-[430px] shrink-0 flex-col border-t border-white/[0.08] bg-[#07080e] sm:h-[420px]">
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[0.06] px-2 py-1.5 sm:px-3">
         <span className="eyebrow mr-1 hidden sm:inline">Timeline</span>
         <span className="mr-1 font-mono text-[0.66rem] tabular-nums text-[#b9b9c9]">{formatTime(playhead, project.fps)}</span>
@@ -412,7 +464,9 @@ export function Timeline({
             {project.tracks.map((track) => (
               <div
                 key={track.id}
-                className={`relative border-b border-white/[0.05] ${track.hidden ? "opacity-40" : ""}`}
+                data-track-id={track.id}
+                data-track-kind={track.kind}
+                className={`relative border-b border-white/[0.05] ${track.hidden ? "opacity-40" : ""} ${dropTrackId === track.id ? "ring-1 ring-inset ring-cyan-300/50" : ""}`}
                 style={{
                   height: laneHeight(track),
                   background:
@@ -524,6 +578,10 @@ export function Timeline({
                   })}
               </div>
             ))}
+
+            {/* Keep the last lane above the horizontal scrollbar so a drop on
+                the music lane is not intercepted by the scrollbar. */}
+            <div aria-hidden className="h-5" />
 
             <div className="pointer-events-none absolute bottom-0 top-0 z-20" style={{ left: playhead * pps }}>
               <div className="h-full w-px" style={{ background: "linear-gradient(var(--t-accent-2), var(--t-accent))" }} />

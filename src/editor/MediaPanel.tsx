@@ -176,7 +176,7 @@ export function MediaPanel({
           <div className="mx-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
             <p className="text-[0.72rem] text-[#8b8b9e]">Nothing imported yet.</p>
             <p className="mt-1.5 text-[0.66rem] leading-relaxed text-[#686a7d]">
-              Files stay in this browser (IndexedDB) and are never uploaded by the editor.
+              Files stay in this browser for speed. Signed-in projects also upload images, audio and video privately to your account.
             </p>
           </div>
         ) : (
@@ -232,7 +232,7 @@ export function MediaPanel({
       </div>
 
       <p className="border-t border-white/[0.06] px-3 py-2.5 text-[0.62rem] leading-relaxed text-[#646578]">
-        Media is stored locally in this browser. A project JSON syncs to your account, but the source files do not.
+        Media is cached in this browser for speed. Signed-in projects store private images, audio and video with the account, so the project opens on another device.
       </p>
     </div>
   );

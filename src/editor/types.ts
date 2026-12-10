@@ -98,6 +98,8 @@ export type AssetKind = "video" | "image" | "audio" | "font";
 
 export type Asset = {
   id: string;
+  /** Private stored-file id. Set when the project is saved to an account. */
+  uploadId?: string;
   name: string;
   kind: AssetKind;
   mime: string;

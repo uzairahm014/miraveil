@@ -132,9 +132,11 @@ async function probePresetEncoder(
   }
   return new Promise((resolve) => {
     let settled = false;
+    let drawTimer: number | null = null;
     const finish = (ok: boolean, reason: string) => {
       if (settled) return;
       settled = true;
+      if (drawTimer !== null) window.clearInterval(drawTimer);
       if (recorder.state !== "inactive") {
         try {
           recorder.stop();
@@ -158,14 +160,23 @@ async function probePresetEncoder(
       recorder.start(120);
       context.fillStyle = "#101020";
       context.fillRect(0, 0, Math.min(64, width), Math.min(64, height));
-      setTimeout(() => {
-        if (canvas) context.fillRect(0, 0, Math.min(128, width), Math.min(128, height));
-      }, 260);
-      setTimeout(() => finish(false, "The preset test did not produce data in 1.4 seconds."), 1400);
+      drawTimer = window.setInterval(() => {
+        if (!canvas) return;
+        context.fillStyle = "#101020";
+        context.fillRect(0, 0, Math.min(160, width), Math.min(160, height));
+      }, Math.max(16, Math.round(1000 / fps)));
+      setTimeout(() => finish(false, "The preset test did not produce data in 2.5 seconds."), 2500);
     } catch {
       finish(false, "The preset test could not start.");
     }
   });
+}
+
+let eightKProbePromise: Promise<{ ok: boolean; reason: string }> | null = null;
+
+function probeEightKOnce(): Promise<{ ok: boolean; reason: string }> {
+  eightKProbePromise ??= probeEightKEncoder();
+  return eightKProbePromise;
 }
 
 async function probeEightKEncoder(): Promise<{ ok: boolean; reason: string }> {
@@ -222,7 +233,7 @@ async function probeEightKEncoder(): Promise<{ ok: boolean; reason: string }> {
       setTimeout(() => {
         if (canvas) context.fillRect(0, 0, 128, 128);
       }, 250);
-      setTimeout(() => finish(false, "The 8K encoder test did not produce data in 1.5 seconds."), 1600);
+      setTimeout(() => finish(false, "The 8K encoder test did not produce data in 2.5 seconds."), 2500);
     } catch {
       finish(false, "The 8K encoder test could not start.");
     }
@@ -247,6 +258,13 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [presetCheck, setPresetCheck] = useState<{ key: string; checking: boolean; ok: boolean; reason: string }>({
+    key: "",
+    checking: false,
+    ok: true,
+    reason: "",
+  });
+  const encoderProbeDoneRef = useRef(false);
   const [capability, setCapability] = useState({
     eightK: false,
     highFps: false,
@@ -263,6 +281,10 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   const activeFormat = formats.find((item) => item.mime === formatMime) ?? formats[0] ?? null;
   const clipCount = project.clips.length;
   const audioClips = project.clips.filter((clip) => (clip.kind === "audio" || clip.kind === "video") && clip.assetId).length;
+  const presetKey = `${activeFormat?.mime ?? "none"}|${activeResolution.width}x${activeResolution.height}|${fps}`;
+  const presetReady = presetCheck.key === presetKey && !presetCheck.checking;
+  const presetBlocked = presetReady && !presetCheck.ok;
+  const presetPending = !presetReady;
 
   useEffect(() => {
     if (!open) return;
@@ -278,6 +300,7 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     const cores = navigator.hardwareConcurrency ?? 0;
     const memory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0);
     const formats = list;
+    encoderProbeDoneRef.current = false;
     setCapability({
       eightK: false,
       highFps: formats.length > 0 && cores >= 4,
@@ -287,8 +310,9 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
       reason: "Testing the encoder with one 8K frame before offering 8K.",
     });
     let cancelled = false;
-    void probeEightKEncoder().then((result) => {
+    void probeEightKOnce().then((result) => {
       if (cancelled) return;
+      encoderProbeDoneRef.current = true;
       setCapability({
         eightK: result.ok,
         highFps: formats.length > 0 && cores >= 4,
@@ -318,12 +342,33 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     };
   }, []);
 
+  useEffect(() => {
+    if (!open || !activeFormat || !capability.checked || !encoderProbeDoneRef.current) return;
+    let cancelled = false;
+    setPresetCheck({ key: presetKey, checking: true, ok: true, reason: "" });
+    void probePresetEncoder(activeFormat, activeResolution.width, activeResolution.height, fps).then((checked) => {
+      if (cancelled) return;
+      setPresetCheck({ key: presetKey, checking: false, ok: checked.ok, reason: checked.reason });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, presetKey, activeFormat, activeResolution.width, activeResolution.height, fps, capability.checked]);
+
   if (!open) return null;
 
   async function start() {
     if (running) return;
     if (!activeFormat) {
       setError("This browser did not report a supported recording format. Use Chrome or Edge.");
+      return;
+    }
+    if (presetPending) {
+      setError("Wait for the preset test to finish, then start the export.");
+      return;
+    }
+    if (presetBlocked) {
+      setError(`This browser cannot encode this preset. ${presetCheck.reason} Choose another resolution or frame rate.`);
       return;
     }
     if (fps === 120 && !capability.highFps) {
@@ -547,6 +592,17 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                 </p>
               </div>
 
+              {presetBlocked && (
+                <div className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/[0.08] p-3 text-[0.7rem] leading-relaxed text-rose-100">
+                  <p className="flex items-center gap-2 font-medium">
+                    <AlertTriangle size={13} /> This preset is disabled
+                  </p>
+                  <p className="mt-1 text-rose-100/80">
+                    {presetCheck.reason} Choose another resolution or frame rate.
+                  </p>
+                </div>
+              )}
+
               {(running || progress > 0) && !result && (
                 <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/25 p-3">
                   <div className="flex items-center justify-between text-[0.7rem] text-[#c9c9d8]">
@@ -630,10 +686,10 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
             <button
               className="btn btn-primary btn-sm"
               onClick={() => void start()}
-              disabled={running || !activeFormat || formats.length === 0}
+              disabled={running || !activeFormat || formats.length === 0 || presetPending || presetBlocked}
             >
-              {running ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-              {running ? "Exporting…" : result ? "Export again" : "Start export"}
+              {running || presetPending ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {presetPending ? "Checking preset…" : running ? "Exporting…" : result ? "Export again" : "Start export"}
             </button>
           </div>
         </div>
