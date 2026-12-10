@@ -3,9 +3,25 @@ import { requireOwner, Unauthorized } from "@/lib/auth";
 import { jsonError } from "@/lib/community";
 import { rateLimit } from "@/lib/community";
 import { resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
+import { run } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export async function DELETE(request: Request) {
+  try {
+    const user = await requireOwner();
+    const id = new URL(request.url).searchParams.get("id") ?? "";
+    if (!/^up_[a-zA-Z0-9]+$/.test(id)) {
+      return NextResponse.json({ error: "Invalid upload id." }, { status: 400 });
+    }
+    await run("DELETE FROM uploads WHERE id = ? AND owner_id = ?", id, user.id);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Unauthorized) return NextResponse.json({ error: "Sign in as the owner." }, { status: 401 });
+    return jsonError(error);
+  }
+}
 
 export async function POST(request: Request) {
   try {
