@@ -163,7 +163,7 @@ def build_jeans(mat_main):
     for side in (-1, 1):
         parts.append(copy_body(
             f"jeans_leg_{side}",
-            lambda p, s=side: 0.16 <= p.z <= 0.9 and p.x * s > 0.01,
+            lambda p, s=side: 0.16 <= p.z <= 0.82 and p.x * s > 0.01,
             0.02,
         ))
     obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
@@ -177,7 +177,7 @@ def build_cargo(mat_main):
     for side in (-1, 1):
         leg = copy_body(
             f"cargo_leg_{side}",
-            lambda p, s=side: 0.16 <= p.z <= 0.9 and p.x * s > 0.01,
+            lambda p, s=side: 0.16 <= p.z <= 0.82 and p.x * s > 0.01,
             0.022,
         )
         for vertex in leg.data.vertices:
