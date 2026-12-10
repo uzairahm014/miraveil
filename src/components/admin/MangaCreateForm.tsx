@@ -57,7 +57,7 @@ export default function MangaCreateForm() {
           Cover image
           <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-3 text-[0.72rem] text-[#8b8b9e] hover:border-white/30">
             <ImagePlus size={15} /> {cover ? cover.name : "Choose JPG, PNG, WebP or GIF"}
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(event) => setCover(event.target.files?.[0] ?? null)} />
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(event) => setCover(event.target.files?.[0] ?? null)} data-testid="manga-cover" />
           </span>
         </label>
         <label className="text-[0.72rem] text-[#b9b9c9]">
@@ -66,7 +66,7 @@ export default function MangaCreateForm() {
         </label>
         <label className="text-[0.72rem] text-[#b9b9c9]">
           Description
-          <textarea className="input mt-1 min-h-24 w-full resize-y" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What is this story about?" />
+          <textarea className="input mt-1 min-h-24 w-full resize-y" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What is this story about?" data-testid="manga-description" />
         </label>
       </div>
       {notice && <p className="mt-3 rounded-xl border border-rose-300/25 bg-rose-300/10 px-3 py-2 text-[0.72rem] text-rose-100" role="status">{notice}</p>}

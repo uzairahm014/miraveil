@@ -45,6 +45,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
     setBusy("episode");
     setNotice("");
     try {
+      const selectedSeason = seasonId || series.seasons[0]?.id;
+      if (!selectedSeason) throw new Error("Add a season first.");
       const sources: Array<{ kind: "upload" | "url"; uploadId?: string; url?: string; quality: string }> = [];
       if (sourceKind === "upload") {
         if (!video) throw new Error("Choose a video file.");
@@ -59,7 +61,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
         sources.push({ kind: "url", url: externalUrl.trim(), quality: "External" });
       }
       await adminJson(`/api/admin/series/${series.id}/episodes`, {
-        seasonId,
+        seasonId: selectedSeason,
         number: episodeNumber,
         title: episodeTitle,
         description: episodeDescription,
