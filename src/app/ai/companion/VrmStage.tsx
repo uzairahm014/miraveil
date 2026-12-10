@@ -215,6 +215,29 @@ function buildRoomItem(id: string, palette: (typeof ROOM_PALETTES)[keyof typeof 
   return group;
 }
 
+type RoomPalette = (typeof ROOM_PALETTES)[keyof typeof ROOM_PALETTES];
+
+/** Rebuilds placed furniture without touching the avatar, camera or room shell. */
+function fillShopFurniture(group: THREE.Group, layout: RoomPlacement[], palette: RoomPalette) {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    child.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) material.dispose();
+    });
+  }
+  for (const placement of layout) {
+    const item = roomItem(placement.itemId);
+    if (!item) continue;
+    const placed = buildRoomItem(item.id, palette);
+    placed.position.set(placement.x, 0, placement.z);
+    placed.rotation.y = placement.rotation;
+    group.add(placed);
+  }
+}
+
 export default function VrmStage({
   url,
   expression,
@@ -254,6 +277,7 @@ export default function VrmStage({
   const outfitStyleRef = useRef(outfitStyle);
   const shoesRef = useRef(shoes);
   const roomItemsRef = useRef(roomItems);
+  const shopFurnitureRef = useRef<THREE.Group | null>(null);
   const motionCallbackRef = useRef(onMotionState);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -616,15 +640,19 @@ export default function VrmStage({
     food.position.set(-0.3, 0.81, -0.3);
     fixedFurniture.add(food);
 
-    const layout = roomItemsRef.current ?? [];
-    for (const placement of layout) {
-      const item = roomItem(placement.itemId);
-      if (!item) continue;
-      const group = buildRoomItem(item.id, palette);
-      group.position.set(placement.x, 0, placement.z);
-      group.rotation.y = placement.rotation;
-      room.add(group);
-    }
+    // The sofa is part of the original loft. Shop items are added around it;
+    // they never replace this seat, the bed, the desk or the window.
+    const fixedSofa = buildRoomItem("sofa", palette);
+    fixedSofa.name = "fixed-sofa";
+    fixedSofa.position.set(-0.8, 0, 0.48);
+    fixedSofa.rotation.y = 0.18;
+    fixedFurniture.add(fixedSofa);
+
+    const shopFurniture = new THREE.Group();
+    shopFurniture.name = "shop-furniture";
+    fillShopFurniture(shopFurniture, roomItemsRef.current ?? [], palette);
+    room.add(shopFurniture);
+    shopFurnitureRef.current = shopFurniture;
     // Fixed furniture is the room. Shop items are additions, never a
     // replacement, so placing one item cannot hide the bed or the desk.
     fixedFurniture.visible = true;
@@ -687,7 +715,7 @@ export default function VrmStage({
     // Wardrobe overlays are real 3D meshes. They are built once and switched
     // by visibility, so changing hair or clothes never reloads the VRM.
     const hairMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2033, roughness: 0.55 });
-    const outfitMaterial = new THREE.MeshStandardMaterial({ color: 0x3b2a5a, roughness: 0.72 });
+    const outfitMaterial = new THREE.MeshStandardMaterial({ color: 0x3b2a5a, roughness: 0.72, side: THREE.DoubleSide });
     const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
     const shoeMaterial = new THREE.MeshStandardMaterial({ color: 0x17121f, roughness: 0.45 });
     const hairGroups: Record<string, THREE.Group> = {};
@@ -738,63 +766,64 @@ export default function VrmStage({
     }
     const makeOutfit = (style: string) => {
       const group = new THREE.Group();
-      if (style === "dress" || style === "uniform") {
-        // A fitted bodice and a skirt read as a real garment and leave the
-        // character's neck and collar visible.
-        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.54, 16), outfitMaterial);
-        bodice.position.y = -0.06;
-        group.add(bodice);
-        const skirt = new THREE.Mesh(new THREE.ConeGeometry(style === "dress" ? 0.3 : 0.27, style === "dress" ? 0.4 : 0.34, 18, 1, true), outfitMaterial);
-        skirt.position.y = style === "dress" ? -0.33 : -0.3;
-        group.add(skirt);
-        const trim = new THREE.Mesh(new THREE.TorusGeometry(style === "dress" ? 0.29 : 0.26, 0.012, 6, 24), trimMaterial);
-        trim.position.y = style === "dress" ? -0.41 : -0.33;
-        trim.rotation.x = Math.PI / 2;
-        group.add(trim);
-        if (style === "uniform") {
-          const collar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 0.12), trimMaterial);
-          collar.position.set(0, 0.17, 0.05);
-          group.add(collar);
-        }
-      } else {
-        // A full base garment replaces the hidden original top. The open
-        // jacket panels sit over it, so hiding the original dress never leaves
-        // bare skin in the gap.
-        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.185, 0.56, 16), outfitMaterial);
-        bodice.position.y = -0.06;
-        group.add(bodice);
-        const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.32, 18, 1, true), outfitMaterial);
-        skirt.position.y = -0.31;
-        group.add(skirt);
+      // One continuous lathed garment follows the neck, chest, waist and hips.
+      // This avoids the gaps and box panels that a set of cylinders leaves.
+      const flare = style === "dress" ? 0.32 : style === "uniform" ? 0.29 : 0.3;
+      const profile = [
+        new THREE.Vector2(0.07, 0.31),
+        new THREE.Vector2(0.125, 0.245),
+        new THREE.Vector2(0.165, 0.12),
+        new THREE.Vector2(0.15, -0.04),
+        new THREE.Vector2(0.14, -0.16),
+        new THREE.Vector2(0.17, -0.28),
+        new THREE.Vector2(0.24, -0.46),
+        new THREE.Vector2(flare, -0.61),
+      ];
+      const garment = new THREE.Mesh(new THREE.LatheGeometry(profile, 32), outfitMaterial);
+      group.add(garment);
+      const hem = new THREE.Mesh(new THREE.TorusGeometry(flare - 0.01, 0.012, 6, 28), trimMaterial);
+      hem.position.y = -0.61;
+      hem.rotation.x = Math.PI / 2;
+      group.add(hem);
+      const neckline = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.008, 6, 24), trimMaterial);
+      neckline.position.y = 0.305;
+      neckline.rotation.x = Math.PI / 2;
+      group.add(neckline);
+
+      if (style === "hoodie") {
+        const hood = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.038, 8, 20, Math.PI), outfitMaterial);
+        hood.position.set(0, 0.3, -0.07);
+        hood.rotation.x = Math.PI / 2;
+        group.add(hood);
         for (const side of [-1, 1]) {
-          const front = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.25, 0.03), outfitMaterial);
-          front.position.set(side * 0.075, 0.0, 0.17);
-          front.rotation.y = side * -0.18;
-          group.add(front);
-          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.22, 8), outfitMaterial);
-          sleeve.position.set(side * 0.175, 0.08, 0);
-          sleeve.rotation.z = side * 0.35;
+          const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.25, 6, 12), outfitMaterial);
+          sleeve.position.set(side * 0.195, 0.07, 0.01);
+          sleeve.rotation.z = side * 0.25;
           group.add(sleeve);
         }
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.27, 0.03), outfitMaterial);
-        back.position.set(0, 0.0, -0.15);
-        group.add(back);
-        const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.18), outfitMaterial);
-        yoke.position.set(0, 0.16, -0.01);
-        group.add(yoke);
-        if (style === "hoodie") {
-          const hood = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.045, 8, 18, Math.PI), outfitMaterial);
-          hood.position.set(0, 0.2, -0.1);
-          hood.rotation.x = Math.PI / 2;
-          group.add(hood);
-          const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.03), outfitMaterial);
-          pocket.position.set(0, -0.08, 0.16);
-          group.add(pocket);
-        } else {
-          const zip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.26, 0.018), trimMaterial);
-          zip.position.set(0, 0.02, 0.17);
-          group.add(zip);
+        const pocket = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 18, Math.PI), outfitMaterial);
+        pocket.position.set(0, -0.2, 0.15);
+        pocket.rotation.set(Math.PI / 2, 0, Math.PI);
+        group.add(pocket);
+      } else if (style === "street") {
+        const belt = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.015, 6, 24), trimMaterial);
+        belt.position.y = -0.17;
+        belt.rotation.x = Math.PI / 2;
+        group.add(belt);
+        for (const side of [-1, 1]) {
+          const cap = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.11, 6, 12), outfitMaterial);
+          cap.position.set(side * 0.18, 0.2, 0.01);
+          cap.rotation.z = side * 0.42;
+          group.add(cap);
         }
+        const zip = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.2, 0.01), trimMaterial);
+        zip.position.set(0, 0.1, 0.163);
+        group.add(zip);
+      } else if (style === "uniform") {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 6, 24, Math.PI), trimMaterial);
+        collar.position.set(0, 0.31, 0.02);
+        collar.rotation.set(Math.PI / 2, 0, Math.PI);
+        group.add(collar);
       }
       return group;
     };
@@ -808,11 +837,15 @@ export default function VrmStage({
     const rightShoe = new THREE.Group();
     const bootMeshes: THREE.Mesh[] = [];
     for (const group of [leftShoe, rightShoe]) {
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.085, 0.27), shoeMaterial);
-      shoe.position.set(0, -0.035, 0.095);
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), shoeMaterial);
+      shoe.scale.set(0.85, 0.55, 1.5);
+      shoe.position.set(0, -0.025, 0.075);
       group.add(shoe);
-      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.27, 12), shoeMaterial);
-      boot.position.set(0, 0.1, 0.005);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.25), shoeMaterial);
+      sole.position.set(0, -0.075, 0.075);
+      group.add(sole);
+      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.25, 12), shoeMaterial);
+      boot.position.set(0, 0.075, 0.005);
       group.add(boot);
       bootMeshes.push(boot);
       group.visible = false;
@@ -1184,14 +1217,14 @@ export default function VrmStage({
         if (leftFootNode) {
           leftFootNode.getWorldPosition(bodyWorld);
           leftShoe.position.copy(bodyWorld);
-          leftShoe.position.y -= 0.06;
+          leftShoe.position.y -= 0.005;
           leftShoe.position.z += 0.09;
           leftShoe.quaternion.identity();
         }
         if (rightFootNode) {
           rightFootNode.getWorldPosition(bodyWorld);
           rightShoe.position.copy(bodyWorld);
-          rightShoe.position.y -= 0.06;
+          rightShoe.position.y -= 0.005;
           rightShoe.position.z += 0.09;
           rightShoe.quaternion.identity();
         }
@@ -1311,14 +1344,16 @@ export default function VrmStage({
             blanketHome = { x: bedBlanket.position.x, y: bedBlanket.position.y, z: bedBlanket.position.z, rx: bedBlanket.rotation.x };
           }
           const blanketX = sleeping ? 1.55 : blanketHome.x;
-          const blanketY = sleeping ? 0.72 : blanketHome.y;
-          const blanketZ = sleeping ? -0.2 : blanketHome.z;
+          const blanketY = sleeping ? 0.7 : blanketHome.y;
+          // Her head rests at the pillow (z -1.68). The blanket starts below it
+          // and covers the torso and legs, instead of only the foot end.
+          const blanketZ = sleeping ? -0.7 : blanketHome.z;
           bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
           bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
           bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);
           bedBlanket.rotation.x = THREE.MathUtils.lerp(bedBlanket.rotation.x, sleeping ? 0 : blanketHome.rx, 0.06);
-          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 0.62 : 1, 0.06);
-          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.62 : 1, 0.06);
+          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 1.3 : 1, 0.06);
+          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.65 : 1, 0.06);
           bedBlanket.scale.y = THREE.MathUtils.lerp(bedBlanket.scale.y, sleeping ? 0.45 : 1, 0.06);
         }
 
@@ -1327,7 +1362,7 @@ export default function VrmStage({
         const focusX = sleeping ? 1.55 : 0;
         camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : 0, 0.05);
         camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : 3.4, 0.05);
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 1.85 : 1.15, 0.05);
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
         camera.lookAt(focusX, sleeping ? 0.55 : 0.9, sleeping ? -1.0 : 0);
 
         const manager = vrm.expressionManager;
@@ -1430,6 +1465,7 @@ export default function VrmStage({
       host.removeEventListener("pointercancel", up);
       host.removeEventListener("wheel", wheel);
       vrmRef.current = null;
+      shopFurnitureRef.current = null;
       blushMaterial.dispose();
       blushTexture.dispose();
       scene.traverse((object) => {
@@ -1447,7 +1483,14 @@ export default function VrmStage({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [url, onError, roomTheme, roomItems]);
+  }, [url, onError, roomTheme]);
+
+  useEffect(() => {
+    const group = shopFurnitureRef.current;
+    if (!group) return;
+    const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
+    fillShopFurniture(group, roomItems ?? [], palette);
+  }, [roomItems, roomTheme]);
 
   useEffect(() => {
     if (vrmRef.current) tintAvatar(vrmRef.current, appearance ?? {});

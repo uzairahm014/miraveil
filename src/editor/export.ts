@@ -30,6 +30,7 @@ export type ExportOptions = {
   project: Project;
   media: MediaMap;
   getBlob: (assetId: string) => Promise<Blob | null>;
+  format?: ExportFormat;
   fps?: number;
   bitrate?: number;
   width?: number;
@@ -131,7 +132,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
   if (typeof MediaRecorder === "undefined") {
     throw new Error("This browser does not support MediaRecorder, so export cannot run here.");
   }
-  const format = pickFormat();
+  const format = options.format ?? pickFormat();
   if (!format) {
     throw new Error("This browser reports no supported recording format. Try Chrome or Edge.");
   }
@@ -278,7 +279,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
     audioIncluded: Boolean(audioBuffer),
     duration,
     capturedFps,
-    note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The canvas rendered ${capturedFps.toFixed(1)} frames per second during this capture, so the file cannot hold more than that. Check the file before publishing.`
+    note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The canvas updated ${capturedFps.toFixed(1)} times per second. This is not the frame rate stored in the file; the browser encoder decides that. Inspect the file before publishing.`
   };
 }
 

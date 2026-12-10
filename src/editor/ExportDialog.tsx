@@ -281,6 +281,7 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
         project,
         media,
         getBlob,
+        format: activeFormat,
         fps,
         bitrate,
         includeAudio,
@@ -509,12 +510,14 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                     <dd className="text-right text-emerald-50">{result.extension.toUpperCase()} · {result.mime.split(";")[0]}</dd>
                     <dt className="text-[#86a99b]">Length</dt>
                     <dd className="text-right font-mono tabular-nums text-emerald-50">{seconds(result.duration)}</dd>
-                    <dt className="text-[#86a99b]">Capture rate</dt>
-                    <dd className="text-right font-mono tabular-nums text-emerald-50">{result.capturedFps.toFixed(1)} fps</dd>
+                    <dt className="text-[#86a99b]">Canvas updates</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{result.capturedFps.toFixed(1)}/s</dd>
                     <dt className="text-[#86a99b]">Audio</dt>
                     <dd className="text-right text-emerald-50">{result.audioIncluded ? "Included" : "Silent"}</dd>
                   </dl>
-                  <p className="mt-2 text-[0.65rem] leading-relaxed text-emerald-100/70">{result.note}</p>
+                  <p className="mt-2 text-[0.65rem] leading-relaxed text-emerald-100/70">
+                    {result.note} Canvas updates are not the file frame rate; the browser encoder decides that. Check the downloaded file.
+                  </p>
                   <button
                     className="btn btn-primary btn-sm mt-3 w-full"
                     onClick={() => {

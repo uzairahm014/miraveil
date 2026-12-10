@@ -182,7 +182,7 @@ export default function Composer({
             </button>
           </div>
           <p className="mt-2 text-[0.66rem] text-[#5f6074]">
-            A published post earns 10 points, subject to a 50 point daily cap. Self-likes earn nothing.
+            A published post earns 10 points, subject to the shared 60-point daily cap. Self-likes earn nothing.
           </p>
         </div>
       </div>
