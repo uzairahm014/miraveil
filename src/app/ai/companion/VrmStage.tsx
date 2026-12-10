@@ -1731,7 +1731,17 @@ export default function VrmStage({
           const ease = 1 - Math.exp(-dt * 7.5);
           const setExpression = (name: string, value: number) => {
             try {
-              manager.setValue(name, value);
+              // VRM 0.x sample files keep the surprised morph as a custom
+              // expression named "Surprised". Resolve names case-insensitively
+              // before falling back to the preset setter.
+              const lookup = manager as unknown as {
+                getExpression?: (key: string) => { weight: number } | null;
+              };
+              const expression =
+                lookup.getExpression?.(name) ??
+                lookup.getExpression?.(name.charAt(0).toUpperCase() + name.slice(1));
+              if (expression) expression.weight = value;
+              else manager.setValue(name, value);
             } catch {
               /* Older VRMs can omit one preset. The rest still blend. */
             }
