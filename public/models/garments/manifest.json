@@ -81,7 +81,7 @@
     "file": "/models/garments/top-cardigan.glb",
     "polygons": 16522,
     "vertices": 16955,
-    "bytes": 1244076
+    "bytes": 1244232
   },
   {
     "name": "bottom-cargo",
@@ -93,9 +93,9 @@
   {
     "name": "dress-slip",
     "file": "/models/garments/dress-slip.glb",
-    "polygons": 11710,
-    "vertices": 11971,
-    "bytes": 902804
+    "polygons": 16957,
+    "vertices": 17603,
+    "bytes": 1260924
   },
   {
     "name": "shoes-loafers",

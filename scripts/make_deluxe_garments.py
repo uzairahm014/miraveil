@@ -198,7 +198,7 @@ def build_cargo(mat_main):
     return obj
 
 def build_slip(mat_main):
-    bodice = solidify_copy("slip_bodice", lambda p: 0.86 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.012)
+    bodice = copy_body("slip_bodice", lambda p: 0.86 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.012)
     torso = loft(
         "slip_torso",
         [(0.86, 0.15, 0.11, 0, 0), (0.96, 0.16, 0.115, 0, 0), (1.06, 0.18, 0.13, 0, 0), (1.12, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],

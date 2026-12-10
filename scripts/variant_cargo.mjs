@@ -1,0 +1,32 @@
+import fs from "fs";
+const source = fs.readFileSync("public/models/garments/bottom-jeans.glb");
+const jsonLength = source.readUInt32LE(12);
+const json = JSON.parse(source.toString("utf8", 20, 20 + jsonLength));
+const binHeader = 20 + jsonLength;
+const binLength = source.readUInt32LE(binHeader);
+const binType = source.toString("utf8", binHeader + 4, binHeader + 8);
+const bin = source.subarray(binHeader + 8, binHeader + 8 + binLength);
+for (const material of json.materials ?? []) {
+  material.name = "Cargo twill";
+  material.pbrMetallicRoughness = { baseColorFactor: [0.42, 0.35, 0.27, 1], metallicFactor: 0, roughnessFactor: 0.86 };
+  delete material.normalTexture;
+  delete material.occlusionTexture;
+}
+delete json.images;
+delete json.textures;
+delete json.samplers;
+const changed = Buffer.from(JSON.stringify(json));
+const padded = Buffer.alloc(Math.ceil(changed.length / 4) * 4, 0x20);
+changed.copy(padded);
+const header = Buffer.alloc(12);
+header.writeUInt32LE(0x46546c67, 0);
+header.writeUInt32LE(2, 4);
+header.writeUInt32LE(12 + 8 + padded.length + 8 + bin.length, 8);
+const jsonHeader = Buffer.alloc(8);
+jsonHeader.writeUInt32LE(padded.length, 0);
+jsonHeader.writeUInt32LE(0x4e4f534a, 4);
+const binHeaderBuffer = Buffer.alloc(8);
+binHeaderBuffer.writeUInt32LE(bin.length, 0);
+binHeaderBuffer.writeUInt32LE(0x004e4942, 4);
+fs.writeFileSync("public/models/garments/bottom-cargo.glb", Buffer.concat([header, jsonHeader, padded, binHeaderBuffer, bin]));
+console.log("cargo variant", fs.statSync("public/models/garments/bottom-cargo.glb").size);
