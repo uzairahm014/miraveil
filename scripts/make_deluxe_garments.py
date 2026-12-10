@@ -192,7 +192,7 @@ def build_jeans(mat_main):
     # Copy the real legs and hips. This cannot leave a thigh ring or short leg.
     shell = copy_skin("jeans_shell", lambda p: 0.060 <= p.z <= 0.98, 0.045)
     waist = band("jeans_waist", 0.805, 0.905, 0.158, 0.132, segments=40)
-    gusset = panel("jeans_gusset", (0, 0.015, 0.775), (0.150, 0.150, 0.180), (0, 0, 0), 0.010)
+    gusset = panel("jeans_gusset", (0, 0.055, 0.775), (0.150, 0.220, 0.180), (0, 0, 0), 0.010)
     weight_trousers(gusset)
     obj = base.finish(base.join([shell, waist, gusset], "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
@@ -203,7 +203,7 @@ def build_jeans(mat_main):
 def build_cargo(mat_main):
     shell = copy_skin("cargo_shell", lambda p: 0.060 <= p.z <= 1.00, 0.020)
     waist = band("cargo_waist", 0.805, 0.915, 0.164, 0.138, segments=40)
-    gusset = panel("cargo_gusset", (0, 0.015, 0.775), (0.155, 0.155, 0.185), (0, 0, 0), 0.010)
+    gusset = panel("cargo_gusset", (0, 0.055, 0.775), (0.155, 0.225, 0.185), (0, 0, 0), 0.010)
     weight_trousers(gusset)
     obj = base.finish(base.join([shell, waist, gusset], "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
