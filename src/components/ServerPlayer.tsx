@@ -41,6 +41,7 @@ export default function ServerPlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSave = useRef(0);
   const didResume = useRef(false);
+  const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [error, setError] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
@@ -88,6 +89,13 @@ export default function ServerPlayer({
 
     const onMeta = () => {
       setDuration(video.duration || 0);
+      if (pendingQuality.current) {
+        const pending = pendingQuality.current;
+        pendingQuality.current = null;
+        video.currentTime = Math.min(pending.time, Math.max(0, video.duration - 0.25));
+        if (pending.play) void video.play().catch(() => undefined);
+        return;
+      }
       if (!didResume.current && resume > 1 && video.duration > resume + 0.5) {
         didResume.current = true;
         video.currentTime = resume;
@@ -126,16 +134,11 @@ export default function ServerPlayer({
 
   function changeQuality(index: number) {
     const video = videoRef.current;
-    const time = video?.currentTime ?? 0;
-    const wasPlaying = video ? !video.paused : false;
+    if (!video) return;
+    pendingQuality.current = { time: video.currentTime, play: !video.paused };
+    save(true);
     setSourceIndex(index);
     setError("");
-    window.setTimeout(() => {
-      const next = videoRef.current;
-      if (!next) return;
-      next.currentTime = time;
-      if (wasPlaying) void next.play().catch(() => undefined);
-    }, 80);
   }
 
   if (!signedIn) {

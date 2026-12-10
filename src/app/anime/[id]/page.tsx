@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!row) return { title: "Anime" };
   if (row.origin === "admin" && Number(row.published) !== 1) {
     const user = await getSessionUser();
-    if (!user || user.id !== row.owner_id) return { title: "Anime", robots: { index: false, follow: false } };
+    if (!user || user.id !== row.owner_id) notFound();
   }
   return {
     title: String(row.title_english || row.title),

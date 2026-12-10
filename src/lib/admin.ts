@@ -456,8 +456,10 @@ export async function createEpisode(
 }
 
 export async function publishSeries(ownerId: string, seriesId: number): Promise<void> {
-  if (!(await seriesRow(ownerId, seriesId))) throw new AdminError("Series not found.", 404);
+  const series = await seriesRow(ownerId, seriesId);
+  if (!series) throw new AdminError("Series not found.", 404);
   await run("UPDATE anime SET published = 1 WHERE id = ?", seriesId);
+  await markUploadsShared(ownerId, [series.cover]);
 }
 
 async function markEpisodeUploadsShared(episodeId: string): Promise<void> {
@@ -592,8 +594,10 @@ export async function createChapter(
 }
 
 export async function publishManga(ownerId: string, mangaId: number): Promise<void> {
-  if (!(await mangaRow(ownerId, mangaId))) throw new AdminError("Manga not found.", 404);
+  const manga = await mangaRow(ownerId, mangaId);
+  if (!manga) throw new AdminError("Manga not found.", 404);
   await run("UPDATE manga SET published = 1 WHERE id = ?", mangaId);
+  await markUploadsShared(ownerId, [manga.cover]);
 }
 
 export async function publishChapter(

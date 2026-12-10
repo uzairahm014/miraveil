@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     const owner = user
       ? await get<{ owner_id: string | null }>("SELECT owner_id FROM manga WHERE id = ?", manga.id)
       : undefined;
-    if (!owner || owner.owner_id !== user?.id) return { title: "Manga", robots: { index: false, follow: false } };
+    if (!owner || owner.owner_id !== user?.id) notFound();
   }
   return {
     title: mangaTitle(manga),
