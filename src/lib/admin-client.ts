@@ -27,7 +27,7 @@ export async function uploadAdminFile(file: File): Promise<UploadResult> {
 
   const uploadId = `up_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
   const chunkCount = Math.ceil(file.size / CHUNK);
-  if (chunkCount > 20) throw new Error("This file is too large for the upload allowlist.");
+  if (chunkCount > 50) throw new Error("This file is too large for the upload allowlist.");
   let last: Response | null = null;
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * CHUNK;

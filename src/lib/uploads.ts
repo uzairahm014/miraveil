@@ -16,17 +16,17 @@ export type StoredFile = {
 };
 
 export const UPLOAD_LIMITS: Record<UploadKind, number> = {
-  image: 2 * 1024 * 1024,
-  audio: 5 * 1024 * 1024,
-  video: 8 * 1024 * 1024,
-  archive: 20 * 1024 * 1024,
+  image: 200 * 1024 * 1024,
+  audio: 200 * 1024 * 1024,
+  video: 200 * 1024 * 1024,
+  archive: 200 * 1024 * 1024,
 };
 
 export const UPLOAD_LIMIT_LABEL: Record<UploadKind, string> = {
-  image: "Images up to 2 MB",
-  audio: "Audio up to 5 MB",
-  video: "Videos up to 8 MB",
-  archive: "CBZ and ZIP files up to 20 MB",
+  image: "Images up to 200 MB",
+  audio: "Audio up to 200 MB",
+  video: "Videos up to 200 MB",
+  archive: "CBZ and ZIP files up to 200 MB",
 };
 
 const IMAGE_MIME: Record<string, string> = {
@@ -162,7 +162,7 @@ function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
 export type PendingFile = { pending: true; uploadId: string; received: number; chunkCount: number };
 
 const CHUNK_MAX = 4 * 1024 * 1024;
-const MAX_CHUNKS = 20;
+const MAX_CHUNKS = 50;
 
 /**
  * Vercel caps a function request body at 4.5 MB. Larger browser files are sent

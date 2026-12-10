@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    if (!rateLimit(`file-upload:${user.id}`, 30, 10 * 60 * 1000)) {
+    if (!rateLimit(`file-upload:${user.id}`, 120, 10 * 60 * 1000)) {
       return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
     }
     const form = await request.formData().catch(() => null);

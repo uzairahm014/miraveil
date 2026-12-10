@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { get } from "@/lib/db";
 
 export const config = {
-  matcher: ["/admin/:path*", "/anime/:path*", "/manga/:path*"],
+  // Every page is private. API routes, Next assets, brand files and the two
+  // account pages stay reachable so a signed-out visitor can sign in.
+  matcher: ["/((?!api|_next|models|brand|uploads|login|signup|favicon.ico|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
 };
 
 function hexBytes(hex: string): Uint8Array<ArrayBuffer> | null {
@@ -110,6 +112,22 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  // A signed-out visitor can only see the account pages and public files.
+  // This is the first gate; /admin still adds its owner check below.
+  if (pathname !== "/login" && pathname !== "/signup") {
+    let user: { id: string; role: string } | undefined;
+    try {
+      user = await sessionUser(request);
+    } catch (error) {
+      console.error("Session check failed", error);
+    }
+    if (!user) {
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(login);
+    }
+  }
 
   if (pathname.startsWith("/admin")) {
     if (!request.cookies.get("ah_session")) {
