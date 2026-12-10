@@ -151,7 +151,7 @@ export default async function MangaPage({
               <BookOpen size={11} /> Pick up where you stopped
             </span>
           </div>
-          <div className="scroll-row">
+          <div className="scroll-row" style={{ gridAutoColumns: "150px" }}>
             {continueReading.map((item) => {
               const href = `/manga/read?mangaId=${item.manga_id}${
                 item.chapter_id ? `&chapterId=${encodeURIComponent(item.chapter_id)}` : ""

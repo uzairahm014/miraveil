@@ -150,7 +150,7 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
               <Play size={11} /> Your unfinished episodes
             </span>
           </div>
-          <div className="scroll-row">
+          <div className="scroll-row" style={{ gridAutoColumns: "150px" }}>
             {continueWatching.map((item) => {
               const percent = Math.max(2, Math.min(100, Math.round((item.position / item.duration) * 100)));
               return (
