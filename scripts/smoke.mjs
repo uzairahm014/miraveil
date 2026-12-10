@@ -47,6 +47,13 @@ async function check(name, path, expected = 200, options = {}) {
 
 async function main() {
   console.log(`Smoke test against ${BASE}`);
+  const handle = `tester_${Date.now().toString(36)}`;
+  await check("register", "/api/auth/register", 201, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: `${handle}@example.com`, handle, displayName: "Test Runner", password: "nightfall-9" }),
+  });
+  await check("session", "/api/auth/me", 200);
   for (const route of [
     "/",
     "/anime",
@@ -75,7 +82,8 @@ async function main() {
     "/signup",
     "/does-not-exist",
   ]) {
-    await check(route, route, route === "/does-not-exist" ? 404 : 200);
+    const expected = route === "/does-not-exist" ? 404 : route === "/login" || route === "/signup" ? [200, 307] : 200;
+    await check(route, route, expected);
   }
 
   await check("official profile", "/u/miraveil");
@@ -88,13 +96,6 @@ async function main() {
   await check("growth api", "/api/growth", 200, { text: true });
   await check("growth tick", "/api/growth/tick", 200, { text: true });
 
-  const handle = `tester_${Date.now().toString(36)}`;
-  await check("register", "/api/auth/register", 201, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: `${handle}@example.com`, handle, displayName: "Test Runner", password: "nightfall-9" }),
-  });
-  await check("session", "/api/auth/me", 200);
   await check("watchlist add", "/api/watchlist", 200, {
     method: "POST",
     headers: { "content-type": "application/json" },
