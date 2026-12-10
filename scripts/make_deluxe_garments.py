@@ -160,7 +160,7 @@ def build_cardigan(mat_main):
 
 def build_jeans(mat_main):
     lower = solidify_copy("jeans_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.018)
-    obj = base.finish(lower, "bottom-jeans", mat_main, 0.003, 1)
+    obj = base.finish(lower, mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
     return obj
@@ -175,7 +175,7 @@ def build_cargo(mat_main):
             vertex.co.x = centre + (vertex.co.x - centre) * 1.18
             vertex.co.y *= 1.14
     lower.data.update()
-    obj = base.finish(lower, "bottom-cargo", mat_main, 0.003, 1)
+    obj = base.finish(lower, mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
     paint(obj, seam, lambda c: c.z <= 0.21)
