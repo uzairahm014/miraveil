@@ -341,6 +341,7 @@ export default function VrmStage({
     const garmentRoot = new THREE.Group();
     garmentRoot.name = "garment-root";
     const garmentCache = new Map<string, THREE.Group>();
+    const garmentSkins = new Map<string, THREE.Bone[]>();
     const garmentPending = new Set<string>();
     const loadGarment = (key: string, url: string) => {
       if (garmentCache.has(key) || garmentPending.has(key)) return;
@@ -359,18 +360,12 @@ export default function VrmStage({
             }
           });
           object.visible = false;
-          garmentRoot.add(object);
-          const bone = key.startsWith("hair:")
-            ? head()
-            : key.startsWith("top:")
-              ? spine()
-              : key.startsWith("bottom:") || key.startsWith("dress:")
-                ? hipsNode
-                : null;
-          if (bone) {
-            garmentRoot.updateMatrixWorld(true);
-            bone.updateWorldMatrix(true, false);
-            bone.attach(object);
+          const skinned = object.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh | undefined;
+          if (skinned) {
+            scene.add(object);
+            garmentSkins.set(key, skinned.skeleton.bones);
+          } else {
+            garmentRoot.add(object);
           }
           garmentCache.set(key, object);
           garmentPending.delete(key);
@@ -669,21 +664,27 @@ export default function VrmStage({
     );
     pillow.position.set(1.55, 0.54, -1.68);
     fixedFurniture.add(pillow);
-    const blanketGeometry = new THREE.PlaneGeometry(1.25, 1.8, 16, 22);
+    const blanketGeometry = new THREE.PlaneGeometry(1.25, 1.4, 16, 22);
     blanketGeometry.rotateX(-Math.PI / 2);
     const blanketPositions = blanketGeometry.attributes.position;
     for (let index = 0; index < blanketPositions.count; index++) {
       const x = blanketPositions.getX(index);
       const z = blanketPositions.getZ(index);
-      // A low, soft drape with one long fold. The old cosine arch made a tent.
-      const headDrop = Math.max(0, -0.55 - z) * 0.55;
+      // A soft drape over the body: an arch across the chest, sides that
+      // fall to the mattress, a raised fold at the waist and a tuck at the feet.
+      const arch = Math.max(0, 1 - Math.pow(x / 0.38, 2)) * 0.06;
+      const sideDrop = Math.max(0, Math.abs(x) - 0.38) * 0.2;
+      const waistFold = Math.exp(-Math.pow((z + 0.35) / 0.11, 2)) * 0.035;
+      const footTuck = Math.max(0, z - 0.55) * 0.04;
       blanketPositions.setY(
         index,
         0.012 +
-          Math.sin(z * 4.2) * 0.018 +
-          Math.cos(x * 7.5) * 0.012 +
-          Math.exp(-Math.pow((x - 0.18) / 0.09, 2)) * 0.028 -
-          headDrop,
+          arch -
+          sideDrop +
+          waistFold -
+          footTuck +
+          Math.sin(z * 5.2) * 0.012 +
+          Math.cos(x * 8.5) * 0.008,
       );
     }
     blanketGeometry.computeVertexNormals();
@@ -715,13 +716,13 @@ export default function VrmStage({
     }
 
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.46), deskWood);
-    tableTop.position.set(-0.3, 0.72, 0.15);
+    tableTop.position.set(-0.3, 0.55, 0.55);
     tableTop.castShadow = true;
     fixedFurniture.add(tableTop);
     for (const x of [-0.24, 0.24]) {
       for (const z of [-0.16, 0.16]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.72, 0.045), frameMaterial);
-        leg.position.set(-0.3 + x, 0.36, 0.15 + z);
+        leg.position.set(-0.3 + x, 0.27, 0.55 + z);
         fixedFurniture.add(leg);
       }
     }
@@ -729,13 +730,13 @@ export default function VrmStage({
       new THREE.CylinderGeometry(0.11, 0.075, 0.07, 18),
       new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.45 }),
     );
-    bowl.position.set(-0.3, 0.79, 0.15);
+    bowl.position.set(-0.3, 0.62, 0.55);
     fixedFurniture.add(bowl);
     const food = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.8 }),
     );
-    food.position.set(-0.3, 0.81, 0.15);
+    food.position.set(-0.3, 0.64, 0.55);
     fixedFurniture.add(food);
 
     // The sofa is part of the original loft. Shop items are added around it;
@@ -1066,8 +1067,9 @@ export default function VrmStage({
             // groups, and hide a dedicated clothing mesh when it has one.
             for (const material of materials) {
               const name = material.name ?? "";
-              if (/body.*skin/i.test(name) && !/outline/i.test(name) && material instanceof THREE.MeshStandardMaterial) {
-                bodyMaterials.push({ material, map: material.map, color: material.color.clone() });
+              if (/body/i.test(name) && !/face|outline/i.test(name)) {
+                const skin = material as THREE.MeshStandardMaterial;
+                bodyMaterials.push({ material: skin, map: skin.map ?? null, color: skin.color?.clone() ?? new THREE.Color("#f2d6c8") });
               }
               const part = /_?hair/i.test(name)
                 ? "hair"
@@ -1324,14 +1326,15 @@ export default function VrmStage({
         // A top alone can sit over the avatar's own skirt. A bottom alone can
         // sit under the avatar's own bodice. When both are chosen, the GLB set
         // replaces the base layer completely.
-        const hideBaseTop = showDress || (showTop && showBottom);
+        const hideBaseTop = showDress || showTop;
         const hideBaseBottom = showDress || showBottom;
         const hideBaseHair = activeHair !== "original";
         const hideBaseShoes = activeShoes !== "original";
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
+        const clearBodyTexture = hideBaseShoes || hideBaseTop || hideBaseBottom || showDress;
         for (const entry of bodyMaterials) {
-          if (hideBaseShoes) {
+          if (clearBodyTexture) {
             entry.material.map = null;
             entry.material.color.set("#f2d6c8");
           } else {
@@ -1356,6 +1359,11 @@ export default function VrmStage({
             (entry.part === "bottoms" && !hideBaseBottom) ||
             (entry.part === "shoes" && !hideBaseShoes);
           entry.mesh.visible = sleeping || natural;
+        }
+        if (hideBaseHair) {
+          vrm.scene.traverse((object) => {
+            if (object instanceof THREE.Mesh && /Hair001/i.test(object.name)) object.visible = false;
+          });
         }
         for (const entry of baseMaterials) {
           const bodyMaterial = /body|skin|face|eye|hair|brow|lash|mouth|teeth|tongue|ear|nose|head/i.test(entry.material.name || "");
@@ -1485,7 +1493,7 @@ export default function VrmStage({
           const blanketY = sleeping ? 0.78 : blanketHome.y;
           // Her head rests at the pillow (z -1.68). The blanket starts below it
           // and covers the torso and legs, instead of only the foot end.
-          const blanketZ = sleeping ? 0.0 : blanketHome.z;
+          const blanketZ = sleeping ? -0.1 : blanketHome.z;
           bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
           bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
           bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);
@@ -1520,6 +1528,22 @@ export default function VrmStage({
           }
         }
         vrm.update(dt);
+
+        // Retarget the garment skeleton to the avatar skeleton by bone name.
+        // The garment was bound to the Vivi rest pose, so copying world matrices
+        // also scales it from Vivi's native height to the normalised avatar.
+        for (const [key, bones] of garmentSkins) {
+          if (!garmentCache.get(key)?.visible) continue;
+          for (const bone of bones) {
+            const source = vrm.scene.getObjectByName(bone.name);
+            if (!source || !bone.parent) continue;
+            source.updateWorldMatrix(true, false);
+            bone.parent.updateWorldMatrix(true, false);
+            const inverse = new THREE.Matrix4().copy(bone.parent.matrixWorld).invert();
+            bone.matrix.copy(inverse.multiply(source.matrixWorld));
+            bone.matrix.decompose(bone.position, bone.quaternion, bone.scale);
+          }
+        }
 
         const blushHead = head();
         if (blushHead) {

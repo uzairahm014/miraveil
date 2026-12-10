@@ -15,10 +15,14 @@ import math
 import os
 import random
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "public", "models", "garments")
 TEX = os.path.join(OUT, "textures")
+BODY = None
+FACE = None
+ARMATURE = None
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(TEX, exist_ok=True)
 random.seed(7)
@@ -83,6 +87,12 @@ def finish(obj, material, thickness=0.008, subdiv=1):
     uv_unwrap(obj)
     shade_smooth(obj)
     obj.data.materials.append(material)
+    # The Vivi body is 1.29 m tall in its rest pose. Compress the garment
+    # height to that body, then copy the body weights and bind the armature.
+    activate(obj)
+    obj.scale.z = 0.8
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    skin(obj)
     return obj
 
 
@@ -261,31 +271,59 @@ def make_material(name, image, roughness=0.8, metallic=0.0):
 
 
 def make_body():
-    # A stable body proxy. The imported Vivi body is in a T-pose with an
-    # armature; shrinkwrapping to it collapses the sleeves and torso.
-    parts = []
-    parts.append(sphere("torso", (0, 0, 1.2), (0.19, 0.125, 0.3)))
-    parts.append(sphere("chest", (0, 0, 1.3), (0.2, 0.135, 0.16)))
-    parts.append(sphere("hips", (0, 0, 0.95), (0.18, 0.13, 0.17)))
-    parts.append(tube("neck", (0, 0, 1.4), (0, 0, 1.5), 0.06, 0.055, 16))
-    parts.append(sphere("head", (0, 0, 1.57), (0.12, 0.12, 0.145)))
-    for side in (-1, 1):
-        shoulder = (side * 0.19, 0, 1.36)
-        elbow = (side * 0.22, 0, 1.14)
-        wrist = (side * 0.22, 0, 0.95)
-        parts.append(tube(f"upper_arm_{side}", shoulder, elbow, 0.06, 0.052, 14))
-        parts.append(tube(f"lower_arm_{side}", elbow, wrist, 0.052, 0.043, 14))
-        parts.append(sphere(f"hand_{side}", (side * 0.22, 0, 0.92), (0.045, 0.035, 0.07)))
-        hip = (side * 0.09, 0, 0.9)
-        knee = (side * 0.09, 0, 0.48)
-        ankle = (side * 0.09, 0, 0.08)
-        parts.append(tube(f"thigh_{side}", hip, knee, 0.075, 0.06, 14))
-        parts.append(tube(f"calf_{side}", knee, ankle, 0.06, 0.045, 14))
-        parts.append(sphere(f"foot_{side}", (side * 0.09, -0.07, 0.05), (0.06, 0.13, 0.05)))
-    body = join(parts, "BodyProxy")
-    body.hide_render = True
-    body.hide_set(True)
-    return body
+    global BODY, FACE, ARMATURE
+    bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "public", "models", "Vivi.vrm"))
+    BODY = bpy.data.objects.get("Body")
+    FACE = bpy.data.objects.get("Face")
+    ARMATURE = next((obj for obj in bpy.data.objects if obj.type == "ARMATURE"), None)
+    if not BODY or not ARMATURE:
+        raise RuntimeError("Vivi body or armature did not import")
+    ARMATURE.data.pose_position = "REST"
+    for obj in (BODY, FACE):
+        if obj:
+            obj.hide_render = True
+            obj.hide_set(True)
+    return BODY
+
+
+def skin(obj):
+    """Copy the nearest body vertex weights onto every garment vertex."""
+    targets = [target for target in (BODY, FACE) if target]
+    points = []
+    owners = []
+    for target in targets:
+        for vertex in target.data.vertices:
+            points.append(target.matrix_world @ vertex.co)
+            owners.append((target, vertex))
+    tree = KDTree(len(points))
+    for index, point in enumerate(points):
+        tree.insert(point, index)
+    tree.balance()
+    groups = {}
+    for target in targets:
+        for group in target.vertex_groups:
+            groups[group.name] = obj.vertex_groups.get(group.name) or obj.vertex_groups.new(name=group.name)
+    for vertex in obj.data.vertices:
+        _, index, _ = tree.find(obj.matrix_world @ vertex.co)
+        target, source = owners[index]
+        for assignment in source.groups:
+            name = target.vertex_groups[assignment.group].name
+            groups[name].add([vertex.index], assignment.weight, "REPLACE")
+        # The torso and hair must not pick up arm weights from the nearest
+        # shoulder vertex, or the cloth puffs out when the arms lower.
+        if abs(vertex.co.x) < 0.16:
+            for assignment in list(vertex.groups):
+                name = obj.vertex_groups[assignment.group].name
+                if any(token in name for token in ("Arm", "Hand", "Shoulder")):
+                    obj.vertex_groups[assignment.group].remove([vertex.index])
+            total = sum(item.weight for item in vertex.groups)
+            if total > 0:
+                for item in vertex.groups:
+                    obj.vertex_groups[item.group].add([vertex.index], item.weight / total, "REPLACE")
+    modifier = obj.modifiers.new("Armature", "ARMATURE")
+    modifier.object = ARMATURE
+    obj.parent = ARMATURE
+    obj.matrix_parent_inverse = ARMATURE.matrix_world.inverted()
 
 
 def shrink(obj, body, offset=0.006):
@@ -306,44 +344,39 @@ def build_tee(body, mat):
     torso = loft(
         "tee_body",
         [
-            (0.76, 0.23, 0.15, 0, 0),
-            (0.84, 0.22, 0.145, 0, 0),
-            (0.9, 0.19, 0.125, 0, 0),
-            (0.98, 0.19, 0.125, 0, 0),
-            (1.04, 0.185, 0.12, 0, 0),
-            (1.12, 0.18, 0.12, 0, 0),
-            (1.2, 0.195, 0.13, 0, 0),
-            (1.28, 0.205, 0.135, 0, 0),
-            (1.34, 0.19, 0.13, 0, 0),
-            (1.39, 0.145, 0.11, 0, 0),
+            (0.85, 0.1, 0.08, 0, 0),
+            (0.95, 0.1, 0.08, 0, 0),
+            (1.08, 0.12, 0.09, 0, 0),
+            (1.16, 0.14, 0.1, 0, 0),
+            (1.24, 0.17, 0.12, 0, 0),
+            (1.3, 0.18, 0.13, 0, 0),
+            (1.36, 0.17, 0.125, 0, 0),
+            (1.4, 0.14, 0.11, 0, 0),
             (1.42, 0.09, 0.085, 0, 0),
         ],
         segments=40,
     )
     parts = [torso]
     for side in (-1, 1):
-        sleeve = tube(f"tee_sleeve_{side}", (side * 0.17, 0, 1.35), (side * 0.23, 0, 1.08), 0.082, 0.06, 18)
+        sleeve = tube(f"tee_sleeve_{side}", (side * 0.17, 0, 1.35), (side * 0.32, 0, 1.35), 0.07, 0.05, 18)
         parts.append(sleeve)
-        parts.append(torus(f"tee_cuff_{side}", 0.055, 0.012, (side * 0.23, 0, 1.08), (0, math.pi / 2, 0), 24, 6))
+        parts.append(torus(f"tee_cuff_{side}", 0.06, 0.012, (side * 0.32, 0, 1.35), (0, math.pi / 2, 0), 24, 6))
     parts.append(torus("tee_collar", 0.075, 0.012, (0, 0, 1.42), (0, 0, 0), 32, 7))
-    parts.append(torus("tee_hem", 0.23, 0.012, (0, 0, 0.76), (0, 0, 0), 40, 7))
     obj = join(parts, "top-tee")
-    return finish(obj, mat, 0.008, 1)
+    return finish(obj, mat, 0.004, 1)
 
 
 def build_hoodie(body, mat):
     torso = loft(
         "hoodie_body",
         [
-            (0.72, 0.26, 0.18, 0, 0),
-            (0.8, 0.25, 0.17, 0, 0),
-            (0.86, 0.235, 0.16, 0, 0),
-            (0.92, 0.235, 0.16, 0, 0),
-            (0.96, 0.235, 0.16, 0, 0),
-            (1.08, 0.23, 0.16, 0, 0),
-            (1.2, 0.24, 0.17, 0, 0),
-            (1.3, 0.245, 0.17, 0, 0),
-            (1.38, 0.22, 0.16, 0, 0),
+            (0.85, 0.13, 0.1, 0, 0),
+            (0.95, 0.14, 0.1, 0, 0),
+            (1.08, 0.15, 0.11, 0, 0),
+            (1.16, 0.17, 0.12, 0, 0),
+            (1.24, 0.19, 0.13, 0, 0),
+            (1.3, 0.2, 0.14, 0, 0),
+            (1.38, 0.19, 0.13, 0, 0),
             (1.43, 0.14, 0.12, 0, 0),
             (1.46, 0.09, 0.085, 0, 0),
         ],
@@ -351,31 +384,30 @@ def build_hoodie(body, mat):
     )
     parts = [torso]
     for side in (-1, 1):
-        sleeve = tube(f"hoodie_sleeve_{side}", (side * 0.18, 0, 1.36), (side * 0.24, 0, 0.94), 0.095, 0.068, 18)
+        sleeve = tube(f"hoodie_sleeve_{side}", (side * 0.18, 0, 1.36), (side * 0.55, 0, 1.36), 0.08, 0.058, 18)
         parts.append(sleeve)
-        parts.append(torus(f"hoodie_cuff_{side}", 0.06, 0.014, (side * 0.24, 0, 0.94), (0, math.pi / 2, 0), 24, 6))
+        parts.append(torus(f"hoodie_cuff_{side}", 0.068, 0.014, (side * 0.55, 0, 1.36), (0, math.pi / 2, 0), 24, 6))
     hood = sphere("hoodie_hood", (0, 0.13, 1.42), (0.16, 0.13, 0.15))
     parts.append(hood)
-    parts.append(torus("hoodie_hem", 0.26, 0.016, (0, 0, 0.72), (0, 0, 0), 40, 7))
     parts.append(box("hoodie_pocket", (0, -0.17, 1.02), (0.24, 0.025, 0.12), 0.02))
     for side in (-1, 1):
         parts.append(tube(f"hoodie_string_{side}", (side * 0.04, -0.14, 1.4), (side * 0.05, -0.16, 1.2), 0.006, 0.004, 8))
     obj = join(parts, "top-hoodie")
-    return finish(obj, mat, 0.012, 1)
+    return finish(obj, mat, 0.006, 1)
 
 
 def build_jacket(body, mat):
     torso = loft(
         "jacket_body",
         [
-            (0.86, 0.23, 0.15, 0, 0),
-            (0.9, 0.22, 0.14, 0, 0),
-            (0.98, 0.2, 0.13, 0, 0),
-            (1.06, 0.195, 0.13, 0, 0),
-            (1.16, 0.2, 0.135, 0, 0),
-            (1.26, 0.21, 0.14, 0, 0),
-            (1.34, 0.2, 0.135, 0, 0),
-            (1.4, 0.15, 0.115, 0, 0),
+            (0.85, 0.11, 0.09, 0, 0),
+            (0.95, 0.12, 0.09, 0, 0),
+            (1.08, 0.13, 0.1, 0, 0),
+            (1.14, 0.15, 0.11, 0, 0),
+            (1.2, 0.17, 0.12, 0, 0),
+            (1.26, 0.18, 0.13, 0, 0),
+            (1.34, 0.18, 0.13, 0, 0),
+            (1.4, 0.14, 0.11, 0, 0),
             (1.43, 0.095, 0.09, 0, 0),
         ],
         segments=40,
@@ -385,16 +417,15 @@ def build_jacket(body, mat):
     )
     parts = [torso]
     for side in (-1, 1):
-        sleeve = tube(f"jacket_sleeve_{side}", (side * 0.17, 0, 1.36), (side * 0.23, 0, 0.95), 0.082, 0.06, 18)
+        sleeve = tube(f"jacket_sleeve_{side}", (side * 0.17, 0, 1.36), (side * 0.55, 0, 1.36), 0.07, 0.055, 18)
         parts.append(sleeve)
-        parts.append(torus(f"jacket_cuff_{side}", 0.055, 0.012, (side * 0.23, 0, 0.95), (0, math.pi / 2, 0), 24, 6))
-    parts.append(torus("jacket_hem", 0.23, 0.012, (0, 0, 0.86), (0, 0, 0), 40, 7))
+        parts.append(torus(f"jacket_cuff_{side}", 0.06, 0.012, (side * 0.55, 0, 1.36), (0, math.pi / 2, 0), 24, 6))
     for side in (-1, 1):
         parts.append(box(f"jacket_lapel_{side}", (side * 0.075, -0.13, 1.3), (0.055, 0.012, 0.16), 0.01))
     parts.append(box("jacket_zip", (0, -0.135, 1.18), (0.012, 0.012, 0.2), 0.004))
     parts.append(box("jacket_placket", (0, -0.115, 1.16), (0.07, 0.018, 0.26), 0.01))
     obj = join(parts, "top-jacket")
-    return finish(obj, mat, 0.01, 1)
+    return finish(obj, mat, 0.006, 1)
 
 
 def build_jeans(body, mat):
@@ -414,17 +445,17 @@ def build_jeans(body, mat):
         leg = loft(
             f"jeans_leg_{side}",
             [
-                (0.08, 0.075, 0.075, side * 0.085, 0),
-                (0.2, 0.08, 0.08, side * 0.085, 0),
-                (0.35, 0.085, 0.085, side * 0.085, 0),
-                (0.5, 0.09, 0.09, side * 0.085, 0),
-                (0.65, 0.095, 0.095, side * 0.085, 0),
-                (0.82, 0.1, 0.1, side * 0.085, 0),
+                (0.08, 0.07, 0.07, side * 0.075, 0),
+                (0.2, 0.075, 0.075, side * 0.075, 0),
+                (0.35, 0.08, 0.08, side * 0.075, 0),
+                (0.5, 0.085, 0.085, side * 0.075, 0),
+                (0.65, 0.09, 0.09, side * 0.075, 0),
+                (0.82, 0.095, 0.095, side * 0.075, 0),
             ],
             segments=24,
         )
         parts.append(leg)
-        parts.append(torus(f"jeans_cuff_{side}", 0.075, 0.01, (side * 0.085, 0, 0.08), (0, 0, 0), 24, 6))
+        parts.append(torus(f"jeans_cuff_{side}", 0.07, 0.01, (side * 0.075, 0, 0.08), (0, 0, 0), 24, 6))
     parts.append(torus("jeans_waist", 0.18, 0.02, (0, 0, 1.08), (0, 0, 0), 32, 7))
     parts.append(box("jeans_inner_front", (0, -0.18, 0.65), (0.12, 0.02, 0.4), 0.01))
     parts.append(box("jeans_inner_back", (0, 0.18, 0.65), (0.12, 0.02, 0.4), 0.01))
@@ -433,7 +464,7 @@ def build_jeans(body, mat):
     for side in (-1, 1):
         parts.append(box(f"jeans_pocket_{side}", (side * 0.12, -0.12, 0.92), (0.055, 0.012, 0.06), 0.01))
     obj = join(parts, "bottom-jeans")
-    return finish(obj, mat, 0.01, 1)
+    return finish(obj, mat, 0.006, 1)
 
 
 def build_skirt(body, mat):
@@ -444,7 +475,7 @@ def build_skirt(body, mat):
         r = 0.18 + 0.16 * t
         rings.append((z, r, r * 0.72, 0, 0))
     skirt = loft("skirt_body", rings, segments=64, pleat=0.018, pleat_count=14)
-    parts = [skirt, torus("skirt_waist", 0.19, 0.04, (0, 0, 1.08), (0, 0, 0), 40, 7)]
+    parts = [skirt]
     parts.append(torus("skirt_hem", 0.34, 0.01, (0, 0, 0.62), (0, 0, 0), 64, 6))
     for i in range(14):
         angle = (i / 14) * math.pi * 2
@@ -452,7 +483,7 @@ def build_skirt(body, mat):
         bottom = (0.34 * math.cos(angle), 0.34 * 0.72 * math.sin(angle), 0.63)
         parts.append(tube(f"skirt_pleat_{i}", top, bottom, 0.008, 0.012, 6))
     obj = join(parts, "bottom-skirt")
-    return finish(obj, mat, 0.008, 1)
+    return finish(obj, mat, 0.004, 1)
 
 
 def build_dress(body, mat):
@@ -478,28 +509,27 @@ def build_dress(body, mat):
     skirt = loft("dress_skirt", rings, segments=64, pleat=0.012, pleat_count=14)
     parts = [bodice, skirt]
     for side in (-1, 1):
-        sleeve = tube(f"dress_sleeve_{side}", (side * 0.16, 0, 1.36), (side * 0.21, 0, 1.2), 0.072, 0.055, 16)
+        sleeve = tube(f"dress_sleeve_{side}", (side * 0.16, 0, 1.36), (side * 0.32, 0, 1.36), 0.06, 0.05, 16)
         parts.append(sleeve)
     parts.append(torus("dress_neck", 0.075, 0.01, (0, 0, 1.43), (0, 0, 0), 32, 6))
-    parts.append(torus("dress_waist", 0.19, 0.04, (0, 0, 1.04), (0, 0, 0), 40, 7))
     parts.append(torus("dress_hem", 0.34, 0.01, (0, 0, 0.62), (0, 0, 0), 64, 6))
     obj = join(parts, "dress")
-    return finish(obj, mat, 0.008, 1)
+    return finish(obj, mat, 0.004, 1)
 
 
 def build_shoe(side, mat, boot=False):
-    x = side * 0.09
+    x = side * 0.06
     parts = []
-    sole = box(f"sole_{side}", (x, -0.06, 0.035), (0.13, 0.3, 0.045), 0.02)
+    sole = box(f"sole_{side}", (x, -0.06, 0.035), (0.1, 0.28, 0.04), 0.02)
     parts.append(sole)
-    upper = sphere(f"upper_{side}", (x, -0.08, 0.09), (0.16, 0.15, 0.09))
+    upper = sphere(f"upper_{side}", (x, -0.08, 0.09), (0.08, 0.14, 0.07))
     parts.append(upper)
-    toe = sphere(f"toe_{side}", (x, -0.19, 0.075), (0.12, 0.08, 0.07))
+    toe = sphere(f"toe_{side}", (x, -0.19, 0.075), (0.07, 0.07, 0.055))
     parts.append(toe)
     shaft_top = 0.78 if boot else 0.72
-    shaft = tube(f"shaft_{side}", (x, -0.02, 0.08), (x, -0.02, shaft_top), 0.25, 0.22, 18)
+    shaft = tube(f"shaft_{side}", (x, -0.02, 0.08), (x, -0.02, shaft_top), 0.1, 0.09, 18)
     parts.append(shaft)
-    parts.append(torus(f"cuff_{side}", 0.23, 0.018, (x, -0.02, shaft_top), (0, 0, 0), 24, 6))
+    parts.append(torus(f"cuff_{side}", 0.095, 0.012, (x, -0.02, shaft_top), (0, 0, 0), 24, 6))
     for i in range(4 if boot else 3):
         z = 0.14 + i * 0.075
         parts.append(tube(f"lace_{side}_{i}", (x - 0.045, -0.18, z), (x + 0.045, -0.18, z + 0.03), 0.006, 0.006, 8))
@@ -515,17 +545,18 @@ def build_hair_long(mat):
     cap = loft(
         "hair_cap",
         [
-            (1.46, 0.125, 0.125, 0, 0),
+            (1.52, 0.125, 0.125, 0, 0),
             (1.5, 0.14, 0.14, 0, 0),
             (1.56, 0.14, 0.14, 0, 0),
             (1.62, 0.115, 0.12, 0, 0),
-            (1.66, 0.06, 0.07, 0, 0),
+            (1.68, 0.12, 0.12, 0, 0),
         ],
         segments=32,
         cap_bottom=False,
         gap=1.15,
     )
     parts.append(cap)
+    parts.append(sphere("hair_crown", (0, 0, 1.66), (0.14, 0.14, 0.1)))
     back = loft(
         "hair_back",
         [
@@ -556,34 +587,37 @@ def build_hair_bob(mat):
     cap = loft(
         "bob_cap",
         [
-            (1.46, 0.13, 0.13, 0, 0),
+            (1.52, 0.13, 0.13, 0, 0),
             (1.5, 0.145, 0.145, 0, 0),
             (1.56, 0.145, 0.145, 0, 0),
             (1.62, 0.12, 0.125, 0, 0),
-            (1.66, 0.06, 0.07, 0, 0),
+            (1.68, 0.12, 0.12, 0, 0),
         ],
         segments=32,
         cap_bottom=False,
         gap=1.15,
     )
     parts.append(cap)
-    shell = loft(
-        "bob_shell",
+    parts.append(sphere("hair_crown", (0, 0, 1.66), (0.14, 0.14, 0.1)))
+    back = loft(
+        "bob_back",
         [
-            (1.52, 0.145, 0.145, 0, 0),
-            (1.46, 0.15, 0.15, 0, 0),
-            (1.4, 0.14, 0.14, 0, 0),
-            (1.36, 0.12, 0.12, 0, 0),
+            (1.52, 0.13, 0.1, 0, 0.035),
+            (1.46, 0.14, 0.1, 0, 0.04),
+            (1.4, 0.13, 0.09, 0, 0.045),
+            (1.35, 0.1, 0.07, 0, 0.04),
         ],
-        segments=32,
+        segments=28,
         cap_bottom=False,
         cap_top=False,
-        gap=1.0,
     )
-    parts.append(shell)
-    for i in range(6):
-        x = -0.1 + i * 0.04
-        parts.append(strand(f"bob_fringe_{i}", [(x, -0.12, 1.62), (x * 1.1, -0.15, 1.58), (x * 1.2, -0.14, 1.58)], 0.012, 0.4))
+    parts.append(back)
+    for i in range(5):
+        x = -0.1 + i * 0.05
+        end = 1.6 - abs(x) * 0.35
+        parts.append(strand(f"bob_fringe_{i}", [(x, -0.12, 1.62), (x * 1.05, -0.15, 1.58), (x * 1.15, -0.14, end)], 0.012, 0.4))
+    for side in (-1, 1):
+        parts.append(strand(f"bob_side_{side}", [(side * 0.12, -0.06, 1.6), (side * 0.15, -0.07, 1.48), (side * 0.14, -0.04, 1.36)], 0.014, 0.4))
     obj = join(parts, "hair-bob")
     return finish(obj, mat, 0.006, 1)
 
@@ -593,26 +627,28 @@ def build_hair_twin(mat):
     cap = loft(
         "twin_cap",
         [
-            (1.46, 0.125, 0.125, 0, 0),
+            (1.52, 0.125, 0.125, 0, 0),
             (1.5, 0.14, 0.14, 0, 0),
             (1.56, 0.14, 0.14, 0, 0),
             (1.62, 0.115, 0.12, 0, 0),
-            (1.66, 0.06, 0.07, 0, 0),
+            (1.68, 0.12, 0.12, 0, 0),
         ],
         segments=32,
         cap_bottom=False,
         gap=1.15,
     )
     parts.append(cap)
+    parts.append(sphere("hair_crown", (0, 0, 1.66), (0.14, 0.14, 0.1)))
     for side in (-1, 1):
-        base = (side * 0.13, 0.02, 1.55)
-        parts.append(torus(f"twin_tie_{side}", 0.035, 0.012, base, (0, math.pi / 2, 0), 20, 6))
-        parts.append(strand(f"twin_tail_{side}", [base, (side * 0.2, 0.02, 1.42), (side * 0.23, 0.0, 1.25), (side * 0.2, -0.02, 1.12)], 0.045, 0.55))
+        base = (side * 0.17, 0.02, 1.52)
+        parts.append(torus(f"twin_tie_{side}", 0.04, 0.014, base, (0, math.pi / 2, 0), 20, 6))
+        parts.append(strand(f"twin_tail_{side}", [base, (side * 0.25, 0.02, 1.4), (side * 0.28, 0.0, 1.22), (side * 0.24, -0.03, 1.08)], 0.045, 0.55))
         for i in range(3):
-            parts.append(strand(f"twin_strand_{side}_{i}", [(side * 0.14, 0.02, 1.52), (side * (0.2 + i * 0.01), 0.0, 1.35), (side * 0.21, -0.02, 1.18)], 0.012, 0.5))
+            parts.append(strand(f"twin_strand_{side}_{i}", [(side * 0.18, 0.02, 1.5), (side * (0.25 + i * 0.01), 0.0, 1.32), (side * 0.26, -0.03, 1.14)], 0.012, 0.5))
     for i in range(5):
         x = -0.08 + i * 0.04
-        parts.append(strand(f"twin_fringe_{i}", [(x, -0.11, 1.62), (x * 1.1, -0.14, 1.58), (x * 1.2, -0.13, 1.58)], 0.012, 0.45))
+        end = 1.6 - abs(x) * 0.3
+        parts.append(strand(f"twin_fringe_{i}", [(x, -0.11, 1.62), (x * 1.05, -0.14, 1.58), (x * 1.15, -0.13, end)], 0.012, 0.45))
     obj = join(parts, "hair-twin")
     return finish(obj, mat, 0.006, 1)
 
@@ -624,6 +660,8 @@ def build_hair_twin(mat):
 
 def export_asset(obj, slug, manifest):
     activate(obj)
+    if ARMATURE:
+        ARMATURE.select_set(True)
     obj.name = slug
     obj.data.name = slug
     path = os.path.join(OUT, f"{slug}.glb")
@@ -654,8 +692,8 @@ def main():
     clear_scene()
     body = make_body()
     textures = {
-        "tee": make_texture("fabric-tee", (0.22, 0.2, 0.3), "knit"),
-        "hoodie": make_texture("fabric-hoodie", (0.16, 0.14, 0.22), "knit"),
+        "tee": make_texture("fabric-tee", (0.22, 0.2, 0.3), "plain"),
+        "hoodie": make_texture("fabric-hoodie", (0.16, 0.14, 0.22), "plain"),
         "jacket": make_texture("fabric-jacket", (0.24, 0.18, 0.14), "leather"),
         "jeans": make_texture("fabric-denim", (0.16, 0.22, 0.38), "denim"),
         "skirt": make_texture("fabric-skirt", (0.3, 0.14, 0.24), "pleat"),
