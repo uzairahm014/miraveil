@@ -14,6 +14,7 @@ import {
   uid,
 } from "@/lib/community";
 import { get, run } from "@/lib/db";
+import { markUploadsShared } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,9 @@ export async function POST(request: Request) {
       mediaUrl,
       now,
     );
+    // Only share the file after the post exists. A failed insert must not
+    // leave a private upload readable by other accounts.
+    await markUploadsShared(user.id, [mediaUrl]);
 
     if (user.handle !== "miraveil") {
       const today = now.slice(0, 10);

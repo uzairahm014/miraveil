@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { cleanText, ensureSocialSchema, jsonError, safeExternalUrl } from "@/lib/community";
 import { get, run } from "@/lib/db";
+import { markUploadsShared } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,8 @@ export async function POST(request: Request) {
       favouriteId,
       new Date().toISOString(),
     );
+    // A private profile does not publish its avatar or banner to other users.
+    if (privateValue === 0) await markUploadsShared(user.id, [avatar, banner]);
 
     return Response.json({ ok: true });
   } catch (error) {

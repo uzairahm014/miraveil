@@ -61,16 +61,20 @@ function resolutionsFor(project: Project, eightK: boolean): Resolution[] {
   if (Math.abs(aspect - 16 / 9) < 0.05) {
     if (eightK) add("8k", "8K UHD · 7680×4320", 7680, 4320);
     add("4k", "4K · 3840×2160", 3840, 2160);
+    add("1440", "1440p · 2560×1440", 2560, 1440);
     add("1080", "Full HD · 1920×1080", 1920, 1080);
     add("720", "HD · 1280×720", 1280, 720);
   } else if (Math.abs(aspect - 4 / 3) < 0.05) {
     add("4k-43", "4K · 3840×2880", 3840, 2880);
+    add("1440-43", "1440p · 1920×1440", 1920, 1440);
     add("1080-43", "Full HD · 1440×1080", 1440, 1080);
   } else if (Math.abs(aspect - 9 / 16) < 0.05) {
     if (eightK) add("story-8k", "8K story · 4320×7680", 4320, 7680);
+    add("story-1440", "1440p story · 1440×2560", 1440, 2560);
     add("story-1080", "Story · 1080×1920", 1080, 1920);
     add("story-720", "Story · 720×1280", 720, 1280);
   } else if (Math.abs(aspect - 1) < 0.05) {
+    add("square-1440", "Square · 1440×1440", 1440, 1440);
     add("square-1080", "Square · 1080×1080", 1080, 1080);
     add("square-720", "Square · 720×720", 720, 720);
   }
@@ -97,6 +101,71 @@ function bytes(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function probePresetEncoder(
+  format: ExportFormat,
+  width: number,
+  height: number,
+  fps: number,
+): Promise<{ ok: boolean; reason: string }> {
+  if (width * height <= 1920 * 1080 && fps <= 30) return { ok: true, reason: "" };
+  let canvas: HTMLCanvasElement | null = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return { ok: false, reason: `The browser refused a ${width}×${height} canvas.` };
+  }
+  let stream: MediaStream | null = null;
+  let recorder: MediaRecorder;
+  try {
+    stream = canvas.captureStream(fps);
+    recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 2_000_000 });
+  } catch {
+    stream?.getTracks().forEach((track) => track.stop());
+    canvas.width = 0;
+    canvas.height = 0;
+    return { ok: false, reason: `The encoder rejected a ${width}×${height} stream (${format.videoCodec}).` };
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean, reason: string) => {
+      if (settled) return;
+      settled = true;
+      if (recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          /* already stopping */
+        }
+      }
+      stream?.getTracks().forEach((track) => track.stop());
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas = null;
+      }
+      resolve({ ok, reason });
+    };
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) finish(true, `${format.videoCodec} produced data at ${width}×${height} ${fps} fps.`);
+    };
+    recorder.onerror = () => finish(false, "The encoder stopped with an error during the preset test.");
+    try {
+      recorder.start(120);
+      context.fillStyle = "#101020";
+      context.fillRect(0, 0, Math.min(64, width), Math.min(64, height));
+      setTimeout(() => {
+        if (canvas) context.fillRect(0, 0, Math.min(128, width), Math.min(128, height));
+      }, 260);
+      setTimeout(() => finish(false, "The preset test did not produce data in 1.4 seconds."), 1400);
+    } catch {
+      finish(false, "The preset test could not start.");
+    }
+  });
 }
 
 async function probeEightKEncoder(): Promise<{ ok: boolean; reason: string }> {
@@ -273,10 +342,17 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     setError(null);
     setResult(null);
     setProgress(0);
-    setStage("Preparing");
+    setStage("Testing this preset");
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      const preflight = await probePresetEncoder(activeFormat, activeResolution.width, activeResolution.height, fps);
+      if (!preflight.ok) {
+        throw new Error(
+          `This browser cannot encode ${activeResolution.label} at ${fps} fps with ${activeFormat.videoCodec}. ${preflight.reason} Choose 1080p, 1440p at 30 fps, or the other format.`,
+        );
+      }
+      setStage("Preparing");
       const output = await exportTimeline({
         project,
         media,
@@ -510,6 +586,10 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                     <dd className="text-right text-emerald-50">{result.extension.toUpperCase()} · {result.mime.split(";")[0]}</dd>
                     <dt className="text-[#86a99b]">Length</dt>
                     <dd className="text-right font-mono tabular-nums text-emerald-50">{seconds(result.duration)}</dd>
+                    <dt className="text-[#86a99b]">Resolution</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{result.width}×{result.height}</dd>
+                    <dt className="text-[#86a99b]">Requested fps</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{result.fps} fps</dd>
                     <dt className="text-[#86a99b]">Canvas updates</dt>
                     <dd className="text-right font-mono tabular-nums text-emerald-50">{result.capturedFps.toFixed(1)}/s</dd>
                     <dt className="text-[#86a99b]">Audio</dt>

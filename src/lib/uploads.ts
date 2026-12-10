@@ -3,6 +3,8 @@ import { isStorageConfigured, putUpload } from "./storage";
 
 export type UploadKind = "image" | "audio" | "video";
 
+export type UploadVisibility = "private" | "shared";
+
 export type StoredFile = {
   id: string;
   url: string;
@@ -10,6 +12,7 @@ export type StoredFile = {
   kind: UploadKind;
   bytes: number;
   storage: "database" | "s3";
+  visibility: UploadVisibility;
 };
 
 export const UPLOAD_LIMITS: Record<UploadKind, number> = {
@@ -274,8 +277,8 @@ export async function storeFile(
 
   if (storage === "database") {
     await run(
-      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, created_at, file_bytes)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes)
+       VALUES (?, ?, ?, ?, ?, 'private', ?, ?)`,
       id,
       ownerId,
       kind,
@@ -286,7 +289,29 @@ export async function storeFile(
     );
   }
 
-  return { id, url, mime, kind, bytes: file.size, storage };
+  return { id, url, mime, kind, bytes: file.size, storage, visibility: "private" };
+}
+
+/** Reads the upload id from a stored file URL. External URLs return null. */
+export function uploadIdFromUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = /^\/api\/uploads\/(up_[a-zA-Z0-9]+)(?:\?|$)/.exec(value);
+  return match ? match[1] : null;
+}
+
+/**
+ * Marks the owner's files as shared after they are used in a place other
+ * people can see: a post, a message, a public profile or the wallpaper
+ * library. Files that are not stored in Postgres (S3) have no row to update.
+ */
+export async function markUploadsShared(
+  ownerId: string,
+  urls: Array<string | null | undefined>,
+): Promise<void> {
+  const ids = [...new Set(urls.map(uploadIdFromUrl).filter((id): id is string => Boolean(id)))];
+  for (const id of ids) {
+    await run("UPDATE uploads SET visibility = 'shared' WHERE id = ? AND owner_id = ?", id, ownerId);
+  }
 }
 
 export function uploadErrorMessage(error: unknown): { message: string; status: number } {

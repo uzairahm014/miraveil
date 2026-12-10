@@ -2,15 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Copy,
   Eye,
   EyeOff,
   Film,
+  Image as ImageIcon,
   Lock,
   LockOpen,
   Magnet,
   Maximize2,
   Music2,
   Scissors,
+  Sparkles,
   Trash2,
   Type,
   Volume2,
@@ -43,19 +46,22 @@ type Drag = {
 const LABEL_WIDTH = "w-[92px] sm:w-[150px]";
 
 function laneHeight(track: Track): number {
-  return track.kind === "audio" ? 44 : 54;
+  return track.kind === "audio" || track.kind === "music" ? 44 : 54;
 }
 
 function clipStyle(clip: Clip): { background: string; border: string } {
   if (clip.kind === "audio") return { background: "linear-gradient(180deg, rgba(52,211,153,0.24), rgba(52,211,153,0.12))", border: "rgba(52,211,153,0.5)" };
   if (clip.kind === "text") return { background: "linear-gradient(180deg, rgba(232,121,249,0.24), rgba(232,121,249,0.12))", border: "rgba(232,121,249,0.5)" };
+  if (clip.kind === "sticker") return { background: "linear-gradient(180deg, rgba(251,191,36,0.24), rgba(251,191,36,0.12))", border: "rgba(251,191,36,0.5)" };
   if (clip.kind === "image") return { background: "linear-gradient(180deg, rgba(34,211,238,0.22), rgba(34,211,238,0.1))", border: "rgba(34,211,238,0.48)" };
   return { background: "linear-gradient(180deg, rgba(139,92,246,0.26), rgba(139,92,246,0.13))", border: "rgba(139,92,246,0.55)" };
 }
 
 function TrackIcon({ kind }: { kind: Track["kind"] }) {
-  if (kind === "audio") return <Music2 size={12} />;
+  if (kind === "audio" || kind === "music") return <Music2 size={12} />;
   if (kind === "text") return <Type size={12} />;
+  if (kind === "image") return <ImageIcon size={12} />;
+  if (kind === "overlay") return <Sparkles size={12} />;
   return <Film size={12} />;
 }
 
@@ -76,6 +82,7 @@ export function Timeline({
   onDelete,
   onRippleDelete,
   onAddText,
+  onDuplicate,
   onToggleTrack,
 }: {
   project: Project;
@@ -94,6 +101,7 @@ export function Timeline({
   onDelete: () => void;
   onRippleDelete: () => void;
   onAddText: () => void;
+  onDuplicate: () => void;
   onToggleTrack: (trackId: string, key: "locked" | "muted" | "hidden") => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -278,6 +286,9 @@ export function Timeline({
         <button className="btn btn-sm !px-2" onClick={onRippleDelete} title="Ripple delete and close the gap (Shift+Del)">
           <span className="text-[0.68rem]">Ripple</span>
         </button>
+        <button className="btn btn-sm !px-2" onClick={onDuplicate} title="Duplicate clip (Ctrl+D)">
+          <Copy size={12} /> <span className="hidden sm:inline">Duplicate</span>
+        </button>
         <button className="btn btn-sm !px-2" onClick={onAddText}>
           <Type size={12} /> <span className="hidden sm:inline">Text</span>
         </button>
@@ -329,7 +340,17 @@ export function Timeline({
                   <span className="sm:hidden">{track.kind}</span>
                 </p>
                 <p className="hidden text-[0.56rem] text-[#626376] sm:block">
-                  {track.kind === "audio" ? "audio" : track.kind === "text" ? "titles" : "layers"}
+                  {track.kind === "audio"
+                    ? "audio"
+                    : track.kind === "music"
+                      ? "music"
+                      : track.kind === "text"
+                        ? "titles"
+                        : track.kind === "image"
+                          ? "images"
+                          : track.kind === "video"
+                            ? "video"
+                            : "layers"}
                 </p>
               </div>
               <div className="flex shrink-0 items-center">
@@ -341,7 +362,7 @@ export function Timeline({
                 >
                   {track.locked ? <Lock size={10} /> : <LockOpen size={10} />}
                 </button>
-                {track.kind === "audio" || track.kind === "video" ? (
+                {track.kind === "audio" || track.kind === "music" || track.kind === "video" ? (
                   <button
                     className="grid h-5 w-5 place-items-center rounded text-[#7c7d90] hover:bg-white/10 hover:text-white"
                     onClick={() => onToggleTrack(track.id, "muted")}
@@ -395,11 +416,13 @@ export function Timeline({
                 style={{
                   height: laneHeight(track),
                   background:
-                    track.kind === "audio"
+                    track.kind === "audio" || track.kind === "music"
                       ? "rgba(52,211,153,0.025)"
                       : track.kind === "text"
                         ? "rgba(232,121,249,0.02)"
-                        : "rgba(255,255,255,0.012)",
+                        : track.kind === "image"
+                          ? "rgba(34,211,238,0.02)"
+                          : "rgba(255,255,255,0.012)",
                 }}
                 onPointerDown={(event) => {
                   if (event.target === event.currentTarget) {
@@ -445,7 +468,17 @@ export function Timeline({
                             )}
                           </div>
                           <div className="flex items-center gap-1 overflow-hidden">
-                            {clip.kind === "text" ? <Type size={9} className="shrink-0 text-white/50" /> : clip.kind === "audio" ? <Music2 size={9} className="shrink-0 text-white/50" /> : <Film size={9} className="shrink-0 text-white/50" />}
+                            {clip.kind === "text" ? (
+                              <Type size={9} className="shrink-0 text-white/50" />
+                            ) : clip.kind === "sticker" ? (
+                              <Sparkles size={9} className="shrink-0 text-white/50" />
+                            ) : clip.kind === "audio" ? (
+                              <Music2 size={9} className="shrink-0 text-white/50" />
+                            ) : clip.kind === "image" ? (
+                              <ImageIcon size={9} className="shrink-0 text-white/50" />
+                            ) : (
+                              <Film size={9} className="shrink-0 text-white/50" />
+                            )}
                             {Math.abs(speed - 1) > 0.01 && (
                               <span className="rounded-sm bg-black/35 px-1 text-[0.52rem] tabular-nums text-white/80">{speed.toFixed(2)}×</span>
                             )}

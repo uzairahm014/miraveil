@@ -1,8 +1,10 @@
 // Shared editor model. Pure functions only: safe to import from the client and from tests.
 
-export type ClipKind = "video" | "image" | "audio" | "text";
-export type TrackKind = "video" | "overlay" | "text" | "audio";
+export type ClipKind = "video" | "image" | "audio" | "text" | "sticker";
+export type TrackKind = "video" | "image" | "overlay" | "text" | "audio" | "music";
 export type Easing = "linear" | "easeIn" | "easeOut" | "easeInOut" | "bezier";
+export type TransitionType = "fade" | "dissolve" | "slide";
+export type ClipTransition = { type: TransitionType; duration: number };
 
 export type KeyframeProperty =
   | "x"
@@ -71,6 +73,10 @@ export type Clip = {
   volume: number;
   effects: Effects;
   text?: TextSpec;
+  /** Emoji sticker content for a sticker clip. */
+  sticker?: string;
+  /** Visual transition at the start, blended with the previous clip on the track. */
+  transition?: ClipTransition | null;
   /** Time remapping: a two point speed curve. 1 = normal speed. */
   speedStart: number;
   speedEnd: number;
@@ -193,10 +199,30 @@ export function defaultText(content = "YOUR TEXT"): TextSpec {
 export function defaultTracks(): Track[] {
   return [
     { id: "track-video", name: "Video 1", kind: "video", locked: false, muted: false, hidden: false },
-    { id: "track-overlay", name: "Overlay", kind: "overlay", locked: false, muted: false, hidden: false },
+    { id: "track-image", name: "Images", kind: "image", locked: false, muted: false, hidden: false },
+    { id: "track-overlay", name: "Stickers", kind: "overlay", locked: false, muted: false, hidden: false },
     { id: "track-text", name: "Titles", kind: "text", locked: false, muted: false, hidden: false },
     { id: "track-audio", name: "Audio", kind: "audio", locked: false, muted: false, hidden: false },
+    { id: "track-music", name: "Music", kind: "music", locked: false, muted: false, hidden: false },
   ];
+}
+
+/**
+ * Adds the separate image and music lanes to older projects, and puts every
+ * lane in a stable order. Existing clips keep their track ids.
+ */
+export function withStandardTracks(project: Project): Project {
+  const order: TrackKind[] = ["video", "image", "overlay", "text", "audio", "music"];
+  const tracks = [...project.tracks].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  for (const required of defaultTracks()) {
+    if (tracks.some((track) => track.kind === required.kind)) continue;
+    tracks.push({ ...required, id: uid("track_") });
+  }
+  tracks.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  if (tracks.length === project.tracks.length && tracks.every((track, index) => track.id === project.tracks[index].id)) {
+    return project;
+  }
+  return { ...project, tracks };
 }
 
 export function makeProject(name = "Untitled edit"): Project {
@@ -223,12 +249,12 @@ export function projectEnd(project: Project): number {
 
 export function makeClip(kind: ClipKind, asset: Asset | null, trackId: string, start: number): Clip {
   const duration =
-    kind === "text" ? 4 : kind === "image" ? 5 : clamp(asset?.duration ?? 6, 0.2, 3600);
+    kind === "text" || kind === "sticker" ? 4 : kind === "image" ? 5 : clamp(asset?.duration ?? 6, 0.2, 3600);
   return {
     id: uid("clip_"),
     trackId,
     kind,
-    name: kind === "text" ? "Title" : (asset?.name ?? "Clip"),
+    name: kind === "text" ? "Title" : kind === "sticker" ? "Sticker" : (asset?.name ?? "Clip"),
     assetId: asset?.id,
     start: Math.max(0, start),
     duration,
@@ -238,6 +264,8 @@ export function makeClip(kind: ClipKind, asset: Asset | null, trackId: string, s
     volume: 1,
     effects: defaultEffects(),
     text: kind === "text" ? defaultText() : undefined,
+    sticker: kind === "sticker" ? "✨" : undefined,
+    transition: null,
     speedStart: 1,
     speedEnd: 1,
     speedEase: "linear",
@@ -363,9 +391,16 @@ export function clipsAt(project: Project, time: number): Clip[] {
   return project.clips.filter((clip) => time >= clip.start && time < clip.start + clip.duration);
 }
 
+export function makeStickerClip(emoji: string, trackId: string, start: number): Clip {
+  const clip = makeClip("sticker", null, trackId, start);
+  clip.sticker = emoji || "✨";
+  clip.name = `Sticker ${clip.sticker}`;
+  return clip;
+}
+
 export function trackOrder(project: Project): Track[] {
-  // video first, then overlay, then text; audio is handled separately
-  const order: TrackKind[] = ["video", "overlay", "text", "audio"];
+  // video, image, overlay, text and stickers render in layers; audio and music are handled separately.
+  const order: TrackKind[] = ["video", "image", "overlay", "text", "audio", "music"];
   return [...project.tracks].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 

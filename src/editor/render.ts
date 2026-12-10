@@ -76,6 +76,8 @@ function activeClip(clip: Clip, time: number): boolean {
   return time >= clip.start && time < clip.start + clip.duration;
 }
 
+type DrawOverrides = { alpha?: number; offsetX?: number };
+
 function drawMediaFrame(
   ctx: CanvasRenderingContext2D,
   el: DrawableMedia,
@@ -84,6 +86,7 @@ function drawMediaFrame(
   canvasWidth: number,
   canvasHeight: number,
   time: number,
+  overrides: DrawOverrides = {},
 ) {
   const size = mediaSize(el);
   if (!size.width || !size.height) return;
@@ -92,7 +95,7 @@ function drawMediaFrame(
   const x = valueAt(clip, "x", local);
   const y = valueAt(clip, "y", local);
   const rotation = valueAt(clip, "rotation", local);
-  const opacity = clamp(valueAt(clip, "opacity", local), 0, 1);
+  const opacity = clamp(valueAt(clip, "opacity", local) * (overrides.alpha ?? 1), 0, 1);
   const blur = Math.max(0, valueAt(clip, "blur", local));
   const brightness = Math.max(0, valueAt(clip, "brightness", local));
   const saturation = Math.max(0, valueAt(clip, "saturation", local));
@@ -102,7 +105,7 @@ function drawMediaFrame(
   const fit = Math.min(canvasWidth / size.width, canvasHeight / size.height) * scaleValue;
   const drawWidth = size.width * fit;
   const drawHeight = size.height * fit;
-  const centreX = canvasWidth / 2 + (x / 100) * canvasWidth;
+  const centreX = canvasWidth / 2 + (x / 100) * canvasWidth + (overrides.offsetX ?? 0);
   const centreY = canvasHeight / 2 + (y / 100) * canvasHeight;
   const shakeX = shake ? Math.sin(time * 61.7) * shake * 16 : 0;
   const shakeY = shake ? Math.cos(time * 47.3) * shake * 11 : 0;
@@ -194,15 +197,25 @@ function drawMediaFrame(
   ctx.restore();
 }
 
-function drawColourFrame(ctx: CanvasRenderingContext2D, clip: Clip, local: number, canvasWidth: number, canvasHeight: number) {
-  const opacity = clamp(valueAt(clip, "opacity", local), 0, 1);
+function drawColourFrame(
+  ctx: CanvasRenderingContext2D,
+  clip: Clip,
+  local: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  overrides: DrawOverrides = {},
+) {
+  const opacity = clamp(valueAt(clip, "opacity", local) * (overrides.alpha ?? 1), 0, 1);
   const scaleValue = valueAt(clip, "scale", local);
   const x = valueAt(clip, "x", local);
   const y = valueAt(clip, "y", local);
   const rotation = valueAt(clip, "rotation", local);
   ctx.save();
   ctx.globalAlpha = opacity;
-  ctx.translate(canvasWidth / 2 + (x / 100) * canvasWidth, canvasHeight / 2 + (y / 100) * canvasHeight);
+  ctx.translate(
+    canvasWidth / 2 + (x / 100) * canvasWidth + (overrides.offsetX ?? 0),
+    canvasHeight / 2 + (y / 100) * canvasHeight,
+  );
   ctx.rotate((rotation * Math.PI) / 180);
   ctx.scale(scaleValue, scaleValue);
   ctx.fillStyle = clip.colour || "#0b0c12";
@@ -255,6 +268,31 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
     lines.push(current);
   }
   return lines;
+}
+
+function drawSticker(ctx: CanvasRenderingContext2D, clip: Clip, local: number, canvasWidth: number, canvasHeight: number) {
+  const sticker = clip.sticker || "✨";
+  const opacity = clamp(valueAt(clip, "opacity", local), 0, 1);
+  const intro = clamp(local / 0.3, 0, 1);
+  const outro = clamp((clip.duration - local) / 0.3, 0, 1);
+  const alpha = Math.min(intro, outro);
+  const scaleValue = valueAt(clip, "scale", local) * (0.8 + easeValue("easeOut", intro) * 0.2);
+  const x = valueAt(clip, "x", local);
+  const y = valueAt(clip, "y", local);
+  const rotation = valueAt(clip, "rotation", local);
+  ctx.save();
+  ctx.globalAlpha = opacity * alpha;
+  ctx.translate(canvasWidth / 2 + (x / 100) * canvasWidth, canvasHeight / 2 + (y / 100) * canvasHeight);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.scale(scaleValue, scaleValue);
+  ctx.font = `${Math.min(canvasWidth, canvasHeight) * 0.24}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillText(sticker, 0, 0);
+  ctx.restore();
 }
 
 function drawText(ctx: CanvasRenderingContext2D, clip: Clip, local: number, canvasWidth: number, canvasHeight: number) {
@@ -330,6 +368,77 @@ function drawText(ctx: CanvasRenderingContext2D, clip: Clip, local: number, canv
   ctx.restore();
 }
 
+function previousVisualClip(project: Project, clip: Clip): Clip | null {
+  let best: Clip | null = null;
+  let bestEnd = -Infinity;
+  for (const other of project.clips) {
+    if (other.id === clip.id || other.trackId !== clip.trackId) continue;
+    if (other.kind !== "video" && other.kind !== "image") continue;
+    const end = other.start + other.duration;
+    if (end > clip.start + 0.02 || clip.start - end > 0.75) continue;
+    if (end > bestEnd) {
+      best = other;
+      bestEnd = end;
+    }
+  }
+  return best;
+}
+
+function drawClipContent(
+  ctx: CanvasRenderingContext2D,
+  clip: Clip,
+  local: number,
+  time: number,
+  media: MediaMap,
+  canvasWidth: number,
+  canvasHeight: number,
+  overrides: DrawOverrides = {},
+) {
+  const el = drawable(media, clip.assetId);
+  if (el) drawMediaFrame(ctx, el, clip, local, canvasWidth, canvasHeight, time, overrides);
+  else drawColourFrame(ctx, clip, local, canvasWidth, canvasHeight, overrides);
+}
+
+/** Draws the incoming clip over the previous clip's last frame for a fade, dissolve or slide. */
+function drawTransition(
+  ctx: CanvasRenderingContext2D,
+  project: Project,
+  clip: Clip,
+  local: number,
+  time: number,
+  media: MediaMap,
+  canvasWidth: number,
+  canvasHeight: number,
+): boolean {
+  const transition = clip.transition;
+  if (!transition || transition.duration <= 0 || local >= transition.duration) return false;
+  const previous = previousVisualClip(project, clip);
+  if (!previous) return false;
+  const progress = clamp(local / transition.duration, 0, 1);
+  const previousLocal = Math.max(0, previous.duration - 0.001);
+
+  if (transition.type === "fade") {
+    if (progress < 0.5) {
+      drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight, { alpha: 1 - progress * 2 });
+    } else {
+      drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, { alpha: (progress - 0.5) * 2 });
+    }
+    return true;
+  }
+
+  if (transition.type === "slide") {
+    drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight);
+    drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, {
+      offsetX: (1 - progress) * canvasWidth,
+    });
+    return true;
+  }
+
+  drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight);
+  drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, { alpha: progress });
+  return true;
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   project: Project,
@@ -349,7 +458,7 @@ export function renderFrame(
   const tracks = trackOrder(project);
 
   for (const track of tracks) {
-    if (track.hidden || track.kind === "audio") continue;
+    if (track.hidden || track.kind === "audio" || track.kind === "music") continue;
     const clips = project.clips.filter((clip) => clip.trackId === track.id && activeClip(clip, time));
     for (const clip of clips) {
       const local = time - clip.start;
@@ -357,12 +466,12 @@ export function renderFrame(
         drawText(ctx, clip, local, canvasWidth, canvasHeight);
         continue;
       }
-      const el = drawable(media, clip.assetId);
-      if (el) {
-        drawMediaFrame(ctx, el, clip, local, canvasWidth, canvasHeight, time);
-      } else if (clip.kind === "image" || clip.kind === "video") {
-        drawColourFrame(ctx, clip, local, canvasWidth, canvasHeight);
+      if (clip.kind === "sticker") {
+        drawSticker(ctx, clip, local, canvasWidth, canvasHeight);
+        continue;
       }
+      if (drawTransition(ctx, project, clip, local, time, media, canvasWidth, canvasHeight)) continue;
+      drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight);
     }
   }
 
@@ -389,7 +498,7 @@ export function renderFrame(
 
   if (options.selectedClipId) {
     const clip = project.clips.find((c) => c.id === options.selectedClipId);
-    if (clip && clip.kind !== "text" && activeClip(clip, time)) {
+    if (clip && clip.kind !== "text" && clip.kind !== "sticker" && activeClip(clip, time)) {
       ctx.save();
       ctx.strokeStyle = "rgba(34,211,238,0.8)";
       ctx.lineWidth = 1.5;

@@ -11,6 +11,7 @@ import {
   uid,
 } from "@/lib/community";
 import { get, run } from "@/lib/db";
+import { markUploadsShared } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       mediaUrl,
       now,
     );
+    // Only share the file after the message is stored successfully.
+    await markUploadsShared(user.id, [mediaUrl]);
     await run("UPDATE threads SET updated_at = ? WHERE id = ?", now, id);
     await run(
       "UPDATE thread_members SET last_read_at = ? WHERE thread_id = ? AND user_id = ?",

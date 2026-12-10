@@ -3,7 +3,7 @@ import { getSessionUser } from "@/lib/auth";
 import { all, get, run, uid, type Row } from "@/lib/db";
 import { awardPoints } from "@/lib/community";
 import { mapCard } from "@/lib/wallpapers";
-import { resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
+import { markUploadsShared, resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     const resolved = await resolveFormFile(form, user.id, ["image", "video"]);
     if ("pending" in resolved) return NextResponse.json(resolved, { status: 202 });
     const saved = await storeFile(resolved, user.id, ["image", "video"]);
+    await markUploadsShared(user.id, [saved.url]);
     const title = String(form.get("title") ?? "").trim().slice(0, 90) || resolved.name.replace(/\.[^.]+$/, "").slice(0, 90);
     const id = uid("wp_");
     const now = new Date().toISOString();

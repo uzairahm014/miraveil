@@ -8,11 +8,26 @@ import {
   Loader2,
   Music2,
   Plus,
+  Sparkles,
   Trash2,
   Type,
   UploadCloud,
 } from "lucide-react";
+import musicLibraryData from "@/data/music.json";
 import type { Asset, Project } from "./types";
+
+export type LibraryTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  src: string;
+  duration: number;
+  bpm?: number;
+  mood?: string;
+};
+
+const MUSIC_LIBRARY = musicLibraryData as LibraryTrack[];
+const STICKERS = ["✨", "🌙", "💜", "🔥", "⭐", "🎧"];
 
 function bytes(size: number): string {
   if (size < 1024) return `${size} B`;
@@ -34,6 +49,9 @@ export function MediaPanel({
   onImport,
   onAddAsset,
   onAddText,
+  onAddSticker,
+  onAddMusic,
+  musicBusy,
   onRemoveAsset,
   urls,
 }: {
@@ -43,6 +61,9 @@ export function MediaPanel({
   onImport: (files: File[]) => void;
   onAddAsset: (asset: Asset) => void;
   onAddText: () => void;
+  onAddSticker: (emoji: string) => void;
+  onAddMusic: (track: LibraryTrack) => void;
+  musicBusy: string | null;
   onRemoveAsset: (assetId: string) => void;
   urls: Map<string, string>;
 }) {
@@ -100,9 +121,57 @@ export function MediaPanel({
         <button className="btn btn-sm mt-2 w-full" onClick={onAddText}>
           <Type size={12} /> Add text clip
         </button>
+
+        <div className="mt-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[0.66rem] text-[#b9b9c9]">
+              <Sparkles size={11} /> Sticker
+            </span>
+            <span className="text-[0.56rem] text-[#6d6e82]">tap to add</span>
+          </div>
+          <div className="mt-1.5 grid grid-cols-6 gap-1">
+            {STICKERS.map((emoji) => (
+              <button
+                key={emoji}
+                className="grid h-7 place-items-center rounded-md border border-white/[0.07] bg-black/25 text-[0.9rem] hover:border-white/25 hover:bg-white/[0.06]"
+                onClick={() => onAddSticker(emoji)}
+                aria-label={`Add ${emoji} sticker`}
+                title={`Add ${emoji} sticker at the playhead`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="mt-4 flex-1 overflow-y-auto px-2 pb-4">
+      <div className="mt-3 flex-1 overflow-y-auto px-2 pb-4">
+        <div className="mx-1 mb-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5">
+          <p className="eyebrow px-1.5 pb-1 pt-1.5">Music library</p>
+          <ul className="space-y-0.5">
+            {MUSIC_LIBRARY.map((track) => (
+              <li key={track.id}>
+                <button
+                  className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-white/[0.05] disabled:cursor-wait disabled:opacity-50"
+                  onClick={() => onAddMusic(track)}
+                  disabled={musicBusy !== null}
+                  title={`Add ${track.title} at the playhead`}
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-emerald-300/10 text-emerald-200">
+                    {musicBusy === track.id ? <Loader2 size={12} className="animate-spin" /> : <Music2 size={12} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[0.7rem]">{track.title}</span>
+                    <span className="block truncate text-[0.58rem] text-[#707185]">
+                      {track.artist} · {Math.round(track.duration)}s
+                    </span>
+                  </span>
+                  <Plus size={12} className="shrink-0 text-[#8b8b9e]" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
         {project.assets.length === 0 ? (
           <div className="mx-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
             <p className="text-[0.72rem] text-[#8b8b9e]">Nothing imported yet.</p>

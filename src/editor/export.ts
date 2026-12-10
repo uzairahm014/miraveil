@@ -47,6 +47,9 @@ export type ExportResult = {
   extension: string;
   audioIncluded: boolean;
   duration: number;
+  width: number;
+  height: number;
+  fps: number;
   capturedFps: number;
   note: string;
 };
@@ -278,6 +281,9 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
     extension: format.extension,
     audioIncluded: Boolean(audioBuffer),
     duration,
+    width,
+    height,
+    fps,
     capturedFps,
     note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The canvas updated ${capturedFps.toFixed(1)} times per second. This is not the frame rate stored in the file; the browser encoder decides that. Inspect the file before publishing.`
   };

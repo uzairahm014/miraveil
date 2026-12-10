@@ -285,11 +285,40 @@ CREATE TABLE IF NOT EXISTS uploads (
   kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video')),
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
   created_at TEXT NOT NULL,
   file_bytes BYTEA NOT NULL
 );
 
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'private';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uploads_visibility_check') THEN
+    ALTER TABLE uploads ADD CONSTRAINT uploads_visibility_check CHECK (visibility IN ('private', 'shared'));
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS uploads_owner_idx ON uploads (owner_id, created_at);
+
+-- Files that are already used in public places become readable to signed-in
+-- users. Everything else stays private until it is used.
+UPDATE uploads SET visibility = 'shared'
+WHERE visibility = 'private'
+  AND (
+    EXISTS (SELECT 1 FROM posts p WHERE p.media_url LIKE '/api/uploads/' || uploads.id || '?%')
+    OR EXISTS (SELECT 1 FROM messages m WHERE m.media_url LIKE '/api/uploads/' || uploads.id || '?%')
+    OR EXISTS (
+      SELECT 1 FROM users x
+      WHERE x.avatar_url LIKE '/api/uploads/' || uploads.id || '?%'
+         OR x.banner_url LIKE '/api/uploads/' || uploads.id || '?%'
+    )
+    OR EXISTS (
+      SELECT 1 FROM wallpapers w
+      WHERE w.thumb_url LIKE '/api/uploads/' || uploads.id || '?%'
+         OR w.video_url LIKE '/api/uploads/' || uploads.id || '?%'
+    )
+  );
 
 CREATE TABLE IF NOT EXISTS upload_chunks (
   upload_id TEXT NOT NULL,

@@ -26,9 +26,12 @@ import {
   type Easing,
   type KeyframeProperty,
   type Project,
+  type TransitionType,
 } from "./types";
 
 type Tab = "clip" | "effects" | "text" | "keys" | "presets";
+
+const FILTER_KEYS: (keyof Clip["effects"])[] = ["brightness", "contrast", "saturation", "blur", "vignette"];
 
 const EFFECTS: { key: keyof Clip["effects"]; label: string; min: number; max: number; step: number; unit?: string }[] = [
   { key: "brightness", label: "Brightness", min: 0.2, max: 2, step: 0.01 },
@@ -197,7 +200,7 @@ export function Inspector({
           {(
             [
               { id: "clip", label: "Clip", icon: Film },
-              { id: "effects", label: "Effects", icon: SlidersHorizontal },
+              { id: "effects", label: "Filters", icon: SlidersHorizontal },
               { id: "text", label: "Text", icon: Type },
               { id: "keys", label: "Keys", icon: Key },
               { id: "presets", label: "Presets", icon: Sparkles },
@@ -379,10 +382,101 @@ export function Inspector({
             <Section title="Timing">
               <NumberField label="Start" value={clip.start} min={0} step={0.05} unit="s" onChange={(value) => onUpdateClip(clip.id, (item) => { item.start = Math.max(0, value); })} />
               <NumberField label="Duration" value={clip.duration} min={0.15} step={0.05} unit="s" onChange={(value) => onUpdateClip(clip.id, (item) => { item.duration = Math.max(0.15, value); })} />
-              {clip.kind !== "text" && clip.kind !== "image" && (
+              {clip.kind !== "text" && clip.kind !== "sticker" && clip.kind !== "image" && (
                 <NumberField label="Source in" value={clip.inPoint} min={0} step={0.05} unit="s" onChange={(value) => onUpdateClip(clip.id, (item) => { item.inPoint = Math.max(0, value); })} />
               )}
             </Section>
+
+            <Section title="Track">
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[0.68rem] text-[#8b8b9e]">Lane</span>
+                <select
+                  className="select !py-1 !text-[0.66rem]"
+                  value={clip.trackId}
+                  onChange={(event) => onUpdateClip(clip.id, (item) => { item.trackId = event.target.value; })}
+                >
+                  {project.tracks
+                    .filter((track) =>
+                      clip.kind === "text"
+                        ? track.kind === "text"
+                        : clip.kind === "audio"
+                          ? track.kind === "audio" || track.kind === "music"
+                          : clip.kind === "sticker"
+                            ? track.kind === "overlay" || track.kind === "image" || track.kind === "video"
+                            : track.kind === "video" || track.kind === "image" || track.kind === "overlay",
+                    )
+                    .map((track) => (
+                      <option key={track.id} value={track.id}>{track.name}</option>
+                    ))}
+                </select>
+              </label>
+              <p className="text-[0.6rem] leading-relaxed text-[#646578]">Move this clip to another compatible lane.</p>
+            </Section>
+
+            {(clip.kind === "video" || clip.kind === "image") && (
+              <Section title="Transition in">
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[0.68rem] text-[#8b8b9e]">Type</span>
+                  <select
+                    className="select !py-1 !text-[0.66rem]"
+                    value={clip.transition?.type ?? "none"}
+                    onChange={(event) => onUpdateClip(clip.id, (item) => {
+                      if (event.target.value === "none") item.transition = null;
+                      else item.transition = { type: event.target.value as TransitionType, duration: item.transition?.duration ?? 0.6 };
+                    })}
+                  >
+                    <option value="none">None</option>
+                    <option value="fade">Fade through black</option>
+                    <option value="dissolve">Dissolve</option>
+                    <option value="slide">Slide</option>
+                  </select>
+                </label>
+                {clip.transition && (
+                  <Slider
+                    label="Duration"
+                    value={clip.transition.duration}
+                    min={0.2}
+                    max={2}
+                    step={0.05}
+                    unit="s"
+                    onChange={(value) => onUpdateClip(clip.id, (item) => { if (item.transition) item.transition.duration = value; })}
+                  />
+                )}
+                <p className="text-[0.62rem] leading-relaxed text-[#6d6e82]">
+                  Blends with the clip just before this one on the same lane. Dissolve crossfades, slide pushes in from the right, fade goes through black.
+                </p>
+              </Section>
+            )}
+
+            {clip.kind === "sticker" && (
+              <Section title="Sticker">
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-[0.68rem] text-[#8b8b9e]">Emoji</span>
+                  <input
+                    value={clip.sticker ?? "✨"}
+                    maxLength={8}
+                    onChange={(event) => onUpdateClip(clip.id, (item) => { item.sticker = event.target.value || "✨"; item.name = `Sticker ${item.sticker}`; })}
+                    className="w-[90px] rounded-md border border-white/10 bg-black/30 px-2 py-1 text-center text-[0.9rem] outline-none focus:border-white/25"
+                    aria-label="Sticker emoji"
+                  />
+                </label>
+                <div className="grid grid-cols-6 gap-1">
+                  {["✨", "🌙", "💜", "🔥", "⭐", "🎧"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      className="grid h-7 place-items-center rounded-md border border-white/[0.07] bg-black/25 text-[0.9rem] hover:border-white/25"
+                      onClick={() => onUpdateClip(clip.id, (item) => { item.sticker = emoji; item.name = `Sticker ${emoji}`; })}
+                      aria-label={`Use ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[0.62rem] leading-relaxed text-[#6d6e82]">
+                  Position, scale, rotation and opacity are in the Transform section above. Add keyframes to move it over time.
+                </p>
+              </Section>
+            )}
 
             {clip.kind !== "audio" && clip.kind !== "text" && (
               <Section title="Transform">
@@ -434,8 +528,8 @@ export function Inspector({
 
         {clip && effectiveTab === "effects" && (
           <>
-            <Section title="Colour and light">
-              {EFFECTS.slice(0, 3).map((effect) => (
+            <Section title="Filters">
+              {EFFECTS.filter((effect) => FILTER_KEYS.includes(effect.key)).map((effect) => (
                 <Slider
                   key={effect.key}
                   label={effect.label}
@@ -448,8 +542,8 @@ export function Inspector({
                 />
               ))}
             </Section>
-            <Section title="Stylise">
-              {EFFECTS.slice(3).map((effect) => (
+            <Section title="Extra looks">
+              {EFFECTS.filter((effect) => !FILTER_KEYS.includes(effect.key)).map((effect) => (
                 <Slider
                   key={effect.key}
                   label={effect.label}

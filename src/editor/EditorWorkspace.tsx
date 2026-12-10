@@ -21,16 +21,18 @@ import {
   clamp,
   defaultEffects,
   makeClip,
+  makeStickerClip,
   projectEnd,
   sourceTimeAt,
   speedAt,
   uid,
   valueAt,
+  withStandardTracks,
 } from "./types";
 import { deleteMedia, getMedia, putMedia } from "./idb";
 import { readLocalProject, readRecoveryBackup, saveLocalProject, saveRecoveryBackup } from "./local";
 import { renderFrame, renderThumbnail, type MediaMap } from "./render";
-import { MediaPanel } from "./MediaPanel";
+import { MediaPanel, type LibraryTrack } from "./MediaPanel";
 import { Inspector } from "./Inspector";
 import { PreviewStage } from "./PreviewStage";
 import { Timeline } from "./Timeline";
@@ -108,6 +110,7 @@ export default function EditorWorkspace({
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [musicBusy, setMusicBusy] = useState<string | null>(null);
   const [mediaVersion, setMediaVersion] = useState(0);
   const [missingAssets, setMissingAssets] = useState<string[]>([]);
   const [showExport, setShowExport] = useState(false);
@@ -212,8 +215,9 @@ export default function EditorWorkspace({
       setLoadState("missing");
       return;
     }
-    projectRef.current = chosen;
-    setProject(chosen);
+    const normalized = withStandardTracks(chosen);
+    projectRef.current = normalized;
+    setProject(normalized);
     setPlayhead(0);
     setLoadState("ready");
     if (recovery && chosen === recovery) {
@@ -487,6 +491,27 @@ export default function EditorWorkspace({
     flash("Clip split at the playhead.");
   }, [selectedClipId, commit, flash]);
 
+  const duplicateSelected = useCallback(() => {
+    const current = projectRef.current;
+    if (!current || !selectedClipId) {
+      flash("Select a clip to duplicate.", "error");
+      return;
+    }
+    const clip = current.clips.find((item) => item.id === selectedClipId);
+    if (!clip) return;
+    const copy = JSON.parse(JSON.stringify(clip)) as Clip;
+    copy.id = uid("clip_");
+    copy.name = `${clip.name} copy`;
+    copy.start = clip.start + clip.duration;
+    copy.keyframes = copy.keyframes.map((key) => ({ ...key, id: uid("kf_") }));
+    commit((draft) => {
+      draft.clips.push(copy);
+      return draft;
+    });
+    setSelectedClipId(copy.id);
+    flash("Clip duplicated after the original.");
+  }, [selectedClipId, commit, flash]);
+
   const deleteSelected = useCallback(
     (ripple: boolean) => {
       const current = projectRef.current;
@@ -538,14 +563,27 @@ export default function EditorWorkspace({
       const at = playheadRef.current;
       const overlaps = (trackId: string) =>
         current.clips.some((clip) => clip.trackId === trackId && at >= clip.start && at < clip.start + clip.duration);
-      const visualTracks = current.tracks.filter((track) => track.kind === "video" || track.kind === "overlay");
+      const videoTracks = current.tracks.filter((track) => track.kind === "video");
+      const imageTracks = current.tracks.filter((track) => track.kind === "image");
       const audioTracks = current.tracks.filter((track) => track.kind === "audio");
+      const visualTracks = current.tracks.filter(
+        (track) => track.kind !== "text" && track.kind !== "audio" && track.kind !== "music",
+      );
+      const pool =
+        asset.kind === "audio"
+          ? audioTracks.length > 0
+            ? audioTracks
+            : current.tracks.filter((item) => item.kind === "music")
+          : asset.kind === "image"
+            ? imageTracks.length > 0
+              ? imageTracks
+              : visualTracks
+            : videoTracks.length > 0
+              ? videoTracks
+              : visualTracks;
 
       // Prefer a free track of the right kind, then fall back to the first one.
-      const track =
-        asset.kind === "audio"
-          ? (audioTracks.find((item) => !item.locked && !overlaps(item.id)) ?? audioTracks[0])
-          : (visualTracks.find((item) => !item.locked && !overlaps(item.id)) ?? visualTracks[0]);
+      const track = pool.find((item) => !item.locked && !overlaps(item.id)) ?? pool[0];
       if (!track) return;
       if (track.locked) {
         flash("That track is locked.", "error");
@@ -562,6 +600,95 @@ export default function EditorWorkspace({
     [commit, flash],
   );
 
+  const addSticker = useCallback(
+    (emoji: string) => {
+      const current = projectRef.current;
+      if (!current) return;
+      const track =
+        current.tracks.find((item) => item.kind === "overlay" && !item.locked) ??
+        current.tracks.find((item) => item.kind === "overlay") ??
+        current.tracks.find((item) => item.kind === "video" && !item.locked);
+      if (!track) {
+        flash("Add an overlay or video lane for stickers.", "error");
+        return;
+      }
+      if (track.locked) {
+        flash("The sticker lane is locked.", "error");
+        return;
+      }
+      const clip = makeStickerClip(emoji, track.id, playheadRef.current);
+      commit((draft) => {
+        draft.clips.push(clip);
+        return draft;
+      });
+      setSelectedClipId(clip.id);
+      setDrawer("inspect");
+      flash(`Sticker ${emoji} added at ${playheadRef.current.toFixed(1)}s.`);
+    },
+    [commit, flash],
+  );
+
+  const addMusic = useCallback(
+    async (track: LibraryTrack) => {
+      const current = projectRef.current;
+      if (!current) return;
+      const lane =
+        current.tracks.find((item) => item.kind === "music" && !item.locked) ??
+        current.tracks.find((item) => item.kind === "music") ??
+        current.tracks.find((item) => item.kind === "audio" && !item.locked);
+      if (!lane) {
+        flash("Add a music lane first.", "error");
+        return;
+      }
+      if (lane.locked) {
+        flash("The music lane is locked.", "error");
+        return;
+      }
+      setMusicBusy(track.id);
+      try {
+        const response = await fetch(track.src);
+        if (!response.ok) throw new Error("The music file could not be loaded.");
+        const blob = await response.blob();
+        const assetId = uid("asset_");
+        const asset: Asset = {
+          id: assetId,
+          name: `${track.title} · ${track.artist}`,
+          kind: "audio",
+          mime: blob.type || "audio/mpeg",
+          size: blob.size,
+          duration: track.duration,
+        };
+        blobsRef.current.set(assetId, blob);
+        const url = URL.createObjectURL(blob);
+        urlsRef.current.set(assetId, url);
+        await putMedia(current.id, assetId, blob).catch(() => {
+          flash("This track plays now but could not be stored offline.", "error");
+        });
+        const element = document.createElement("audio");
+        element.preload = "auto";
+        element.src = url;
+        await waitForMetadata(element);
+        if (Number.isFinite(element.duration)) asset.duration = element.duration;
+        mediaRef.current.set(assetId, element);
+        const clip = makeClip("audio", asset, lane.id, playheadRef.current);
+        clip.name = `${track.title} · ${track.artist}`;
+        commit((draft) => {
+          draft.assets.push(asset);
+          draft.clips.push(clip);
+          return draft;
+        });
+        setSelectedClipId(clip.id);
+        setMediaVersion((version) => version + 1);
+        flash(`${track.title} added to the music lane.`);
+      } catch (error) {
+        flash(error instanceof Error ? error.message : "The music track could not be added.", "error");
+      } finally {
+        setMusicBusy(null);
+      }
+    },
+    [commit, flash],
+  );
+
   const importFiles = useCallback(
     async (files: File[]) => {
       if (!projectRef.current) return;
@@ -569,6 +696,9 @@ export default function EditorWorkspace({
       setImporting(true);
       const target = projectRef.current;
       const imported: Asset[] = [];
+      const restored: string[] = [];
+      const claimed = new Set<string>();
+      let addedBytes = 0;
       for (const file of files) {
         const kind = detectKind(file);
         if (!kind) {
@@ -579,15 +709,29 @@ export default function EditorWorkspace({
           flash(`${file.name} is larger than the 320 MB import limit.`, "error");
           continue;
         }
-        const assetId = uid("asset_");
-        const asset: Asset = {
-          id: assetId,
-          name: file.name,
-          kind,
-          mime: file.type || "application/octet-stream",
-          size: file.size,
-          family: kind === "font" ? `MV ${assetId}` : undefined,
-        };
+        // A project saved on the account can arrive with its timeline but
+        // without the browser media. Match a re-imported source back to the
+        // existing asset by name, kind and size so the clips play again.
+        const reusable = target.assets.find(
+          (item) =>
+            !claimed.has(item.id) &&
+            item.name === file.name &&
+            item.kind === kind &&
+            item.size === file.size &&
+            !mediaRef.current.has(item.id),
+        );
+        const assetId = reusable?.id ?? uid("asset_");
+        claimed.add(assetId);
+        const asset: Asset = reusable
+          ? { ...reusable }
+          : {
+              id: assetId,
+              name: file.name,
+              kind,
+              mime: file.type || "application/octet-stream",
+              size: file.size,
+              family: kind === "font" ? `MV ${assetId}` : undefined,
+            };
         try {
           blobsRef.current.set(assetId, file);
           const url = URL.createObjectURL(file);
@@ -620,7 +764,9 @@ export default function EditorWorkspace({
             }
             mediaRef.current.set(assetId, element);
           }
-          imported.push(asset);
+          addedBytes += file.size;
+          if (reusable) restored.push(file.name);
+          else imported.push(asset);
         } catch (error) {
           URL.revokeObjectURL(urlsRef.current.get(assetId) ?? "");
           urlsRef.current.delete(assetId);
@@ -637,8 +783,16 @@ export default function EditorWorkspace({
           draft.assets.push(...imported);
           return draft;
         });
+      }
+      if (imported.length > 0 || restored.length > 0) {
+        if (restored.length > 0) {
+          setMissingAssets((current) => current.filter((name) => !restored.includes(name)));
+        }
         setMediaVersion((version) => version + 1);
-        flash(`${imported.length} file${imported.length === 1 ? "" : "s"} imported. ${formatBytes(imported.reduce((sum, item) => sum + item.size, 0))}.`);
+        const parts: string[] = [];
+        if (imported.length > 0) parts.push(`${imported.length} file${imported.length === 1 ? "" : "s"} imported`);
+        if (restored.length > 0) parts.push(`${restored.length} source file${restored.length === 1 ? "" : "s"} restored`);
+        flash(`${parts.join(", ")}. ${formatBytes(addedBytes)}.`);
       }
       setImporting(false);
     },
@@ -720,6 +874,11 @@ export default function EditorWorkspace({
         void saveNow();
         return;
       }
+      if (mod && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        duplicateSelected();
+        return;
+      }
       if (event.code === "Space") {
         event.preventDefault();
         setPlaying((value) => !value);
@@ -767,7 +926,7 @@ export default function EditorWorkspace({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [deleteSelected, redo, saveNow, seek, selectedClipId, splitSelected, undo]);
+  }, [deleteSelected, duplicateSelected, redo, saveNow, seek, selectedClipId, splitSelected, undo]);
 
   useEffect(() => {
     if (!toast) return;
@@ -902,6 +1061,9 @@ export default function EditorWorkspace({
             onImport={importFiles}
             onAddAsset={addAssetToTimeline}
             onAddText={addText}
+            onAddSticker={addSticker}
+            onAddMusic={(track) => void addMusic(track)}
+            musicBusy={musicBusy}
             onRemoveAsset={removeAsset}
             urls={urlsRef.current}
           />
@@ -956,6 +1118,7 @@ export default function EditorWorkspace({
         onDelete={() => deleteSelected(false)}
         onRippleDelete={() => deleteSelected(true)}
         onAddText={addText}
+        onDuplicate={duplicateSelected}
         onToggleTrack={toggleTrack}
       />
 
@@ -978,6 +1141,9 @@ export default function EditorWorkspace({
                   onImport={importFiles}
                   onAddAsset={addAssetToTimeline}
                   onAddText={addText}
+                  onAddSticker={addSticker}
+                  onAddMusic={(track) => void addMusic(track)}
+                  musicBusy={musicBusy}
                   onRemoveAsset={removeAsset}
                   urls={urlsRef.current}
                 />
