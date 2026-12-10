@@ -1532,7 +1532,7 @@ export default function VrmStage({
         const hideBaseTop = showDress || showTop;
         const hideBaseBottom = showDress || showBottom;
         const hideBaseHair = activeHair !== "original";
-        const hideBaseShoes = (activeShoes !== "original" && !useOriginalBoots) || (showDress && !useOriginalBoots) || (showBottom && !useOriginalBoots);
+        const hideBaseShoes = activeShoes === "none" || activeShoes === "sneakers" || activeShoes === "loafers";
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
         const clearBodyTexture = hideBaseShoes || hideBaseTop || hideBaseBottom || showDress;

@@ -25,7 +25,7 @@
     "file": "/models/garments/bottom-jeans.glb",
     "polygons": 12036,
     "vertices": 12519,
-    "bytes": 955668
+    "bytes": 955616
   },
   {
     "name": "bottom-skirt",
@@ -81,7 +81,7 @@
     "file": "/models/garments/top-cardigan.glb",
     "polygons": 18434,
     "vertices": 19169,
-    "bytes": 1380328
+    "bytes": 1380432
   },
   {
     "name": "bottom-cargo",

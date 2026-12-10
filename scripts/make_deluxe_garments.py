@@ -131,6 +131,8 @@ def build_jacket(mat_main):
     weight_torso(torso)
     hem = band("jacket_hem", 0.835, 0.875, 0.150, 0.110, segments=40)
     collar = band("jacket_collar", 1.125, 1.165, 0.105, 0.092, segments=32)
+    weight_torso(hem)
+    weight_torso(collar)
     parts = [torso, hem, collar]
     # Sleeves follow the real arms, from shoulder to wrist.
     for side in (-1, 1):
@@ -141,14 +143,18 @@ def build_jacket(mat_main):
         ))
     # Two small angled lapels and a centre zip. These are details, not a board.
     for side in (-1, 1):
-        parts.append(panel(
+        lapel = panel(
             f"jacket_lapel_{side}",
             (side * 0.065, 0.145, 1.025),
             (0.105, 0.012, 0.205),
             (0, side * 0.22, side * 0.10),
             0.004,
-        ))
-    parts.append(panel("jacket_zip", (0, 0.152, 0.995), (0.012, 0.010, 0.265), (0, 0, 0), 0.002))
+        )
+        weight_torso(lapel)
+        parts.append(lapel)
+    zipper = panel("jacket_zip", (0, 0.152, 0.995), (0.012, 0.010, 0.265), (0, 0, 0), 0.002)
+    weight_torso(zipper)
+    parts.append(zipper)
     obj = base.finish(base.join(parts, "top-jacket"), mat_main, 0.003, 1)
     trim = base.material("Jacket trim", None, 0.55, (0.08, 0.055, 0.075, 1))
     zip_mat = base.material("Jacket zipper", None, 0.32, (0.58, 0.6, 0.68, 1))
@@ -166,6 +172,7 @@ def build_cardigan(mat_main):
     )
     weight_torso(torso)
     hem = band("cardigan_hem", 0.715, 0.755, 0.150, 0.110, segments=40)
+    weight_torso(hem)
     parts = [torso, hem]
     for side in (-1, 1):
         parts.append(copy_skin(
