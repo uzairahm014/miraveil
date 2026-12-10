@@ -12,6 +12,7 @@ import {
 } from "@/lib/community";
 import { get, run } from "@/lib/db";
 import { markUploadsShared } from "@/lib/uploads";
+import { notifyUser } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       user.id,
     );
     await touchPresence(user.id);
+
+    // In-app notifications are always written. Push is optional and is
+    // controlled by the recipient's per-kind notification switches.
+    const threadKind = await get<{ kind: string }>("SELECT kind FROM threads WHERE id = ?", id);
+    if (threadKind?.kind === "dm") {
+      const recipient = await get<{ id: string }>(
+        "SELECT user_id AS id FROM thread_members WHERE thread_id = ? AND user_id != ? LIMIT 1",
+        id,
+        user.id,
+      );
+      if (recipient) {
+        const preview = text.replace(/^\[\[(voice|sticker)\]\]/, "").trim();
+        await notifyUser({
+          userId: recipient.id,
+          kind: "message",
+          title: `New message from ${user.display_name}`,
+          body: preview ? preview.slice(0, 140) : mediaUrl ? "Sent an attachment" : "New message",
+          href: `/messages?thread=${encodeURIComponent(id)}`,
+        });
+      }
+    }
 
     const thread = await getThread(user.id, id);
     return Response.json({ thread, typing: [] }, { status: 201 });

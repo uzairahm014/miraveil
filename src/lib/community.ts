@@ -709,18 +709,20 @@ export async function notificationsFor(userId: string, limit = 30) {
   const rows = await all<{
     id: string;
     kind: string;
+    title: string | null;
     body: string;
     href: string | null;
     read_at: string | null;
     created_at: string;
   }>(
-    "SELECT id, kind, body, href, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+    "SELECT id, kind, title, body, href, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
     userId,
     limit,
   );
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
+    title: row.title,
     body: row.body,
     href: row.href,
     readAt: row.read_at,

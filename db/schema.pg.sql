@@ -192,12 +192,46 @@ CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
+  title TEXT,
   body TEXT NOT NULL,
   href TEXT,
   read_at TEXT,
   created_at TEXT NOT NULL
 );
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS title TEXT;
 CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  user_agent TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  master INTEGER NOT NULL DEFAULT 0,
+  messages INTEGER NOT NULL DEFAULT 1,
+  calls INTEGER NOT NULL DEFAULT 1,
+  chapters INTEGER NOT NULL DEFAULT 1,
+  episodes INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS content_updates (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('chapter', 'episode')),
+  content_id INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  title TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (kind, content_id, label)
+);
 
 CREATE TABLE IF NOT EXISTS points_ledger (
   id TEXT PRIMARY KEY,

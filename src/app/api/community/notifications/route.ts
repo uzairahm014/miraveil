@@ -16,11 +16,23 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    await run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", new Date().toISOString(), user.id);
-    return Response.json({ ok: true, unread: 0 });
+    const body = await request.json().catch(() => null);
+    const id = typeof body?.id === "string" ? body.id.slice(0, 60) : "";
+    const readAt = new Date().toISOString();
+    if (id) {
+      await run(
+        "UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL",
+        readAt,
+        id,
+        user.id,
+      );
+    } else {
+      await run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", readAt, user.id);
+    }
+    return Response.json({ ok: true, unread: await unreadNotificationCount(user.id) });
   } catch (error) {
     return jsonError(error);
   }

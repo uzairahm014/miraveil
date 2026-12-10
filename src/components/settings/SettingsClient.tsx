@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { strToU8, zipSync } from "fflate";
 import {
+  Bell,
   Check,
+  ChevronRight,
   Download,
   Image as ImageIcon,
   Laptop,
@@ -249,6 +251,9 @@ export default function SettingsClient({
             </button>
           );
         })}
+        <Link href="/settings/notifications" className="chip hover:border-white/25">
+          <Bell size={11} /> Notifications <ChevronRight size={11} className="text-[#61627a]" />
+        </Link>
       </nav>
 
       {notice && <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[0.74rem] text-[#c9c9d8]">{notice}</p>}

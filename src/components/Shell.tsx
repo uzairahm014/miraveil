@@ -8,6 +8,7 @@ import { NAV_GROUPS, MOBILE_NAV } from "@/lib/brand";
 import { ICONS } from "@/lib/nav-icons";
 import type { PublicUser } from "@/lib/types";
 import SearchDialog from "./SearchDialog";
+import NotificationBell from "./NotificationBell";
 
 function ActiveLink({
   href,
@@ -139,6 +140,7 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
             <div className="ml-auto flex items-center gap-2.5">
               {user ? (
                 <>
+                  <NotificationBell />
                   <Link href={`/u/${user.handle}`} className="hidden items-center gap-2 text-[0.78rem] text-[#c9c9d8] sm:flex">
                     {avatar}
                     <span className="max-w-[110px] truncate">{user.displayName}</span>

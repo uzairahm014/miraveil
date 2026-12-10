@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
 import { formatCount, mangaTitle, statusLabel } from "@/lib/manga";
 import { getManga, listManga } from "../queries";
+import MangaFollowButton from "@/components/manga/MangaFollowButton";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,15 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
   if (!manga) notFound();
 
   const user = await getSessionUser();
+  const followingChapters = user
+    ? Boolean(
+        await get(
+          "SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = 'manga' AND ref = ?",
+          user.id,
+          String(manga.id),
+        ),
+      )
+    : false;
   const progress = user
     ? await get<{ chapter: string | null; page: number; updated_at: string }>(
         "SELECT chapter, page, updated_at FROM manga_progress WHERE user_id = ? AND manga_id = ?",
@@ -105,6 +115,7 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
               <Link href={readerHref} className="btn btn-primary">
                 <Upload size={14} /> Read my file
               </Link>
+              <MangaFollowButton mangaId={manga.id} signedIn={Boolean(user)} initialFollowing={followingChapters} />
               {manga.site_url && (
                 <a href={manga.site_url} target="_blank" rel="noreferrer noopener" className="btn">
                   <ExternalLink size={14} /> AniList page
