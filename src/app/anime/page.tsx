@@ -163,7 +163,7 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
                   <div className="poster glow-ring">
                     {item.cover ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.cover} alt={item.title} loading="lazy" />
+                      <img src={item.cover} alt={item.title} loading="eager" />
                     ) : (
                       <div className="grid h-full place-items-center text-xs text-[#61627a]">No poster</div>
                     )}
