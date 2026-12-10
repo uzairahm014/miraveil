@@ -159,43 +159,42 @@ def build_cardigan(mat_main):
 
 
 def build_jeans(mat_main):
-    lower = solidify_copy("jeans_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.018)
-    legs = []
+    parts = []
     for side in (-1, 1):
-        legs.append(loft(
-            f"jeans_leg_under_{side}",
-            [(0.18, 0.15, 0.15, side * 0.07, 0), (0.4, 0.155, 0.155, side * 0.07, 0), (0.65, 0.16, 0.16, side * 0.07, 0), (0.9, 0.17, 0.17, side * 0.07, 0)],
-            segments=24,
+        parts.append(copy_body(
+            f"jeans_leg_{side}",
+            lambda p, s=side: 0.16 <= p.z <= 0.9 and p.x * s > 0.01,
+            0.02,
         ))
-    obj = base.finish(base.join([lower] + legs, "bottom-jeans"), mat_main, 0.003, 1)
+    parts.append(copy_body("jeans_pelvis", lambda p: 0.78 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.02))
+    obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
     return obj
 
 
 def build_cargo(mat_main):
-    lower = solidify_copy("cargo_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.019)
-    for vertex in lower.data.vertices:
-        if vertex.co.z < 0.58:
-            side = 1 if vertex.co.x >= 0 else -1
-            centre = side * 0.065
-            vertex.co.x = centre + (vertex.co.x - centre) * 1.18
-            vertex.co.y *= 1.14
-    lower.data.update()
-    legs = []
+    parts = []
     for side in (-1, 1):
-        legs.append(loft(
-            f"cargo_leg_under_{side}",
-            [(0.18, 0.16, 0.16, side * 0.07, 0), (0.4, 0.165, 0.165, side * 0.07, 0), (0.65, 0.17, 0.17, side * 0.07, 0), (0.9, 0.18, 0.18, side * 0.07, 0)],
-            segments=24,
-        ))
-    obj = base.finish(base.join([lower] + legs, "bottom-cargo"), mat_main, 0.003, 1)
+        leg = copy_body(
+            f"cargo_leg_{side}",
+            lambda p, s=side: 0.16 <= p.z <= 0.9 and p.x * s > 0.01,
+            0.022,
+        )
+        for vertex in leg.data.vertices:
+            if vertex.co.z < 0.58:
+                centre = side * 0.065
+                vertex.co.x = centre + (vertex.co.x - centre) * 1.18
+                vertex.co.y *= 1.14
+        leg.data.update()
+        parts.append(leg)
+    parts.append(copy_body("cargo_pelvis", lambda p: 0.78 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.022))
+    obj = base.finish(base.join(parts, "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
     paint(obj, seam, lambda c: c.z <= 0.21)
     paint(obj, pocket, lambda c: 0.52 < c.z < 0.69 and abs(c.x) > 0.09)
     return obj
-
 
 def build_slip(mat_main):
     bodice = solidify_copy("slip_bodice", lambda p: 0.86 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.012)
@@ -214,7 +213,7 @@ def build_slip(mat_main):
 
 
 def build_loafers(mat_main):
-    obj = solidify_copy("loafer_shell", lambda p: p.z <= 0.17, 0.02)
+    obj = copy_body("loafer_shell", lambda p: p.z <= 0.17, 0.02)
     obj = base.finish(obj, mat_main, 0.003, 1)
     sole = base.material("Loafer sole", None, 0.72, (0.1, 0.08, 0.075, 1))
     gold = base.material("Loafer clasp", None, 0.3, (0.72, 0.55, 0.25, 1))
@@ -224,12 +223,12 @@ def build_loafers(mat_main):
 
 
 def build_boots(mat_main):
-    parts = [solidify_copy("boot_shell", lambda p: p.z <= 0.17, 0.02)]
+    parts = []
     for side in (-1, 1):
-        parts.append(loft(
-            f"boot_shaft_{side}",
-            [(0.15, 0.16, 0.16, side * 0.04, 0), (0.3, 0.16, 0.16, side * 0.04, 0), (0.45, 0.165, 0.165, side * 0.04, 0), (0.52, 0.17, 0.17, side * 0.04, 0)],
-            segments=24,
+        parts.append(copy_body(
+            f"boot_leg_{side}",
+            lambda p, s=side: p.z <= 0.52 and p.x * s > 0.01,
+            0.02,
         ))
     obj = base.finish(base.join(parts, "shoes-boots"), mat_main, 0.003, 1)
     sole = base.material("Boot sole", None, 0.78, (0.08, 0.07, 0.065, 1))
