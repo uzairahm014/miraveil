@@ -8,9 +8,13 @@ import {
   ImagePlus,
   Loader2,
   MessageSquare,
+  Mic,
   MoreHorizontal,
   Plus,
   Send,
+  Smile,
+  Sparkles,
+  Square,
   ShieldBan,
   Trash2,
   Users,
@@ -30,6 +34,10 @@ type ThreadDetail = {
 };
 
 type Creator = { handle: string; displayName: string; avatarUrl: string | null };
+type Attachment = { url: string; name: string; kind: "image" | "video" | "audio" };
+
+const EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "😭", "🔥", "✨", "💜", "🌙", "🎧", "🍜", "👀", "🫶", "😴", "🎮"];
+const STICKERS = ["💜", "✨", "🌸", "🔥", "🌙", "🎧", "🍜", "😴", "🥹", "🎮", "👾", "🫶"];
 
 export default function MessagesClient({
   viewer,
@@ -45,13 +53,17 @@ export default function MessagesClient({
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [typing, setTyping] = useState<string[]>([]);
   const [text, setText] = useState("");
-  const [attachment, setAttachment] = useState<{ url: string; name: string } | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [panel, setPanel] = useState<"emoji" | "sticker" | null>(null);
+  const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState<"idle" | "send" | "upload">("idle");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [newChat, setNewChat] = useState(false);
   const [menu, setMenu] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const typingSent = useRef(0);
   const startedTo = useRef(false);
 
@@ -127,20 +139,46 @@ export default function MessagesClient({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [detail?.messages.length, activeId, typing.length]);
 
+  // Never leave the microphone live after leaving a conversation.
+  useEffect(() => {
+    return () => {
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.onstop = null;
+        recorder.stop();
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        recorderRef.current = null;
+        setRecording(false);
+      }
+    };
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!panel) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPanel(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [panel]);
+
   async function send() {
     if (!activeId) return;
     if (!text.trim() && !attachment) return;
     setBusy("send");
     setError("");
     try {
+      const voice = attachment?.kind === "audio";
+      const body = `${voice ? "[[voice]]" : ""}${text.trim()}`;
       const data = await apiJson<{ thread: ThreadDetail }>(`/api/messages/threads/${activeId}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body: text.trim(), mediaUrl: attachment?.url ?? null }),
+        body: JSON.stringify({ body, mediaUrl: attachment?.url ?? null }),
       });
       setDetail(data.thread);
       setText("");
       setAttachment(null);
+      setPanel(null);
       void loadThreads();
       void apiJson("/api/messages/typing", {
         method: "POST",
@@ -174,11 +212,70 @@ export default function MessagesClient({
       const form = new FormData();
       form.append("file", file);
       const data = await apiJson<{ url: string }>("/api/messages/upload", { method: "POST", body: form });
-      setAttachment({ url: data.url, name: file.name.slice(0, 80) });
+      const kind = file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "image";
+      setAttachment({ url: data.url, name: file.name.slice(0, 80), kind });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload the attachment.");
     } finally {
       setBusy("idle");
+    }
+  }
+
+  function insertEmoji(emoji: string) {
+    notifyTyping(`${text}${emoji}`.slice(0, 2000));
+    composerRef.current?.focus();
+  }
+
+  async function sendSticker(sticker: string) {
+    if (!activeId || busy !== "idle") return;
+    setBusy("send");
+    setError("");
+    try {
+      const data = await apiJson<{ thread: ThreadDetail }>(`/api/messages/threads/${activeId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ body: `[[sticker]]${sticker}`, mediaUrl: null }),
+      });
+      setDetail(data.thread);
+      setPanel(null);
+      void loadThreads();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the sticker.");
+    } finally {
+      setBusy("idle");
+    }
+  }
+
+  async function toggleRecording() {
+    if (recording) {
+      recorderRef.current?.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Voice recording is not supported in this browser.");
+      return;
+    }
+    setError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks: Blob[] = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        const extension = blob.type.includes("ogg") ? "ogg" : blob.type.includes("mp4") ? "m4a" : "webm";
+        void upload(new File([blob], `voice-${Date.now()}.${extension}`, { type: blob.type || "audio/webm" }));
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording(true);
+      setPanel(null);
+    } catch {
+      setError("Microphone access was refused. Allow it in the browser to record a voice note.");
     }
   }
 
@@ -406,7 +503,7 @@ export default function MessagesClient({
                     <input
                       type="file"
                       className="sr-only"
-                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav"
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) void upload(file);
@@ -415,7 +512,60 @@ export default function MessagesClient({
                       aria-label="Attach a file"
                     />
                   </label>
+                  <div className="relative flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      className="icon-btn h-9 w-9"
+                      aria-label="Emoji"
+                      aria-expanded={panel === "emoji"}
+                      title="Emoji"
+                      onClick={() => setPanel(panel === "emoji" ? null : "emoji")}
+                    >
+                      <Smile size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn h-9 w-9"
+                      aria-label="Stickers"
+                      aria-expanded={panel === "sticker"}
+                      title="Stickers"
+                      onClick={() => setPanel(panel === "sticker" ? null : "sticker")}
+                    >
+                      <Sparkles size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-btn h-9 w-9 ${recording ? "text-rose-300" : ""}`}
+                      aria-label={recording ? "Stop recording" : "Record voice note"}
+                      title={recording ? "Stop recording" : "Voice note"}
+                      onClick={() => void toggleRecording()}
+                    >
+                      {recording ? <Square size={13} fill="currentColor" /> : <Mic size={15} />}
+                    </button>
+                    {panel && (
+                      <div className="absolute bottom-11 left-0 z-30 w-60 rounded-xl border border-white/10 bg-[#0b0d14] p-2 shadow-2xl">
+                        <p className="px-1 pb-1 text-[0.6rem] uppercase tracking-[0.18em] text-[#8b8b9e]">
+                          {panel === "emoji" ? "Emoji" : "Stickers"}
+                        </p>
+                        <div className={panel === "emoji" ? "grid grid-cols-8 gap-0.5" : "grid grid-cols-4 gap-1"}>
+                          {(panel === "emoji" ? EMOJIS : STICKERS).map((item) => (
+                            <button
+                              key={item}
+                              type="button"
+                              className="grid h-7 place-items-center rounded-md text-lg hover:bg-white/10"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => (panel === "emoji" ? insertEmoji(item) : void sendSticker(item))}
+                              aria-label={panel === "emoji" ? `Insert ${item}` : `Send sticker ${item}`}
+                            >
+                              {item}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   <textarea
+                    ref={composerRef}
                     value={text}
                     onChange={(event) => notifyTyping(event.target.value)}
                     onKeyDown={(event) => {
@@ -425,8 +575,8 @@ export default function MessagesClient({
                       }
                     }}
                     rows={1}
-                    placeholder="Write a message…"
-                    className="input min-h-[38px] resize-y py-2 text-[0.82rem]"
+                    placeholder={recording ? "Recording a voice note…" : "Write a message…"}
+                    className="input min-h-[38px] min-w-0 flex-1 resize-y py-2 text-[0.82rem]"
                   />
                   <button
                     className="btn btn-primary grid h-9 w-9 shrink-0 place-items-center rounded-full p-0"
@@ -471,6 +621,13 @@ export default function MessagesClient({
 
 function MessageBubble({ message, seen, onDelete }: { message: ChatMessage; seen: boolean; onDelete: () => void }) {
   const isImage = /\.(jpg|jpeg|png|webp|gif)$/i.test(message.mediaUrl ?? "");
+  const isAudio = /\.(webm|ogg|m4a|mp3|wav)(\?|$)/i.test(message.mediaUrl ?? "");
+  const voiceMarker = message.body.startsWith("[[voice]]");
+  const stickerMarker = message.body.startsWith("[[sticker]]");
+  // Markers only change the rendering when the attachment and length agree.
+  const isVoice = voiceMarker && isAudio;
+  const isSticker = stickerMarker && message.body.length <= 14;
+  const body = isVoice || isSticker ? message.body.replace(/^\[\[(voice|sticker)\]\]/, "") : message.body;
   return (
     <div className={`group flex ${message.isOwn ? "justify-end" : "justify-start"}`}>
       <div className={`max-w-[82%] ${message.isOwn ? "text-right" : ""}`}>
@@ -489,10 +646,13 @@ function MessageBubble({ message, seen, onDelete }: { message: ChatMessage; seen
             <span className="italic opacity-70">Message deleted</span>
           ) : (
             <>
-              {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+              {isSticker && body && <p className="text-5xl leading-none">{body}</p>}
+              {!isSticker && body && <p className="whitespace-pre-wrap break-words">{body}</p>}
               {message.mediaUrl && (
                 <div className="mt-1.5 overflow-hidden rounded-lg">
-                  {isImage ? (
+                  {isVoice ? (
+                    <audio src={message.mediaUrl} controls preload="metadata" className="w-60 max-w-full" />
+                  ) : isImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={message.mediaUrl} alt="" loading="lazy" className="max-h-64 w-full object-cover" />
                   ) : (

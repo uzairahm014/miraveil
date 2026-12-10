@@ -139,7 +139,7 @@ export function isHandle(value: unknown): string | null {
 }
 
 export function isValidMediaUrl(value: unknown): value is string {
-  return typeof value === "string" && /^\/uploads\/[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp|gif|mp4|webm|mov)$/i.test(value);
+  return typeof value === "string" && /^\/uploads\/[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp|gif|mp4|webm|mov|ogg|m4a|mp3|wav)$/i.test(value);
 }
 
 export function isValidHttpUrl(value: unknown): value is string {
@@ -1011,6 +1011,13 @@ const VIDEO_TYPES: Record<string, string> = {
   "video/webm": "webm",
   "video/quicktime": "mov",
 };
+const AUDIO_TYPES: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+};
 
 function sniff(buffer: Buffer, ext: string): boolean {
   if (buffer.length < 12) return false;
@@ -1018,8 +1025,11 @@ function sniff(buffer: Buffer, ext: string): boolean {
   if (ext === "png") return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   if (ext === "webp") return buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP";
   if (ext === "gif") return buffer.subarray(0, 4).toString() === "GIF8";
-  if (ext === "mp4" || ext === "mov") return buffer.subarray(4, 8).toString() === "ftyp";
+  if (ext === "mp4" || ext === "mov" || ext === "m4a") return buffer.subarray(4, 8).toString() === "ftyp";
   if (ext === "webm") return buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (ext === "ogg") return buffer.subarray(0, 4).toString() === "OggS";
+  if (ext === "mp3") return buffer.subarray(0, 3).toString() === "ID3" || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
+  if (ext === "wav") return buffer.subarray(0, 4).toString() === "RIFF";
   return false;
 }
 
@@ -1027,12 +1037,19 @@ export async function saveUpload(
   file: File,
   scope: "post" | "avatar" | "banner" | "message",
 ): Promise<{ url: string; mime: string }> {
-  const mime = file.type.toLowerCase();
-  const ext = IMAGE_TYPES[mime] ?? VIDEO_TYPES[mime];
-  if (!ext) throw new Error("Unsupported file type. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV.");
+  const mime = file.type.toLowerCase().split(";")[0].trim();
+  const ext = IMAGE_TYPES[mime] ?? VIDEO_TYPES[mime] ?? AUDIO_TYPES[mime];
+  if (!ext) throw new Error("Unsupported file type. Use JPG, PNG, WebP, GIF, MP4, WebM, MOV, WebM audio, OGG, M4A, MP3 or WAV.");
   const imageOnly = scope === "avatar" || scope === "banner";
   if (imageOnly && !IMAGE_TYPES[mime]) throw new Error("Use a JPG, PNG, WebP or GIF image.");
-  const limit = imageOnly ? 8 * 1024 * 1024 : IMAGE_TYPES[mime] ? 12 * 1024 * 1024 : 120 * 1024 * 1024;
+  if (AUDIO_TYPES[mime] && scope !== "message") throw new Error("Audio uploads are only available as voice notes.");
+  const limit = imageOnly
+    ? 8 * 1024 * 1024
+    : IMAGE_TYPES[mime]
+      ? 12 * 1024 * 1024
+      : AUDIO_TYPES[mime]
+        ? 25 * 1024 * 1024
+        : 120 * 1024 * 1024;
   if (file.size > limit) throw new Error(`File is too large. The limit is ${Math.round(limit / (1024 * 1024))} MB.`);
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!sniff(buffer, ext)) throw new Error("The file does not match its declared type.");
