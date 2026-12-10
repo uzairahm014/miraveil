@@ -309,37 +309,54 @@ def build_boots(mat_main):
     return obj
 
 
-def weight_trousers(obj):
-    """Bind trousers to the hips and legs, never to the root or a stray bone."""
-    groups = {}
-    for name in ("J_Bip_C_Hips", "J_Bip_L_UpperLeg", "J_Bip_R_UpperLeg", "J_Bip_L_LowerLeg", "J_Bip_R_LowerLeg", "J_Bip_L_Foot", "J_Bip_R_Foot"):
-        groups[name] = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+def clean_weights(obj, allowed, fallback):
+    """Keep the copied body weights that belong to this garment, then normalize."""
+    names = {group.index: group.name for group in obj.vertex_groups}
     for vertex in obj.data.vertices:
-        z = vertex.co.z
-        side = "L" if vertex.co.x < 0 else "R"
-        if z > 0.82:
-            target = groups["J_Bip_C_Hips"]
-        elif z > 0.52:
-            target = groups[f"J_Bip_{side}_UpperLeg"]
-        elif z > 0.22:
-            target = groups[f"J_Bip_{side}_LowerLeg"]
-        else:
-            target = groups[f"J_Bip_{side}_Foot"]
-        for group in obj.vertex_groups:
-            group.remove([vertex.index])
-        target.add([vertex.index], 1.0, "REPLACE")
+        entries = [
+            (group.group, group.weight)
+            for group in vertex.groups
+            if names.get(group.group) in allowed and group.weight > 0.0001
+        ]
+        for group in list(vertex.groups):
+            obj.vertex_groups[group.group].remove([vertex.index])
+        if not entries:
+            entries = [(fallback(vertex.co).index, 1.0)]
+        total = sum(weight for _, weight in entries) or 1.0
+        for index, weight in entries:
+            obj.vertex_groups[index].add([vertex.index], weight / total, "REPLACE")
+
+
+def weight_trousers(obj):
+    allowed = {
+        "J_Bip_C_Hips",
+        "J_Bip_L_UpperLeg", "J_Bip_R_UpperLeg",
+        "J_Bip_L_LowerLeg", "J_Bip_R_LowerLeg",
+        "J_Bip_L_Foot", "J_Bip_R_Foot",
+    }
+    groups = {name: obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name) for name in allowed}
+    def fallback(co):
+        side = "L" if co.x < 0 else "R"
+        if co.z > 0.82:
+            return groups["J_Bip_C_Hips"]
+        if co.z > 0.52:
+            return groups[f"J_Bip_{side}_UpperLeg"]
+        if co.z > 0.22:
+            return groups[f"J_Bip_{side}_LowerLeg"]
+        return groups[f"J_Bip_{side}_Foot"]
+    clean_weights(obj, allowed, fallback)
 
 
 def weight_torso(obj):
-    """Keep the jacket body on the spine, not on the arms."""
-    hips = obj.vertex_groups.get("J_Bip_C_Hips") or obj.vertex_groups.new(name="J_Bip_C_Hips")
-    spine = obj.vertex_groups.get("J_Bip_C_Spine") or obj.vertex_groups.new(name="J_Bip_C_Spine")
-    chest = obj.vertex_groups.get("J_Bip_C_UpperChest") or obj.vertex_groups.new(name="J_Bip_C_UpperChest")
-    for vertex in obj.data.vertices:
-        target = hips if vertex.co.z < 0.90 else spine if vertex.co.z < 1.04 else chest
-        for group in obj.vertex_groups:
-            group.remove([vertex.index])
-        target.add([vertex.index], 1.0, "REPLACE")
+    allowed = {"J_Bip_C_Hips", "J_Bip_C_Spine", "J_Bip_C_UpperChest"}
+    groups = {name: obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name) for name in allowed}
+    def fallback(co):
+        if co.z < 0.90:
+            return groups["J_Bip_C_Hips"]
+        if co.z < 1.04:
+            return groups["J_Bip_C_Spine"]
+        return groups["J_Bip_C_UpperChest"]
+    clean_weights(obj, allowed, fallback)
 
 
 def weight_slip(obj):
