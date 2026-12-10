@@ -1,0 +1,90 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
+import { get } from "@/lib/db";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type UploadRow = {
+  owner_id: string;
+  visibility: "private" | "shared";
+  mime_type: string;
+  byte_size: number;
+  file_bytes: Buffer | Uint8Array;
+};
+
+function streamBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(offset + 256 * 1024, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+    },
+  });
+}
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Sign in to view this file." }, { status: 401 });
+
+  const { id } = await context.params;
+  const row = await get<UploadRow>(
+    "SELECT owner_id, visibility, mime_type, byte_size, file_bytes FROM uploads WHERE id = ?",
+    id,
+  );
+  if (!row) return NextResponse.json({ error: "File not found." }, { status: 404 });
+  if (row.visibility !== "shared" && row.owner_id !== user.id) {
+    // Keep a private file indistinguishable from a missing file.
+    return NextResponse.json({ error: "File not found." }, { status: 404 });
+  }
+
+  const bytes = Buffer.from(row.file_bytes);
+  const total = bytes.byteLength;
+  const headers = new Headers({
+    "content-type": row.mime_type,
+    // Access can change, so never let a browser reuse a signed-in response
+    // after sign-out or after the owner makes the file private again.
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "accept-ranges": "bytes",
+    "content-disposition": "inline",
+  });
+
+  const range = request.headers.get("range");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+    if (match) {
+      let start: number;
+      let end: number;
+      if (!match[1]) {
+        // "bytes=-500" means the last 500 bytes, not the first 500.
+        const suffix = Number(match[2]);
+        if (!Number.isFinite(suffix) || suffix <= 0) {
+          headers.set("content-range", `bytes */${total}`);
+          return new NextResponse(null, { status: 416, headers });
+        }
+        start = Math.max(0, total - Math.min(suffix, total));
+        end = total - 1;
+      } else {
+        start = Number(match[1]);
+        end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+      }
+      if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
+        const slice = bytes.subarray(start, end + 1);
+        headers.set("content-range", `bytes ${start}-${end}/${total}`);
+        headers.set("content-length", String(slice.byteLength));
+        return new NextResponse(streamBytes(slice), { status: 206, headers });
+      }
+    }
+    headers.set("content-range", `bytes */${total}`);
+    return new NextResponse(null, { status: 416, headers });
+  }
+
+  headers.set("content-length", String(total));
+  return new NextResponse(streamBytes(bytes), { status: 200, headers });
+}

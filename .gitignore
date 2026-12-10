@@ -5,6 +5,8 @@ dist/
 data/*.db
 data/*.db-*
 uploads/
+!src/app/api/uploads/
+!src/app/api/uploads/**
 downloads/*.zip
 .env
 .env.local
