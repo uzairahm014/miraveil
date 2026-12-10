@@ -168,7 +168,7 @@ def build_jeans(mat_main):
         ))
     parts.append(loft(
         "jeans_waist",
-        [(0.6, 0.14, 0.11, 0, 0), (0.72, 0.145, 0.115, 0, 0), (0.82, 0.14, 0.11, 0, 0), (0.9, 0.13, 0.1, 0, 0)],
+        [(0.55, 0.155, 0.125, 0, 0), (0.65, 0.15, 0.12, 0, 0), (0.82, 0.14, 0.11, 0, 0), (0.9, 0.13, 0.1, 0, 0)],
         segments=24,
     ))
     obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
@@ -194,7 +194,7 @@ def build_cargo(mat_main):
         parts.append(leg)
     parts.append(loft(
         "cargo_waist",
-        [(0.6, 0.15, 0.12, 0, 0), (0.72, 0.155, 0.125, 0, 0), (0.82, 0.15, 0.12, 0, 0), (0.9, 0.14, 0.11, 0, 0)],
+        [(0.55, 0.165, 0.135, 0, 0), (0.65, 0.16, 0.13, 0, 0), (0.82, 0.15, 0.12, 0, 0), (0.9, 0.14, 0.11, 0, 0)],
         segments=24,
     ))
     obj = base.finish(base.join(parts, "bottom-cargo"), mat_main, 0.003, 1)
