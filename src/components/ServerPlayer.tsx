@@ -142,6 +142,7 @@ export default function ServerPlayer({
       if (video.currentTime > 0) save();
     };
     const onPause = () => save(true);
+    const onSeeked = () => save(true);
     const onEnded = () => save(true);
     const onError = () =>
       setError(
@@ -153,12 +154,14 @@ export default function ServerPlayer({
     else video.addEventListener("loadedmetadata", onMeta);
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("pause", onPause);
+    video.addEventListener("seeked", onSeeked);
     video.addEventListener("ended", onEnded);
     video.addEventListener("error", onError);
     return () => {
       video.removeEventListener("loadedmetadata", onMeta);
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("pause", onPause);
+      video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
       if (hlsRef.current) {
