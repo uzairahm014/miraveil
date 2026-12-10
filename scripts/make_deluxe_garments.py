@@ -309,6 +309,27 @@ def build_boots(mat_main):
     return obj
 
 
+def weight_trousers(obj):
+    """Bind trousers to the hips and legs, never to the root or a stray bone."""
+    groups = {}
+    for name in ("J_Bip_C_Hips", "J_Bip_L_UpperLeg", "J_Bip_R_UpperLeg", "J_Bip_L_LowerLeg", "J_Bip_R_LowerLeg", "J_Bip_L_Foot", "J_Bip_R_Foot"):
+        groups[name] = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+    for vertex in obj.data.vertices:
+        z = vertex.co.z
+        side = "L" if vertex.co.x < 0 else "R"
+        if z > 0.82:
+            target = groups["J_Bip_C_Hips"]
+        elif z > 0.52:
+            target = groups[f"J_Bip_{side}_UpperLeg"]
+        elif z > 0.22:
+            target = groups[f"J_Bip_{side}_LowerLeg"]
+        else:
+            target = groups[f"J_Bip_{side}_Foot"]
+        for group in obj.vertex_groups:
+            group.remove([vertex.index])
+        target.add([vertex.index], 1.0, "REPLACE")
+
+
 def weight_torso(obj):
     """Keep the jacket body on the spine, not on the arms."""
     hips = obj.vertex_groups.get("J_Bip_C_Hips") or obj.vertex_groups.new(name="J_Bip_C_Hips")
@@ -359,6 +380,8 @@ def main():
         base.skin(obj)
         if slug == "dress-slip":
             weight_slip(obj)
+        if slug in ("bottom-jeans", "bottom-cargo"):
+            weight_trousers(obj)
         base.export_asset(obj, slug, manifest)
         bpy.data.objects.remove(obj, do_unlink=True)
     old_path = os.path.join(OUT, "manifest.json")
