@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { Gauge, Play, RotateCcw, TriangleAlert } from "lucide-react";
+import { Gauge, Maximize2, Minimize2, Play, RotateCcw, TriangleAlert } from "lucide-react";
 
 export type PlayerSource = {
   id: string;
@@ -40,12 +40,14 @@ export default function ServerPlayer({
   signedIn: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const lastSave = useRef(0);
   const didResume = useRef(false);
   const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
   const [current, setCurrent] = useState(0);
@@ -141,7 +143,12 @@ export default function ServerPlayer({
     };
     const onPause = () => save(true);
     const onEnded = () => save(true);
-    const onError = () => setError("This source could not play. Try another quality or the original link.");
+    const onError = () =>
+      setError(
+        isHls
+          ? "This HLS stream could not load. Check the stream URL, its CORS rules or your connection, then retry."
+          : "This source could not play. Try another quality or the original link.",
+      );
     if (video.readyState >= 1) onMeta();
     else video.addEventListener("loadedmetadata", onMeta);
     video.addEventListener("timeupdate", onTime);
@@ -165,6 +172,12 @@ export default function ServerPlayer({
   }, [source?.url, resume, signedIn, attempt]);
 
   useEffect(() => {
+    const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => document.removeEventListener("fullscreenchange", onFullscreen);
+  }, []);
+
+  useEffect(() => {
     return () => save(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref]);
@@ -176,6 +189,15 @@ export default function ServerPlayer({
     save(true);
     setSourceIndex(index);
     setError("");
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await shellRef.current?.requestFullscreen();
+    } catch {
+      /* The browser can deny fullscreen without a direct user gesture. */
+    }
   }
 
   if (!signedIn) {
@@ -201,7 +223,7 @@ export default function ServerPlayer({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-black" data-testid="server-player">
+    <div ref={shellRef} className="overflow-hidden rounded-2xl border border-white/[0.09] bg-black" data-testid="server-player">
       <video
         ref={videoRef}
         className="aspect-video w-full bg-black"
@@ -232,6 +254,15 @@ export default function ServerPlayer({
           <span className="ml-auto text-[0.62rem] text-[#61627a]">Original quality</span>
         )}
         <span className="text-[0.62rem] tabular-nums text-[#71728a]">{fmt(current)} / {fmt(duration)}</span>
+        <button
+          type="button"
+          className="icon-btn h-7 w-7 border-0"
+          onClick={() => void toggleFullscreen()}
+          aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+          data-testid="player-fullscreen"
+        >
+          {fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        </button>
       </div>
       {resumeNotice && (
         <p className="border-t border-white/[0.06] px-3 py-2 text-[0.68rem] text-[#c9c9d8]" data-testid="resume-notice">
