@@ -94,9 +94,23 @@ export default async function MangaPage({
         title: string;
         cover: string | null;
       }>(
-        `SELECT p.manga_id, p.chapter, p.chapter_id, p.page, p.updated_at,
+        `SELECT p.manga_id, p.chapter, COALESCE(p.chapter_id, legacy.id) AS chapter_id,
+                p.page, p.updated_at,
                 COALESCE(m.title_english, m.title) AS title, m.cover
          FROM manga_progress p JOIN manga m ON m.id = p.manga_id
+         LEFT JOIN LATERAL (
+           SELECT c.id FROM manga_chapters c
+           WHERE c.manga_id = p.manga_id AND c.published = 1 AND (
+             p.chapter_id = c.id OR (
+               p.chapter_id IS NULL AND (
+                 p.chapter = 'Ch. ' || c.number::text || ' · ' || c.title OR
+                 p.chapter = c.title OR
+                 p.chapter = 'Ch. ' || c.number::text
+               )
+             )
+           )
+           ORDER BY c.number LIMIT 1
+         ) legacy ON TRUE
          WHERE p.user_id = ? AND m.published = 1
          ORDER BY p.updated_at DESC LIMIT 10`,
         user.id,

@@ -472,6 +472,62 @@ async function markEpisodeUploadsShared(episodeId: string): Promise<void> {
   for (const id of ids) await run("UPDATE uploads SET visibility = 'shared' WHERE id = ?", id);
 }
 
+export async function updateEpisodeSources(
+  ownerId: string,
+  episodeId: string,
+  sources: EpisodeSourceInput[],
+): Promise<{ duplicate: boolean; notified: number; pushSent: number }> {
+  const episode = await get<{
+    id: string;
+    anime_id: number;
+    number: number;
+    title: string;
+    published: number;
+    series_title: string;
+    series_title_english: string | null;
+    series_published: number;
+  }>(
+    `SELECT e.id, e.anime_id, e.number, e.title, e.published,
+            a.title AS series_title, a.title_english AS series_title_english, a.published AS series_published
+     FROM series_episodes e JOIN anime a ON a.id = e.anime_id
+     WHERE e.id = ? AND a.origin = ? AND a.owner_id = ?`,
+    episodeId,
+    ADMIN_ORIGIN,
+    ownerId,
+  );
+  if (!episode) throw new AdminError("Episode not found.", 404);
+  const resolved = await resolveSources(ownerId, sources);
+  const existing = await get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM episode_sources WHERE episode_id = ?",
+    episodeId,
+  );
+  const hadSources = Number(existing?.c ?? 0) > 0;
+  await run("DELETE FROM episode_sources WHERE episode_id = ?", episodeId);
+  const createdAt = new Date().toISOString();
+  for (const source of resolved) {
+    await run(
+      "INSERT INTO episode_sources (id, episode_id, kind, upload_id, url, quality, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      uid("es_"),
+      episodeId,
+      source.kind,
+      source.uploadId,
+      source.url,
+      source.quality,
+      createdAt,
+    );
+  }
+  if (Number(episode.published) === 1) await markEpisodeUploadsShared(episodeId);
+  if (Number(episode.published) === 1 && !hadSources && resolved.length > 0) {
+    return notifyNewEpisode({
+      animeId: episode.anime_id,
+      animeTitle: episode.series_title_english || episode.series_title,
+      label: `Episode ${episode.number} · ${episode.title}`,
+      excludeUserId: ownerId,
+    });
+  }
+  return { duplicate: false, notified: 0, pushSent: 0 };
+}
+
 export async function publishEpisode(
   ownerId: string,
   episodeId: string,

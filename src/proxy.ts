@@ -45,8 +45,34 @@ function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
 }
 
+async function canSeeUnpublished(request: NextRequest, ownerId: string | null): Promise<boolean> {
+  if (!ownerId) return false;
+  const user = await sessionUser(request);
+  return Boolean(user && user.role === "owner" && user.id === ownerId);
+}
+
 async function contentGate(request: NextRequest): Promise<Response | null> {
   const pathname = request.nextUrl.pathname.replace(/\/$/, "");
+
+  if (pathname === "/manga/read") {
+    const chapterId = request.nextUrl.searchParams.get("chapterId");
+    if (!chapterId) return null;
+    const chapter = await get<{
+      chapter_published: number;
+      manga_published: number;
+      owner_id: string | null;
+    }>(
+      `SELECT c.published AS chapter_published, m.published AS manga_published, m.owner_id
+       FROM manga_chapters c JOIN manga m ON m.id = c.manga_id WHERE c.id = ?`,
+      chapterId.slice(0, 60),
+    );
+    if (!chapter) return notFound(request);
+    if (Number(chapter.manga_published) !== 1 || Number(chapter.chapter_published) !== 1) {
+      if (!(await canSeeUnpublished(request, chapter.owner_id))) return notFound(request);
+    }
+    return null;
+  }
+
   const match = /^\/(anime|manga)\/(\d+)(?:\/watch)?$/.exec(pathname);
   if (!match) return null;
   const kind = match[1];
@@ -60,11 +86,26 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
     id,
   );
   if (!row) return notFound(request);
-  if (row.origin !== "admin" || Number(row.published) === 1) return null;
+  if (row.origin === "admin" && Number(row.published) !== 1) {
+    if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
+  }
 
-  const user = await sessionUser(request);
-  if (user && user.role === "owner" && user.id === row.owner_id) return null;
-  return notFound(request);
+  if (kind === "anime" && pathname.endsWith("/watch")) {
+    const rawEpisode = request.nextUrl.searchParams.get("ep");
+    const episodeNumber = Number(rawEpisode);
+    if (Number.isInteger(episodeNumber) && episodeNumber > 0) {
+      const episode = await get<{ published: number }>(
+        "SELECT published FROM series_episodes WHERE anime_id = ? AND number = ?",
+        id,
+        episodeNumber,
+      );
+      if (episode && Number(episode.published) !== 1) {
+        if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
+      }
+    }
+  }
+
+  return null;
 }
 
 export async function proxy(request: NextRequest) {

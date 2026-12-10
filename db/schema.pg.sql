@@ -405,6 +405,17 @@ CREATE TABLE IF NOT EXISTS manga_progress (
 );
 ALTER TABLE manga_progress ADD COLUMN IF NOT EXISTS chapter_id TEXT;
 
+-- Older reader progress stored only the chapter label. Match it to a published
+-- chapter so the continue-reading row can open the saved chapter again.
+UPDATE manga_progress p SET chapter_id = c.id
+FROM manga_chapters c
+WHERE p.chapter_id IS NULL AND c.manga_id = p.manga_id AND c.published = 1
+  AND (
+    p.chapter = 'Ch. ' || c.number::text || ' · ' || c.title OR
+    p.chapter = c.title OR
+    p.chapter = 'Ch. ' || c.number::text
+  );
+
 CREATE TABLE IF NOT EXISTS favourites (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,

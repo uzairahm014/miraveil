@@ -24,6 +24,10 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
   const [quality, setQuality] = useState("Original");
   const [secondQuality, setSecondQuality] = useState("Low");
   const [externalUrl, setExternalUrl] = useState("");
+  const [sourceEditor, setSourceEditor] = useState("");
+  const [editKind, setEditKind] = useState<"upload" | "url">("url");
+  const [editVideo, setEditVideo] = useState<File | null>(null);
+  const [editUrl, setEditUrl] = useState("");
 
   async function addSeason(event: React.FormEvent) {
     event.preventDefault();
@@ -77,6 +81,40 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
       router.refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The episode could not be added.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveEpisodeSource(episodeId: string) {
+    setBusy(`source-${episodeId}`);
+    setNotice("");
+    try {
+      const sources: Array<{ kind: "upload" | "url"; uploadId?: string; url?: string; quality: string }> = [];
+      if (editKind === "upload") {
+        if (!editVideo) throw new Error("Choose a video file.");
+        const uploaded = await uploadAdminFile(editVideo);
+        sources.push({ kind: "upload", uploadId: uploaded.id, quality: "Original" });
+      } else {
+        if (!editUrl.trim()) throw new Error("Add an external stream URL.");
+        sources.push({ kind: "url", url: editUrl.trim(), quality: "External" });
+      }
+      const result = await adminJson<{ notified: number; pushSent: number }>(
+        `/api/admin/episodes/${episodeId}/sources`,
+        { sources },
+        "PATCH",
+      );
+      setNotice(
+        result.notified
+          ? `Source saved. Notified ${result.notified} follower(s); sent ${result.pushSent ?? 0} push(es).`
+          : "Source saved.",
+      );
+      setSourceEditor("");
+      setEditVideo(null);
+      setEditUrl("");
+      router.refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The source could not be saved.");
     } finally {
       setBusy("");
     }
@@ -271,8 +309,24 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                 <p className="text-[0.8rem] font-medium">S{episode.seasonNumber}E{episode.number} · {episode.title}</p>
                 <span className="chip !px-2 !py-0.5 text-[0.58rem]">{episode.published ? "published" : "draft"}</span>
                 <span className="text-[0.62rem] text-[#61627a]">{episode.runtime} min</span>
+                {episode.sources.length === 0 && (
+                  <button
+                    className="btn btn-sm ml-auto"
+                    onClick={() => {
+                      setSourceEditor((current) => (current === episode.id ? "" : episode.id));
+                      setEditKind("url");
+                      setEditVideo(null);
+                      setEditUrl("");
+                    }}
+                    disabled={Boolean(busy)}
+                    type="button"
+                    data-testid="episode-add-source"
+                  >
+                    <Plus size={11} /> Add source
+                  </button>
+                )}
                 <button
-                  className="btn btn-sm ml-auto"
+                  className={`btn btn-sm ${episode.sources.length === 0 ? "" : "ml-auto"}`}
                   onClick={() => void publishEpisode(episode.id)}
                   disabled={Boolean(busy) || episode.published}
                   type="button"
@@ -281,6 +335,61 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                   {episode.published ? "Published" : "Publish episode"}
                 </button>
               </div>
+              {sourceEditor === episode.id && (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveEpisodeSource(episode.id);
+                  }}
+                  className="mt-3 grid gap-2 rounded-xl border border-lilac/20 bg-lilac/[0.04] p-3"
+                  data-testid="source-editor"
+                >
+                  <label className="text-[0.68rem] text-[#b9b9c9]">Source type
+                    <select
+                      className="select mt-1 w-full"
+                      value={editKind}
+                      onChange={(event) => setEditKind(event.target.value === "upload" ? "upload" : "url")}
+                      data-testid="source-edit-kind"
+                    >
+                      <option value="url">External stream URL</option>
+                      <option value="upload">Uploaded video file</option>
+                    </select>
+                  </label>
+                  {editKind === "upload" ? (
+                    <label className="text-[0.68rem] text-[#b9b9c9]">Video (8 MB maximum)
+                      <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
+                        <Upload size={13} /> {editVideo ? editVideo.name : "Choose MP4, WebM or MOV"}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime"
+                          className="sr-only"
+                          onChange={(event) => setEditVideo(event.target.files?.[0] ?? null)}
+                          data-testid="source-edit-video"
+                        />
+                      </span>
+                    </label>
+                  ) : (
+                    <label className="text-[0.68rem] text-[#b9b9c9]">External URL
+                      <input
+                        className="input mt-1 w-full"
+                        type="url"
+                        value={editUrl}
+                        onChange={(event) => setEditUrl(event.target.value)}
+                        placeholder="https://example.com/episode.mp4 or .m3u8"
+                        data-testid="source-edit-url"
+                      />
+                    </label>
+                  )}
+                  <div className="flex gap-2">
+                    <button className="btn btn-primary btn-sm" type="submit" disabled={Boolean(busy)} data-testid="source-edit-save">
+                      {busy === `source-${episode.id}` ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />} Save source
+                    </button>
+                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => setSourceEditor("")} disabled={Boolean(busy)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
               <p className="mt-1 text-[0.68rem] text-[#8b8b9e]">{episode.description || "No episode description."}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {episode.sources.length === 0 ? (

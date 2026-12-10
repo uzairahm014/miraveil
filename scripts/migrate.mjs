@@ -56,7 +56,7 @@ async function main() {
 
   await client.query(fs.readFileSync(SCHEMA, "utf8"));
   await client.query(
-          "INSERT INTO meta (key, value) VALUES ('schema_version', '11') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          "INSERT INTO meta (key, value) VALUES ('schema_version', '12') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
   );
   console.log("Schema applied.");
 
