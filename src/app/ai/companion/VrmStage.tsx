@@ -526,7 +526,7 @@ export default function VrmStage({
       alpha: false,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(lowPower ? 1.35 : 1.75, window.devicePixelRatio));
+    renderer.setPixelRatio(Math.min(lowPower ? 1.15 : 1.75, window.devicePixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
