@@ -163,9 +163,14 @@ def build_jeans(mat_main):
     for side in (-1, 1):
         parts.append(copy_body(
             f"jeans_leg_{side}",
-            lambda p, s=side: 0.16 <= p.z <= 0.72 and p.x * s > 0.01,
+            lambda p, s=side: 0.16 <= p.z <= 0.6 and p.x * s > 0.01,
             0.02,
         ))
+    parts.append(loft(
+        "jeans_waist",
+        [(0.6, 0.14, 0.11, 0, 0), (0.72, 0.145, 0.115, 0, 0), (0.82, 0.14, 0.11, 0, 0), (0.9, 0.13, 0.1, 0, 0)],
+        segments=24,
+    ))
     obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
@@ -177,7 +182,7 @@ def build_cargo(mat_main):
     for side in (-1, 1):
         leg = copy_body(
             f"cargo_leg_{side}",
-            lambda p, s=side: 0.16 <= p.z <= 0.72 and p.x * s > 0.01,
+            lambda p, s=side: 0.16 <= p.z <= 0.6 and p.x * s > 0.01,
             0.022,
         )
         for vertex in leg.data.vertices:
@@ -187,6 +192,11 @@ def build_cargo(mat_main):
                 vertex.co.y *= 1.14
         leg.data.update()
         parts.append(leg)
+    parts.append(loft(
+        "cargo_waist",
+        [(0.6, 0.15, 0.12, 0, 0), (0.72, 0.155, 0.125, 0, 0), (0.82, 0.15, 0.12, 0, 0), (0.9, 0.14, 0.11, 0, 0)],
+        segments=24,
+    ))
     obj = base.finish(base.join(parts, "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     paint(obj, seam, lambda c: c.z <= 0.21)
