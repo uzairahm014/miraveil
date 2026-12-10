@@ -126,7 +126,7 @@ def build_jacket(mat_main):
     torso = copy_skin(
         "jacket_torso",
         lambda p: 0.80 <= p.z <= 1.16 and abs(p.x) < 0.20,
-        0.045,
+        0.018,
     )
     weight_torso(torso)
     hem = band("jacket_hem", 0.805, 0.855, 0.152, 0.112, segments=40)
@@ -139,7 +139,7 @@ def build_jacket(mat_main):
         parts.append(copy_skin(
             f"jacket_sleeve_{side}",
             lambda p, s=side: 0.15 <= abs(p.x) <= 0.49 and 0.95 <= p.z <= 1.14 and p.x * s > 0,
-            0.035,
+            0.020,
         ))
     # Two small angled lapels and a centre zip. These are details, not a board.
     for side in (-1, 1):
@@ -168,7 +168,7 @@ def build_cardigan(mat_main):
     torso = copy_skin(
         "cardigan_torso",
         lambda p: 0.69 <= p.z <= 1.16 and abs(p.x) < 0.20,
-        0.045,
+        0.020,
     )
     weight_torso(torso)
     hem = band("cardigan_hem", 0.685, 0.735, 0.152, 0.112, segments=40)
@@ -178,7 +178,7 @@ def build_cardigan(mat_main):
         parts.append(copy_skin(
             f"cardigan_sleeve_{side}",
             lambda p, s=side: 0.15 <= abs(p.x) <= 0.49 and 0.94 <= p.z <= 1.14 and p.x * s > 0,
-            0.035,
+            0.016,
         ))
     obj = base.finish(base.join(parts, "top-cardigan"), mat_main, 0.003, 1)
     rib = base.material("Cardigan rib", None, 0.88, (0.12, 0.1, 0.16, 1))
@@ -199,7 +199,7 @@ def build_jeans(mat_main):
 
 
 def build_cargo(mat_main):
-    shell = copy_skin("cargo_shell", lambda p: 0.060 <= p.z <= 1.00, 0.050)
+    shell = copy_skin("cargo_shell", lambda p: 0.060 <= p.z <= 1.00, 0.020)
     waist = band("cargo_waist", 0.805, 0.915, 0.164, 0.138, segments=40)
     obj = base.finish(base.join([shell, waist], "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
