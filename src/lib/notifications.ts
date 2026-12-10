@@ -190,6 +190,7 @@ export async function notifyNewChapter(input: {
   mangaId: number;
   mangaTitle: string;
   label: string;
+  excludeUserId?: string;
 }): Promise<{ duplicate: boolean; notified: number; pushSent: number }> {
   return announceContent({
     kind: "chapter",
@@ -197,6 +198,7 @@ export async function notifyNewChapter(input: {
     title: input.mangaTitle,
     label: input.label,
     href: `/manga/${input.mangaId}`,
+    excludeUserId: input.excludeUserId,
   });
 }
 
@@ -204,6 +206,7 @@ export async function notifyNewEpisode(input: {
   animeId: number;
   animeTitle: string;
   label: string;
+  excludeUserId?: string;
 }): Promise<{ duplicate: boolean; notified: number; pushSent: number }> {
   return announceContent({
     kind: "episode",
@@ -211,6 +214,7 @@ export async function notifyNewEpisode(input: {
     title: input.animeTitle,
     label: input.label,
     href: `/anime/${input.animeId}`,
+    excludeUserId: input.excludeUserId,
   });
 }
 
@@ -220,12 +224,14 @@ async function announceContent({
   title,
   label,
   href,
+  excludeUserId,
 }: {
   kind: "chapter" | "episode";
   contentId: number;
   title: string;
   label: string;
   href: string;
+  excludeUserId?: string;
 }): Promise<{ duplicate: boolean; notified: number; pushSent: number }> {
   const id = uid("cu_");
   const createdAt = new Date().toISOString();
@@ -252,9 +258,10 @@ async function announceContent({
           "SELECT DISTINCT user_id FROM watchlist WHERE anime_id = ? AND status <> 'dropped'",
           contentId,
         );
+  const recipients = excludeUserId ? followers.filter((follower) => follower.user_id !== excludeUserId) : followers;
 
   let pushSent = 0;
-  for (const follower of followers) {
+  for (const follower of recipients) {
     const result = await notifyUser({
       userId: follower.user_id,
       kind,
@@ -265,5 +272,5 @@ async function announceContent({
     });
     pushSent += result.pushSent;
   }
-  return { duplicate: false, notified: followers.length, pushSent };
+  return { duplicate: false, notified: recipients.length, pushSent };
 }

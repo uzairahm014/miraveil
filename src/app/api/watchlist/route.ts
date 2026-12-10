@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (!Number.isInteger(animeId) || animeId <= 0) {
     return NextResponse.json({ error: "Invalid anime id." }, { status: 400 });
   }
-  if (!(await get("SELECT id FROM anime WHERE id = ?", animeId))) {
+  if (!(await get("SELECT id FROM anime WHERE id = ? AND published = 1", animeId))) {
     return NextResponse.json({ error: "Anime not found." }, { status: 404 });
   }
 

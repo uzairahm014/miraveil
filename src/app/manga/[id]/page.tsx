@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
 import { formatCount, mangaTitle, statusLabel } from "@/lib/manga";
 import { getManga, listManga } from "../queries";
+import { mangaChapters } from "@/lib/series-content";
 import MangaFollowButton from "@/components/manga/MangaFollowButton";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,16 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
   if (!manga) notFound();
 
   const user = await getSessionUser();
+  const access = await get<{ origin: string; published: number; owner_id: string | null }>(
+    "SELECT origin, published, owner_id FROM manga WHERE id = ?",
+    manga.id,
+  );
+  const isOriginal = access?.origin === "admin";
+  const isOwner = Boolean(user && user.role === "owner" && access?.owner_id === user.id);
+  if (isOriginal && Number(access?.published ?? 1) !== 1 && !isOwner) notFound();
+  const chapters = isOriginal ? await mangaChapters(manga.id, isOwner) : [];
+  const firstChapter = chapters.find((chapter) => chapter.published) ?? chapters[0] ?? null;
+
   const followingChapters = user
     ? Boolean(
         await get(
@@ -53,7 +64,9 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
     .filter((item) => item.id !== manga.id)
     .slice(0, 6);
 
-  const readerHref = `/manga/read?mangaId=${manga.id}&title=${encodeURIComponent(mangaTitle(manga))}`;
+  const readerHref = firstChapter
+    ? `/manga/read?mangaId=${manga.id}&chapterId=${firstChapter.id}&title=${encodeURIComponent(mangaTitle(manga))}`
+    : `/manga/read?mangaId=${manga.id}&title=${encodeURIComponent(mangaTitle(manga))}`;
 
   return (
     <div className="pt-2">
@@ -84,7 +97,7 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="eyebrow">Manga · {manga.format ?? "Series"}</p>
+            <p className="eyebrow">{isOriginal ? "Miraveil original" : "Manga"} · {manga.format ?? "Series"}</p>
             <h1 className="display mt-2 max-w-3xl text-[clamp(1.9rem,4.6vw,3.6rem)]">{mangaTitle(manga)}</h1>
             {manga.title_english && manga.title !== manga.title_english && (
               <p className="mt-1 text-sm text-[#8b8b9e]">{manga.title}</p>
@@ -112,9 +125,17 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
-              <Link href={readerHref} className="btn btn-primary">
-                <Upload size={14} /> Read my file
-              </Link>
+              {isOriginal ? (
+                firstChapter ? (
+                  <Link href={readerHref} className="btn btn-primary"><BookOpen size={14} /> Read chapter 1</Link>
+                ) : (
+                  <span className="btn btn-primary opacity-50"><BookOpen size={14} /> No chapters yet</span>
+                )
+              ) : (
+                <Link href={readerHref} className="btn btn-primary">
+                  <Upload size={14} /> Read my file
+                </Link>
+              )}
               <MangaFollowButton mangaId={manga.id} signedIn={Boolean(user)} initialFollowing={followingChapters} />
               {manga.site_url && (
                 <a href={manga.site_url} target="_blank" rel="noreferrer noopener" className="btn">
@@ -153,22 +174,49 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
             </div>
           </section>
 
-          <section className="panel mt-4 p-5 sm:p-6">
-            <h2 className="display text-lg">Read your own copy</h2>
-            <p className="mt-2 text-[0.83rem] leading-relaxed text-[#8b8b9e]">
-              Miraveil does not host manga. Import a CBZ or ZIP file you own and the reader keeps it in this browser.
-              Pages stay on your device unless you save progress, which stores only the page number.
-            </p>
-            <ul className="mt-4 grid gap-2 text-[0.8rem] text-[#b9b9c9] sm:grid-cols-2">
-              <li className="rounded-lg border border-white/[0.07] px-3 py-2">CBZ and ZIP: supported</li>
-              <li className="rounded-lg border border-white/[0.07] px-3 py-2">Image folders: supported</li>
-              <li className="rounded-lg border border-white/[0.07] px-3 py-2 text-[#8b8b9e]">CBR (RAR): not supported yet</li>
-              <li className="rounded-lg border border-white/[0.07] px-3 py-2 text-[#8b8b9e]">PDF: not supported yet</li>
-            </ul>
-            <Link href={readerHref} className="btn btn-primary btn-sm mt-4">
-              <Upload size={13} /> Open reader
-            </Link>
-          </section>
+          {isOriginal ? (
+            <section className="panel mt-4 p-5 sm:p-6" data-testid="manga-chapters">
+              <h2 className="display text-lg">Chapters</h2>
+              <p className="mt-2 text-[0.83rem] leading-relaxed text-[#8b8b9e]">
+                Published chapters open in the Miraveil reader. The owner uploaded each CBZ or ZIP archive and holds the rights to it.
+              </p>
+              {chapters.length > 0 ? (
+                <div className="mt-4 grid gap-2">
+                  {chapters.map((chapter) => (
+                    <Link
+                      key={chapter.id}
+                      href={`/manga/read?mangaId=${manga.id}&chapterId=${chapter.id}&title=${encodeURIComponent(mangaTitle(manga))}`}
+                      className="flex items-center gap-3 rounded-lg border border-white/[0.07] px-3 py-2.5 text-[0.8rem] hover:border-white/25"
+                    >
+                      <BookOpen size={14} className="text-[#8b8b9e]" />
+                      <span>Ch. {chapter.number} · {chapter.title}</span>
+                      {!chapter.published && <span className="chip !px-2 !py-0.5 text-[0.58rem] text-[#fbbf24]">draft</span>}
+                      <span className="ml-auto text-[0.66rem] text-[#61627a]">{chapter.pageCount} pages</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-3 text-[0.76rem] text-[#8b8b9e]">The owner has not added a chapter yet.</p>
+              )}
+            </section>
+          ) : (
+            <section className="panel mt-4 p-5 sm:p-6">
+              <h2 className="display text-lg">Read your own copy</h2>
+              <p className="mt-2 text-[0.83rem] leading-relaxed text-[#8b8b9e]">
+                Miraveil does not host manga. Import a CBZ or ZIP file you own and the reader keeps it in this browser.
+                Pages stay on your device unless you save progress, which stores only the page number.
+              </p>
+              <ul className="mt-4 grid gap-2 text-[0.8rem] text-[#b9b9c9] sm:grid-cols-2">
+                <li className="rounded-lg border border-white/[0.07] px-3 py-2">CBZ and ZIP: supported</li>
+                <li className="rounded-lg border border-white/[0.07] px-3 py-2">Image folders: supported</li>
+                <li className="rounded-lg border border-white/[0.07] px-3 py-2 text-[#8b8b9e]">CBR (RAR): not supported yet</li>
+                <li className="rounded-lg border border-white/[0.07] px-3 py-2 text-[#8b8b9e]">PDF: not supported yet</li>
+              </ul>
+              <Link href={readerHref} className="btn btn-primary btn-sm mt-4">
+                <Upload size={13} /> Open reader
+              </Link>
+            </section>
+          )}
 
           <section className="panel mt-4 p-5 sm:p-6">
             <h2 className="display text-lg">Where to read officially</h2>

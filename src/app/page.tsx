@@ -56,11 +56,11 @@ export default async function HomePage() {
     await Promise.all([
       getGrowth(),
       get(
-        "SELECT * FROM anime WHERE banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
+        "SELECT * FROM anime WHERE published = 1 AND banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
       ),
-      all("SELECT * FROM anime ORDER BY popularity DESC LIMIT 14"),
-      all("SELECT * FROM anime WHERE status = 'RELEASING' ORDER BY popularity DESC LIMIT 14"),
-      all("SELECT * FROM anime WHERE format = 'MOVIE' ORDER BY score DESC LIMIT 14"),
+      all("SELECT * FROM anime WHERE published = 1 ORDER BY popularity DESC LIMIT 14"),
+      all("SELECT * FROM anime WHERE published = 1 AND status = 'RELEASING' ORDER BY popularity DESC LIMIT 14"),
+      all("SELECT * FROM anime WHERE published = 1 AND format = 'MOVIE' ORDER BY score DESC LIMIT 14"),
       all<WallpaperRow>(
         "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
       ),
@@ -74,8 +74,8 @@ export default async function HomePage() {
          ORDER BY p.created_at DESC LIMIT 3`,
       ),
       Promise.all([
-        get<{ c: number }>("SELECT COUNT(*) AS c FROM anime"),
-        get<{ c: number }>("SELECT COUNT(*) AS c FROM manga"),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM anime WHERE published = 1"),
+        get<{ c: number }>("SELECT COUNT(*) AS c FROM manga WHERE published = 1"),
         get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers"),
         get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE kind = 'live'"),
       ]),
@@ -105,7 +105,7 @@ export default async function HomePage() {
         rows.map(async (row) => {
           const animeId = Number(String(row.ref).split(":")[0]);
           if (!Number.isFinite(animeId)) return null;
-          const animeRow = await get("SELECT * FROM anime WHERE id = ?", animeId);
+          const animeRow = await get("SELECT * FROM anime WHERE id = ? AND published = 1", animeId);
           return animeRow
             ? { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration }
             : null;

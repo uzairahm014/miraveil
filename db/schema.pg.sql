@@ -19,8 +19,10 @@ CREATE TABLE IF NOT EXISTS users (
   plan_renews_at TEXT,
   points INTEGER NOT NULL DEFAULT 0,
   last_seen TEXT,
+  role TEXT NOT NULL DEFAULT 'member',
   created_at TEXT NOT NULL
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member';
 CREATE INDEX IF NOT EXISTS users_handle_idx ON users(handle);
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -52,8 +54,15 @@ CREATE TABLE IF NOT EXISTS anime (
   duration INTEGER,
   studio TEXT,
   site_url TEXT,
-  streaming TEXT
+  streaming TEXT,
+  origin TEXT NOT NULL DEFAULT 'catalogue',
+  owner_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  published INTEGER NOT NULL DEFAULT 1
 );
+ALTER TABLE anime ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'catalogue';
+ALTER TABLE anime ADD COLUMN IF NOT EXISTS owner_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE anime ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS anime_origin_idx ON anime(origin, published);
 CREATE INDEX IF NOT EXISTS anime_title_idx ON anime(title);
 CREATE INDEX IF NOT EXISTS anime_pop_idx ON anime(popularity DESC);
 CREATE INDEX IF NOT EXISTS anime_year_idx ON anime(year DESC);
@@ -74,8 +83,15 @@ CREATE TABLE IF NOT EXISTS manga (
   status TEXT,
   format TEXT,
   year INTEGER,
-  site_url TEXT
+  site_url TEXT,
+  origin TEXT NOT NULL DEFAULT 'catalogue',
+  owner_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  published INTEGER NOT NULL DEFAULT 1
 );
+ALTER TABLE manga ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'catalogue';
+ALTER TABLE manga ADD COLUMN IF NOT EXISTS owner_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE manga ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS manga_origin_idx ON manga(origin, published);
 CREATE INDEX IF NOT EXISTS manga_pop_idx ON manga(popularity DESC);
 
 CREATE TABLE IF NOT EXISTS posts (
@@ -297,6 +313,75 @@ CREATE TABLE IF NOT EXISTS watchlist (
   PRIMARY KEY (user_id, anime_id)
 );
 
+-- Admin content depends on uploads, so the table must exist before the
+-- season, episode and chapter tables that reference it.
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive')),
+  mime_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
+  created_at TEXT NOT NULL,
+  file_bytes BYTEA NOT NULL
+);
+
+DO $$
+BEGIN
+  ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
+  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS series_seasons (
+  id TEXT PRIMARY KEY,
+  anime_id INTEGER NOT NULL REFERENCES anime(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL CHECK (number > 0),
+  title TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (anime_id, number)
+);
+CREATE INDEX IF NOT EXISTS series_seasons_anime_idx ON series_seasons(anime_id, number);
+
+CREATE TABLE IF NOT EXISTS series_episodes (
+  id TEXT PRIMARY KEY,
+  anime_id INTEGER NOT NULL REFERENCES anime(id) ON DELETE CASCADE,
+  season_id TEXT NOT NULL REFERENCES series_seasons(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL CHECK (number > 0),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  runtime INTEGER NOT NULL DEFAULT 0 CHECK (runtime >= 0),
+  published INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (anime_id, season_id, number)
+);
+CREATE INDEX IF NOT EXISTS series_episodes_anime_idx ON series_episodes(anime_id, number);
+
+CREATE TABLE IF NOT EXISTS episode_sources (
+  id TEXT PRIMARY KEY,
+  episode_id TEXT NOT NULL REFERENCES series_episodes(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('upload', 'url')),
+  upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL,
+  url TEXT NOT NULL,
+  quality TEXT NOT NULL DEFAULT 'Original',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS episode_sources_episode_idx ON episode_sources(episode_id, created_at);
+
+CREATE TABLE IF NOT EXISTS manga_chapters (
+  id TEXT PRIMARY KEY,
+  manga_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL CHECK (number > 0),
+  title TEXT NOT NULL,
+  upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL,
+  archive_url TEXT NOT NULL,
+  page_count INTEGER NOT NULL DEFAULT 0,
+  published INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (manga_id, number)
+);
+CREATE INDEX IF NOT EXISTS manga_chapters_manga_idx ON manga_chapters(manga_id, number);
+
 CREATE TABLE IF NOT EXISTS progress (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
@@ -346,7 +431,7 @@ CREATE TABLE IF NOT EXISTS themes (
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video')),
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive')),
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
@@ -355,6 +440,12 @@ CREATE TABLE IF NOT EXISTS uploads (
 );
 
 ALTER TABLE uploads ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'private';
+DO $$
+BEGIN
+  ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
+  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 DO $$
 BEGIN

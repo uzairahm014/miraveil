@@ -18,6 +18,8 @@ import { getSessionUser } from "@/lib/auth";
 import AnimeActions from "@/components/anime/AnimeActions";
 import EpisodeList from "@/components/anime/EpisodeList";
 import AnimeCard from "@/components/AnimeCard";
+import OriginalSeriesView from "@/components/anime/OriginalSeriesView";
+import { seriesEpisodes } from "@/lib/series-content";
 
 export const dynamic = "force-dynamic";
 
@@ -39,8 +41,10 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
   const row = await get("SELECT * FROM anime WHERE id = ?", animeId);
   if (!row) notFound();
   const anime = rowToAnime(row);
-  const { detail, stale } = await fetchAniListDetail(animeId);
   const user = await getSessionUser();
+  const isOwner = Boolean(user && user.role === "owner" && row.owner_id === user.id);
+  const isOriginal = String(row.origin ?? "anilist") === "admin";
+  if (isOriginal && Number(row.published ?? 1) !== 1 && !isOwner) notFound();
 
   const watchlist = user
     ? await get<{ status: string; score: number | null }>(
@@ -63,6 +67,23 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
       )
     : [];
   const progress = Object.fromEntries(progressRows.map((item) => [item.ref, { position: item.position, duration: item.duration }]));
+
+  if (isOriginal) {
+    const originalEpisodes = await seriesEpisodes(animeId, isOwner);
+    return (
+      <OriginalSeriesView
+        anime={anime}
+        episodes={originalEpisodes}
+        signedIn={Boolean(user)}
+        watchlist={watchlist}
+        favourite={favourite}
+        progress={progress}
+        isOwner={isOwner}
+      />
+    );
+  }
+
+  const { detail, stale } = await fetchAniListDetail(animeId);
 
   const episodes =
     detail?.episodes.map((episode, index) => ({

@@ -107,7 +107,7 @@ export default async function LibraryPage({
     ]),
   ].filter((id) => Number.isFinite(id) && id > 0);
   const animeRows = animeIds.length
-    ? await all("SELECT * FROM anime WHERE id IN (" + animeIds.map(() => "?").join(",") + ")", ...animeIds)
+    ? await all("SELECT * FROM anime WHERE published = 1 AND id IN (" + animeIds.map(() => "?").join(",") + ")", ...animeIds)
     : [];
   const animeById = new Map<number, Anime>(animeRows.map((row) => [Number(row.id), rowToAnime(row)]));
 
@@ -120,7 +120,7 @@ export default async function LibraryPage({
   );
   const mangaRows = mangaIds.length
     ? await all<{ id: number; title: string; title_english: string | null; cover: string | null }>(
-        "SELECT id, title, title_english, cover FROM manga WHERE id IN (" + mangaIds.map(() => "?").join(",") + ")",
+        "SELECT id, title, title_english, cover FROM manga WHERE published = 1 AND id IN (" + mangaIds.map(() => "?").join(",") + ")",
         ...mangaIds,
       )
     : [];

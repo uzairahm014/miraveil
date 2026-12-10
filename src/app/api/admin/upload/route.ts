@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { requireOwner, Unauthorized } from "@/lib/auth";
+import { jsonError } from "@/lib/community";
+import { rateLimit } from "@/lib/community";
+import { resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  try {
+    const user = await requireOwner();
+    if (!rateLimit(`admin-upload:${user.id}`, 60, 10 * 60 * 1000)) {
+      return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
+    }
+    const form = await request.formData().catch(() => null);
+    if (!form) return NextResponse.json({ error: "Expected a multipart form." }, { status: 400 });
+    const resolved = await resolveFormFile(form, user.id, ["image", "video", "archive"]);
+    if ("pending" in resolved) {
+      return NextResponse.json(resolved, { status: 202, headers: { "cache-control": "no-store" } });
+    }
+    const saved = await storeFile(resolved, user.id, ["image", "video", "archive"]);
+    return NextResponse.json(saved, { status: 201, headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    if (error instanceof Unauthorized) {
+      return NextResponse.json({ error: "Sign in as the owner to upload." }, { status: 401 });
+    }
+    const { message, status } = uploadErrorMessage(error);
+    if (message.startsWith("Only the owner")) return jsonError(error);
+    return NextResponse.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
+  }
+}

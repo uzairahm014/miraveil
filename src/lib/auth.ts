@@ -13,6 +13,7 @@ export type User = {
   bio: string;
   plan: string;
   points: number;
+  role: string;
   created_at: string;
 };
 
@@ -84,9 +85,21 @@ export async function requireUser(): Promise<User> {
   return user;
 }
 
+export async function requireOwner(): Promise<User> {
+  const user = await requireUser();
+  if (user.role !== "owner") throw new Forbidden();
+  return user;
+}
+
 export class Unauthorized extends Error {
   constructor() {
     super("Sign in to continue");
+  }
+}
+
+export class Forbidden extends Error {
+  constructor() {
+    super("Only the owner can do that.");
   }
 }
 
@@ -100,6 +113,7 @@ export function publicUser(user: User) {
     bio: user.bio,
     plan: user.plan,
     points: user.points,
+    role: user.role,
     createdAt: user.created_at,
   };
 }

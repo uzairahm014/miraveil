@@ -19,6 +19,8 @@ export type Anime = {
   studio: string | null;
   site_url: string | null;
   streaming: StreamingEpisode[];
+  origin?: "anilist" | "admin";
+  published?: boolean;
 };
 
 export type StreamingEpisode = {
@@ -83,6 +85,7 @@ export type PublicUser = {
   bio: string;
   plan: string;
   points: number;
+  role: string;
   createdAt: string;
 };
 

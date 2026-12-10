@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { BookOpen, Clapperboard, FileVideo, ShieldCheck } from "lucide-react";
+import { requireOwner } from "@/lib/auth";
+import { listAdminManga, listAdminSeries } from "@/lib/admin";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminHomePage() {
+  const owner = await requireOwner();
+  const [series, manga] = await Promise.all([listAdminSeries(owner.id), listAdminManga(owner.id)]);
+  const publishedSeries = series.filter((item) => Number(item.published) === 1).length;
+  const publishedManga = manga.filter((item) => Number(item.published) === 1).length;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Link href="/admin/series" className="panel p-5 hover:border-white/25" data-testid="admin-series-card">
+        <Clapperboard size={18} className="text-[color:var(--t-accent-2)]" />
+        <p className="display mt-3 text-3xl">{series.length}</p>
+        <p className="text-[0.78rem] text-[#c9c9d8]">Series</p>
+        <p className="mt-1 text-[0.68rem] text-[#71728a]">{publishedSeries} published</p>
+        <span className="mt-4 inline-flex text-[0.7rem] text-[color:var(--t-accent-2)]">Create or manage series</span>
+      </Link>
+      <Link href="/admin/manga" className="panel p-5 hover:border-white/25" data-testid="admin-manga-card">
+        <BookOpen size={18} className="text-[color:var(--t-accent-2)]" />
+        <p className="display mt-3 text-3xl">{manga.length}</p>
+        <p className="text-[0.78rem] text-[#c9c9d8]">Manga</p>
+        <p className="mt-1 text-[0.68rem] text-[#71728a]">{publishedManga} published</p>
+        <span className="mt-4 inline-flex text-[0.7rem] text-[color:var(--t-accent-2)]">Create or manage manga</span>
+      </Link>
+      <div className="panel p-5 sm:col-span-2">
+        <p className="eyebrow flex items-center gap-1.5"><ShieldCheck size={11} /> Rights first</p>
+        <p className="mt-2 text-[0.78rem] leading-relaxed text-[#8b8b9e]">
+          Only upload files you have the rights to use. External stream URLs must be yours or licensed to you. Miraveil
+          does not scrape or copy streams from another site.
+        </p>
+        <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-[#61627a]">
+          <FileVideo size={11} /> Videos are limited to 8 MB. Larger episodes need an external URL.
+        </p>
+      </div>
+    </div>
+  );
+}

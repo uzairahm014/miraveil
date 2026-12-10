@@ -23,6 +23,8 @@ export function rowToAnime(row: Row): Anime {
     studio: (row.studio as string) ?? null,
     site_url: (row.site_url as string) ?? null,
     streaming: json<StreamingEpisode[]>(row.streaming, []),
+    origin: (row.origin as Anime["origin"]) ?? "anilist",
+    published: Number(row.published ?? 1) === 1,
   };
 }
 

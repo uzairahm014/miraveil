@@ -1,7 +1,7 @@
 import { all, get, run, uid } from "./db";
 import { isStorageConfigured, putUpload } from "./storage";
 
-export type UploadKind = "image" | "audio" | "video";
+export type UploadKind = "image" | "audio" | "video" | "archive";
 
 export type UploadVisibility = "private" | "shared";
 
@@ -19,12 +19,14 @@ export const UPLOAD_LIMITS: Record<UploadKind, number> = {
   image: 2 * 1024 * 1024,
   audio: 5 * 1024 * 1024,
   video: 8 * 1024 * 1024,
+  archive: 20 * 1024 * 1024,
 };
 
 export const UPLOAD_LIMIT_LABEL: Record<UploadKind, string> = {
   image: "Images up to 2 MB",
   audio: "Audio up to 5 MB",
   video: "Videos up to 8 MB",
+  archive: "CBZ and ZIP files up to 20 MB",
 };
 
 const IMAGE_MIME: Record<string, string> = {
@@ -49,6 +51,12 @@ const VIDEO_MIME: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
+const ARCHIVE_MIME: Record<string, string> = {
+  "application/zip": "zip",
+  "application/x-cbz": "cbz",
+  "application/vnd.comicbook+zip": "cbz",
+};
+
 const EXTENSION_MIME: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -62,6 +70,8 @@ const EXTENSION_MIME: Record<string, string> = {
   wav: "audio/wav",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  zip: "application/zip",
+  cbz: "application/zip",
 };
 
 export class UploadError extends Error {
@@ -82,11 +92,18 @@ function kindForMime(mime: string): UploadKind | null {
   if (IMAGE_MIME[mime]) return "image";
   if (AUDIO_MIME[mime]) return "audio";
   if (VIDEO_MIME[mime]) return "video";
+  if (ARCHIVE_MIME[mime]) return "archive";
   return null;
 }
 
 function extensionFor(mime: string, kind: UploadKind): string {
-  return IMAGE_MIME[mime] ?? AUDIO_MIME[mime] ?? VIDEO_MIME[mime] ?? (kind === "image" ? "jpg" : kind === "audio" ? "webm" : "mp4");
+  return (
+    IMAGE_MIME[mime] ??
+    AUDIO_MIME[mime] ??
+    VIDEO_MIME[mime] ??
+    ARCHIVE_MIME[mime] ??
+    (kind === "image" ? "jpg" : kind === "audio" ? "webm" : kind === "archive" ? "zip" : "mp4")
+  );
 }
 
 function sniff(buffer: Buffer, ext: string): boolean {
@@ -100,6 +117,10 @@ function sniff(buffer: Buffer, ext: string): boolean {
   if (ext === "ogg") return buffer.subarray(0, 4).toString() === "OggS";
   if (ext === "mp3") return buffer.subarray(0, 3).toString() === "ID3" || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
   if (ext === "wav") return buffer.subarray(0, 4).toString() === "RIFF";
+  if (ext === "zip" || ext === "cbz") {
+    return buffer[0] === 0x50 && buffer[1] === 0x4b &&
+      ((buffer[2] === 0x03 && buffer[3] === 0x04) || (buffer[2] === 0x05 && buffer[3] === 0x06));
+  }
   return false;
 }
 
@@ -120,13 +141,20 @@ function metadataFor(type: string, fileName: string): FileMeta | null {
 }
 
 function wantedLabel(allowed: UploadKind[]): string {
-  if (allowed.length === 1) return allowed[0] === "image" ? "an image" : `a ${allowed[0]} file`;
-  return "an image, audio file or video";
+  if (allowed.length === 1) {
+    if (allowed[0] === "image") return "an image";
+    if (allowed[0] === "archive") return "a CBZ or ZIP archive";
+    return `a ${allowed[0]} file`;
+  }
+  return "an image, audio file, video or CBZ/ZIP archive";
 }
 
 function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
   if (!meta || !allowed.includes(meta.kind)) {
-    throw new UploadError(`Use ${wantedLabel(allowed)}: JPG, PNG, WebP, GIF, audio or MP4, WebM, MOV.`, 415);
+    throw new UploadError(
+      `Use ${wantedLabel(allowed)}. Images: JPG, PNG, WebP, GIF. Audio: MP3, WAV, OGG, M4A. Video: MP4, WebM, MOV. Manga: CBZ or ZIP.`,
+      415,
+    );
   }
   return meta;
 }

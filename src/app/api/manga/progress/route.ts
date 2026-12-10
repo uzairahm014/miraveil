@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   if (!Number.isFinite(page) || page < 0 || page > 100_000) {
     return NextResponse.json({ error: "page must be a number between 0 and 100000." }, { status: 400 });
   }
-  const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
+  const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ? AND published = 1", mangaId);
   if (!exists) return NextResponse.json({ error: "That manga is not in the catalogue." }, { status: 404 });
   const chapterFinished = Number.isInteger(pages) && pages > 0 && page >= pages - 1;
   const awarded =

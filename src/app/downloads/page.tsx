@@ -83,7 +83,7 @@ export default async function DownloadsPage() {
   }
 
   const providerRows = await all<{ id: number; title: string; title_english: string | null; streaming: string }>(
-    "SELECT id, title, title_english, streaming FROM anime WHERE streaming LIKE '%http%' ORDER BY popularity DESC LIMIT 5",
+    "SELECT id, title, title_english, streaming FROM anime WHERE published = 1 AND streaming LIKE '%http%' ORDER BY popularity DESC LIMIT 5",
   );
 
   return (

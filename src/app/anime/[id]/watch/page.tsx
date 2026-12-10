@@ -7,7 +7,9 @@ import { rowToAnime } from "@/lib/media";
 import { fetchAniListDetail } from "@/lib/anilist";
 import { getSessionUser } from "@/lib/auth";
 import Player from "@/components/Player";
+import ServerPlayer from "@/components/ServerPlayer";
 import EpisodeList from "@/components/anime/EpisodeList";
+import { seriesEpisodes } from "@/lib/series-content";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +34,101 @@ export default async function WatchPage({
   const row = await get("SELECT * FROM anime WHERE id = ?", animeId);
   if (!row) notFound();
   const anime = rowToAnime(row);
-  const { detail, stale } = await fetchAniListDetail(animeId);
   const user = await getSessionUser();
+  const isOwner = Boolean(user && user.role === "owner" && row.owner_id === user.id);
+  const isOriginal = String(row.origin ?? "anilist") === "admin";
+  if (isOriginal && Number(row.published ?? 1) !== 1 && !isOwner) notFound();
+
+  if (isOriginal) {
+    const originalEpisodes = await seriesEpisodes(animeId, isOwner);
+    const requestedOriginal = Number(Array.isArray(sp.ep) ? sp.ep[0] : sp.ep ?? originalEpisodes[0]?.number ?? 1);
+    const selectedOriginal = originalEpisodes.find((episode) => episode.number === requestedOriginal) ?? originalEpisodes[0] ?? null;
+    const nextOriginal = selectedOriginal
+      ? originalEpisodes.find((episode) => episode.number > selectedOriginal.number) ?? null
+      : null;
+    const previousOriginal = selectedOriginal
+      ? [...originalEpisodes].reverse().find((episode) => episode.number < selectedOriginal.number) ?? null
+      : null;
+    const savedOriginal = user && selectedOriginal
+      ? await get<{ position: number }>(
+          "SELECT position FROM progress WHERE user_id = ? AND kind = 'episode' AND ref = ?",
+          user.id,
+          `${animeId}:${selectedOriginal.number}`,
+        )
+      : undefined;
+    const progressRows = user
+      ? await all<{ ref: string; position: number; duration: number }>(
+          "SELECT ref, position, duration FROM progress WHERE user_id = ? AND kind = 'episode' AND ref LIKE ?",
+          user.id,
+          `${animeId}:%`,
+        )
+      : [];
+    const progress = Object.fromEntries(progressRows.map((item) => [item.ref, { position: item.position, duration: item.duration }]));
+
+    return (
+      <div className="pb-10" data-testid="original-watch-page">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-5">
+          <Link href={`/anime/${animeId}`} className="inline-flex items-center gap-1.5 text-[0.72rem] text-[#a6a6b8] hover:text-white">
+            <ArrowLeft size={13} /> {anime.title_english || anime.title}
+          </Link>
+          <span className="chip"><ShieldCheck size={11} /> Miraveil original · owner-supplied source</span>
+        </div>
+        <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div>
+            <ServerPlayer
+              animeId={animeId}
+              animeTitle={anime.title_english || anime.title}
+              episodeNumber={selectedOriginal?.number ?? requestedOriginal}
+              episodeTitle={selectedOriginal?.title ?? "No episode"}
+              sources={selectedOriginal?.sources ?? []}
+              resume={savedOriginal?.position ?? 0}
+              signedIn={Boolean(user)}
+            />
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {previousOriginal && (
+                <Link href={`/anime/${animeId}/watch?ep=${previousOriginal.number}`} className="btn btn-sm">Previous episode</Link>
+              )}
+              {nextOriginal && (
+                <Link href={`/anime/${animeId}/watch?ep=${nextOriginal.number}`} className="btn btn-sm">Next episode</Link>
+              )}
+            </div>
+            <div className="panel mt-4 p-4">
+              <p className="text-[0.82rem] font-medium">{selectedOriginal ? `Episode ${selectedOriginal.number} · ${selectedOriginal.title}` : "No episodes yet"}</p>
+              <p className="mt-1 whitespace-pre-line text-[0.72rem] leading-relaxed text-[#8b8b9e]">
+                {selectedOriginal?.description || "No episode description."}
+              </p>
+              {!selectedOriginal?.sources.length && (
+                <p className="mt-2 text-[0.68rem] text-[#fbbf24]" data-testid="no-source-copy">
+                  This episode has no uploaded file or external stream URL. The owner can add one in the content admin.
+                </p>
+              )}
+            </div>
+          </div>
+          <aside className="panel p-4">
+            <div className="flex items-center justify-between">
+              <p className="eyebrow">Episodes</p>
+              <span className="text-[0.62rem] text-[#61627a]">{originalEpisodes.length} released</span>
+            </div>
+            <div className="mt-3 space-y-1.5">
+              {originalEpisodes.map((episode) => (
+                <Link
+                  key={episode.id}
+                  href={`/anime/${animeId}/watch?ep=${episode.number}`}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-[0.72rem] ${episode.number === selectedOriginal?.number ? "border-white/25 bg-white/[0.05]" : "border-white/[0.07]"}`}
+                >
+                  <span>EP {episode.number} · {episode.title}</span>
+                  <span className="text-[0.6rem] text-[#61627a]">{episode.sources.length ? episode.sources[0].quality : "No source"}</span>
+                </Link>
+              ))}
+              {originalEpisodes.length === 0 && <p className="text-[0.72rem] text-[#71728a]">The owner has not published an episode yet.</p>}
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  const { detail, stale } = await fetchAniListDetail(animeId);
 
   const episodes =
     detail?.episodes.map((episode, index) => ({

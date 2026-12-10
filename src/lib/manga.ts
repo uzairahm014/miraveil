@@ -23,6 +23,8 @@ export type MangaSummary = {
   format: string | null;
   year: number | null;
   site_url: string | null;
+  origin: "anilist" | "admin";
+  published: boolean;
 };
 
 export const STATUS_LABEL: Record<string, string> = {

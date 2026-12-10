@@ -13,12 +13,12 @@ export async function GET(request: Request) {
     const rows = q
       ? await all<AnimeOption>(
           `SELECT id, title, title_english, cover, year FROM anime
-           WHERE title ILIKE ? OR title_english ILIKE ? ORDER BY popularity DESC LIMIT 8`,
+           WHERE published = 1 AND (title ILIKE ? OR title_english ILIKE ?) ORDER BY popularity DESC LIMIT 8`,
           term,
           term,
         )
       : await all<AnimeOption>(
-          "SELECT id, title, title_english, cover, year FROM anime ORDER BY popularity DESC LIMIT 8",
+          "SELECT id, title, title_english, cover, year FROM anime WHERE published = 1 ORDER BY popularity DESC LIMIT 8",
         );
     return Response.json({
       anime: rows.map((row) => ({ ...row, title: row.title_english || row.title })),

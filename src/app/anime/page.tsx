@@ -33,7 +33,7 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
   const sort = one(sp.sort) || "popular";
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
-  const where: string[] = [];
+  const where: string[] = ["published = 1"];
   const params: unknown[] = [];
   const clean = q.replace(/[%_]/g, "");
   if (clean) {
@@ -74,8 +74,8 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
   const [totalRow, itemRows, genreRows, yearRows] = await Promise.all([
     get<{ c: number }>(`SELECT COUNT(*) AS c FROM anime ${clause}`, ...params),
     all(`SELECT * FROM anime ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`, ...params, PAGE_SIZE, (page - 1) * PAGE_SIZE),
-    all<{ genres: string }>("SELECT genres FROM anime"),
-    all<{ year: number }>("SELECT DISTINCT year FROM anime WHERE year IS NOT NULL ORDER BY year DESC"),
+    all<{ genres: string }>("SELECT genres FROM anime WHERE published = 1"),
+    all<{ year: number }>("SELECT DISTINCT year FROM anime WHERE year IS NOT NULL AND published = 1 ORDER BY year DESC"),
   ]);
   const total = Number(totalRow?.c ?? 0);
   const items: Anime[] = itemRows.map(rowToAnime);

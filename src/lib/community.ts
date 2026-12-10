@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { all, get, run, transaction, uid } from "./db";
-import { hashPassword, Unauthorized, type User } from "./auth";
+import { Forbidden, hashPassword, Unauthorized, type User } from "./auth";
 import { storeFile, uploadErrorMessage, type UploadKind } from "./uploads";
 
 export { uid };
@@ -184,6 +184,9 @@ export function jsonError(error: unknown) {
   if (error instanceof Unauthorized) {
     return Response.json({ error: "Sign in to continue" }, { status: 401 });
   }
+  if (error instanceof Forbidden) {
+    return Response.json({ error: "Only the owner can do that." }, { status: 403 });
+  }
   const { message, status } = uploadErrorMessage(error);
   return Response.json({ error: message }, { status });
 }
@@ -235,6 +238,8 @@ export async function ensureTeamAccount(): Promise<string> {
     if (!created) throw new Error("The official account could not be created.");
     teamId = created.id;
   }
+  await run("UPDATE users SET role = 'owner' WHERE id = ?", teamId);
+  await run("UPDATE users SET role = 'member' WHERE role = 'owner' AND id <> ?", teamId);
   const postCount = Number(
     (await get<{ count: number }>("SELECT COUNT(*) AS count FROM posts WHERE user_id = ?", teamId))?.count ?? 0,
   );

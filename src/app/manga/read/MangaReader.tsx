@@ -47,10 +47,20 @@ export default function MangaReader({
   initialMangaId,
   initialTitle,
   signedIn,
+  initialArchiveUrl,
+  initialChapterId,
+  initialChapterNumber,
+  initialChapterTitle,
+  initialPageCount,
 }: {
   initialMangaId: number | null;
   initialTitle: string;
   signedIn: boolean;
+  initialArchiveUrl: string;
+  initialChapterId: string;
+  initialChapterNumber: number;
+  initialChapterTitle: string;
+  initialPageCount: number;
 }) {
   const [books, setBooks] = useState<LocalBook[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -73,6 +83,7 @@ export default function MangaReader({
   const inputRef = useRef<HTMLInputElement>(null);
   const pageRefs = useRef<(HTMLImageElement | null)[]>([]);
   const didAutoOpen = useRef(false);
+  const didOpenRemote = useRef(false);
   const suppressScroll = useRef(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -214,10 +225,53 @@ export default function MangaReader({
   }, []);
 
   useEffect(() => {
-    if (didAutoOpen.current || !relevantBooks.length || activeId) return;
+    if (initialChapterId || didAutoOpen.current || !relevantBooks.length || activeId) return;
     didAutoOpen.current = true;
     void openBook(relevantBooks[0]);
-  }, [relevantBooks, activeId, openBook]);
+  }, [initialChapterId, relevantBooks, activeId, openBook]);
+
+  useEffect(() => {
+    if (!initialChapterId || !initialArchiveUrl || didOpenRemote.current) return;
+    didOpenRemote.current = true;
+    let cancelled = false;
+    async function loadPublishedChapter() {
+      setLoading(true);
+      setMessage(null);
+      try {
+        const response = await fetch(initialArchiveUrl);
+        if (!response.ok) {
+          throw new Error(response.status === 404 ? "This chapter is private or no longer available." : "The chapter archive could not be downloaded.");
+        }
+        const blob = await response.blob();
+        const file = new File([blob], `chapter-${initialChapterNumber || initialChapterId}.cbz`, { type: "application/zip" });
+        const parsed = await parseArchiveFile(file);
+        if (!parsed.pages.length) throw new Error("That chapter archive holds no readable images.");
+        const book: LocalBook = {
+          id: `remote:${initialChapterId}`,
+          title: initialTitle || "Published manga",
+          mangaId: initialMangaId,
+          chapter: initialChapterNumber ? `Ch. ${initialChapterNumber}${initialChapterTitle ? ` · ${initialChapterTitle}` : ""}` : initialChapterTitle,
+          fileName: initialChapterTitle || `Chapter ${initialChapterNumber}`,
+          kind: "archive",
+          blob,
+          pageCount: parsed.pageCount || initialPageCount,
+          updatedAt: new Date().toISOString(),
+        };
+        if (cancelled) return;
+        setBooks((current) => [book, ...current.filter((item) => item.id !== book.id)]);
+        await openBook(book);
+      } catch (error) {
+        if (!cancelled) {
+          setLoading(false);
+          setMessage({ kind: "error", text: error instanceof Error ? error.message : "The chapter could not be opened." });
+        }
+      }
+    }
+    void loadPublishedChapter();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialArchiveUrl, initialChapterId, initialChapterNumber, initialChapterTitle, initialMangaId, initialPageCount, initialTitle, openBook]);
 
   useEffect(() => {
     const created = pages.map((item) => URL.createObjectURL(item.blob));
@@ -455,7 +509,7 @@ export default function MangaReader({
             </Link>
             <h1 className="display mt-1 text-[clamp(1.6rem,3.6vw,2.6rem)]">{initialTitle || "Your reader"}</h1>
             <p className="mt-1 text-[0.76rem] text-[#8b8b9e]">
-              Local files only · CBZ, ZIP and image folders ·{" "}
+              {initialChapterId ? "Published chapter · uploaded archive" : "Local files only · CBZ, ZIP and image folders"} ·{" "}
               {saveState === "saved" ? "progress synced" : saveState === "saving" ? "saving…" : saveState === "local" ? "saved on this device" : "private by default"}
             </p>
           </div>
@@ -510,8 +564,9 @@ export default function MangaReader({
             </div>
             <h2 className="display text-2xl">Drop a chapter here.</h2>
             <p className="max-w-md text-[0.84rem] leading-relaxed text-[#8b8b9e]">
-              Import a CBZ or ZIP, or pick a folder of images. Files are unzipped in your browser and stay on this
-              device. Miraveil never uploads them and never downloads manga from the web.
+              {initialChapterId
+                ? "The chapter did not open. Go back to the manga page and try again, or sign in if the session expired."
+                : "Import a CBZ or ZIP, or pick a folder of images. Files are unzipped in your browser and stay on this device. Miraveil never uploads them and never downloads manga from the web."}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <button className="btn btn-primary" onClick={() => inputRef.current?.click()}>

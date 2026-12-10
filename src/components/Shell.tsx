@@ -141,6 +141,11 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
               {user ? (
                 <>
                   <NotificationBell />
+                  {user.role === "owner" ? (
+                    <Link href="/admin" className="chip chip-accent" data-testid="admin-link">
+                      Admin
+                    </Link>
+                  ) : null}
                   <Link href={`/u/${user.handle}`} className="hidden items-center gap-2 text-[0.78rem] text-[#c9c9d8] sm:flex">
                     {avatar}
                     <span className="max-w-[110px] truncate">{user.displayName}</span>

@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   if (!Number.isInteger(mangaId) || mangaId <= 0 || !Number.isFinite(page) || page < 0) {
     return NextResponse.json({ error: "Invalid bookmark." }, { status: 400 });
   }
-  const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ?", mangaId);
+  const exists = await get<{ id: number }>("SELECT id FROM manga WHERE id = ? AND published = 1", mangaId);
   if (!exists) return NextResponse.json({ error: "That manga is not in the catalogue." }, { status: 404 });
   const ref = `${mangaId}|${Math.floor(page)}|${chapter}`;
   const saved = await get("SELECT 1 AS x FROM favourites WHERE user_id = ? AND kind = ? AND ref = ?", user.id, KIND, ref);

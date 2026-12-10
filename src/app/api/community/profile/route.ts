@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     if (body.favouriteAnimeId !== null && body.favouriteAnimeId !== undefined && body.favouriteAnimeId !== "") {
       const parsed = Number(body.favouriteAnimeId);
       if (!Number.isInteger(parsed)) return Response.json({ error: "Invalid anime." }, { status: 400 });
-      const anime = await get<{ id: number }>("SELECT id FROM anime WHERE id = ?", parsed);
+      const anime = await get<{ id: number }>("SELECT id FROM anime WHERE id = ? AND published = 1", parsed);
       if (!anime) return Response.json({ error: "That anime is not in the catalogue." }, { status: 400 });
       favouriteId = parsed;
     }
