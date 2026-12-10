@@ -40,6 +40,7 @@ export default function ServerPlayer({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSave = useRef(0);
+  const didResume = useRef(false);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [error, setError] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
@@ -87,7 +88,8 @@ export default function ServerPlayer({
 
     const onMeta = () => {
       setDuration(video.duration || 0);
-      if (resume > 1 && video.duration > resume + 0.5) {
+      if (!didResume.current && resume > 1 && video.duration > resume + 0.5) {
+        didResume.current = true;
         video.currentTime = resume;
         setCurrent(resume);
         setResumeNotice(`Resumed from ${fmt(resume)}.`);
@@ -100,7 +102,8 @@ export default function ServerPlayer({
     const onPause = () => save(true);
     const onEnded = () => save(true);
     const onError = () => setError("This source could not play. Try another quality or the original link.");
-    video.addEventListener("loadedmetadata", onMeta);
+    if (video.readyState >= 1) onMeta();
+    else video.addEventListener("loadedmetadata", onMeta);
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("pause", onPause);
     video.addEventListener("ended", onEnded);
