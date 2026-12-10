@@ -53,7 +53,7 @@
     "file": "/models/garments/shoes-boots.glb",
     "polygons": 6716,
     "vertices": 7006,
-    "bytes": 590204
+    "bytes": 590208
   },
   {
     "name": "hair-long",
@@ -88,14 +88,14 @@
     "file": "/models/garments/bottom-cargo.glb",
     "polygons": 12067,
     "vertices": 12389,
-    "bytes": 964052
+    "bytes": 965092
   },
   {
     "name": "dress-slip",
     "file": "/models/garments/dress-slip.glb",
     "polygons": 11710,
     "vertices": 11971,
-    "bytes": 902804
+    "bytes": 903012
   },
   {
     "name": "shoes-loafers",
