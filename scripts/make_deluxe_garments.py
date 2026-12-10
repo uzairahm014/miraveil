@@ -125,11 +125,11 @@ def build_jacket(mat_main):
     # Copy the real torso surface so the side panels keep the body weights.
     torso = copy_skin(
         "jacket_torso",
-        lambda p: 0.84 <= p.z <= 1.15 and abs(p.x) < 0.19,
-        0.018,
+        lambda p: 0.80 <= p.z <= 1.16 and abs(p.x) < 0.20,
+        0.045,
     )
     weight_torso(torso)
-    hem = band("jacket_hem", 0.835, 0.875, 0.150, 0.110, segments=40)
+    hem = band("jacket_hem", 0.805, 0.855, 0.152, 0.112, segments=40)
     collar = band("jacket_collar", 1.125, 1.165, 0.105, 0.092, segments=32)
     weight_torso(hem)
     weight_torso(collar)
@@ -138,8 +138,8 @@ def build_jacket(mat_main):
     for side in (-1, 1):
         parts.append(copy_skin(
             f"jacket_sleeve_{side}",
-            lambda p, s=side: 0.18 <= abs(p.x) <= 0.49 and 0.96 <= p.z <= 1.14 and p.x * s > 0,
-            0.020,
+            lambda p, s=side: 0.15 <= abs(p.x) <= 0.49 and 0.95 <= p.z <= 1.14 and p.x * s > 0,
+            0.035,
         ))
     # Two small angled lapels and a centre zip. These are details, not a board.
     for side in (-1, 1):
@@ -167,18 +167,18 @@ def build_jacket(mat_main):
 def build_cardigan(mat_main):
     torso = copy_skin(
         "cardigan_torso",
-        lambda p: 0.72 <= p.z <= 1.15 and abs(p.x) < 0.19,
-        0.020,
+        lambda p: 0.69 <= p.z <= 1.16 and abs(p.x) < 0.20,
+        0.045,
     )
     weight_torso(torso)
-    hem = band("cardigan_hem", 0.715, 0.755, 0.150, 0.110, segments=40)
+    hem = band("cardigan_hem", 0.685, 0.735, 0.152, 0.112, segments=40)
     weight_torso(hem)
     parts = [torso, hem]
     for side in (-1, 1):
         parts.append(copy_skin(
             f"cardigan_sleeve_{side}",
-            lambda p, s=side: 0.18 <= abs(p.x) <= 0.49 and 0.95 <= p.z <= 1.14 and p.x * s > 0,
-            0.016,
+            lambda p, s=side: 0.15 <= abs(p.x) <= 0.49 and 0.94 <= p.z <= 1.14 and p.x * s > 0,
+            0.035,
         ))
     obj = base.finish(base.join(parts, "top-cardigan"), mat_main, 0.003, 1)
     rib = base.material("Cardigan rib", None, 0.88, (0.12, 0.1, 0.16, 1))
@@ -190,8 +190,8 @@ def build_cardigan(mat_main):
 
 def build_jeans(mat_main):
     # Copy the real legs and hips. This cannot leave a thigh ring or short leg.
-    shell = copy_skin("jeans_shell", lambda p: 0.065 <= p.z <= 0.90, 0.014)
-    waist = band("jeans_waist", 0.815, 0.895, 0.152, 0.125, segments=40)
+    shell = copy_skin("jeans_shell", lambda p: 0.060 <= p.z <= 0.98, 0.045)
+    waist = band("jeans_waist", 0.805, 0.905, 0.158, 0.132, segments=40)
     obj = base.finish(base.join([shell, waist], "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.085 or c.z >= 0.82)
@@ -199,8 +199,8 @@ def build_jeans(mat_main):
 
 
 def build_cargo(mat_main):
-    shell = copy_skin("cargo_shell", lambda p: 0.065 <= p.z <= 0.90, 0.020)
-    waist = band("cargo_waist", 0.815, 0.895, 0.158, 0.130, segments=40)
+    shell = copy_skin("cargo_shell", lambda p: 0.060 <= p.z <= 1.00, 0.050)
+    waist = band("cargo_waist", 0.805, 0.915, 0.164, 0.138, segments=40)
     obj = base.finish(base.join([shell, waist], "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
@@ -213,28 +213,28 @@ def build_slip(mat_main):
     bodice = loft(
         "slip_bodice",
         [
-            (0.86, 0.145, 0.105, 0, 0),
-            (0.96, 0.155, 0.115, 0, 0),
-            (1.06, 0.170, 0.128, 0, 0),
-            (1.12, 0.180, 0.138, 0, 0),
-            (1.15, 0.150, 0.120, 0, 0),
+            (0.86, 0.165, 0.125, 0, 0),
+            (0.96, 0.178, 0.138, 0, 0),
+            (1.06, 0.192, 0.150, 0, 0),
+            (1.12, 0.202, 0.160, 0, 0),
+            (1.15, 0.172, 0.142, 0, 0),
         ],
         segments=40,
     )
     skirt = loft(
         "slip_skirt",
         [
-            (0.42, 0.300, 0.220, 0, 0),
-            (0.55, 0.270, 0.200, 0, 0),
-            (0.70, 0.230, 0.170, 0, 0),
-            (0.82, 0.200, 0.150, 0, 0),
-            (0.88, 0.180, 0.130, 0, 0),
+            (0.42, 0.320, 0.235, 0, 0),
+            (0.55, 0.285, 0.212, 0, 0),
+            (0.70, 0.245, 0.182, 0, 0),
+            (0.82, 0.215, 0.162, 0, 0),
+            (0.88, 0.195, 0.142, 0, 0),
         ],
         segments=48,
         caps=False,
     )
-    hem = band("slip_hem", 0.415, 0.455, 0.305, 0.225, segments=48)
-    waist = band("slip_waist", 0.845, 0.885, 0.185, 0.135, segments=40)
+    hem = band("slip_hem", 0.415, 0.455, 0.325, 0.240, segments=48)
+    waist = band("slip_waist", 0.845, 0.885, 0.200, 0.148, segments=40)
     obj = base.finish(base.join([bodice, skirt, hem, waist], "dress-slip"), mat_main, 0.002, 0)
     trim = base.material("Slip hem", None, 0.45, (0.16, 0.10, 0.14, 1))
     paint(obj, trim, lambda c: c.z <= 0.46 or 0.84 < c.z < 0.89)
