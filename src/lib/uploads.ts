@@ -1,0 +1,295 @@
+import { all, get, run, uid } from "./db";
+import { isStorageConfigured, putUpload } from "./storage";
+
+export type UploadKind = "image" | "audio" | "video";
+
+export type StoredFile = {
+  id: string;
+  url: string;
+  mime: string;
+  kind: UploadKind;
+  bytes: number;
+  storage: "database" | "s3";
+};
+
+export const UPLOAD_LIMITS: Record<UploadKind, number> = {
+  image: 2 * 1024 * 1024,
+  audio: 5 * 1024 * 1024,
+  video: 8 * 1024 * 1024,
+};
+
+export const UPLOAD_LIMIT_LABEL: Record<UploadKind, string> = {
+  image: "Images up to 2 MB",
+  audio: "Audio up to 5 MB",
+  video: "Videos up to 8 MB",
+};
+
+const IMAGE_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+const AUDIO_MIME: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+};
+
+const VIDEO_MIME: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+};
+
+const EXTENSION_MIME: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  webm: "audio/webm",
+  ogg: "audio/ogg",
+  m4a: "audio/mp4",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+};
+
+export class UploadError extends Error {
+  status: number;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "UploadError";
+    this.status = status;
+  }
+}
+
+function baseMime(value: string): string {
+  return value.toLowerCase().split(";")[0].trim();
+}
+
+function kindForMime(mime: string): UploadKind | null {
+  if (IMAGE_MIME[mime]) return "image";
+  if (AUDIO_MIME[mime]) return "audio";
+  if (VIDEO_MIME[mime]) return "video";
+  return null;
+}
+
+function extensionFor(mime: string, kind: UploadKind): string {
+  return IMAGE_MIME[mime] ?? AUDIO_MIME[mime] ?? VIDEO_MIME[mime] ?? (kind === "image" ? "jpg" : kind === "audio" ? "webm" : "mp4");
+}
+
+function sniff(buffer: Buffer, ext: string): boolean {
+  if (buffer.length < 12) return false;
+  if (ext === "jpg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (ext === "png") return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (ext === "webp") return buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP";
+  if (ext === "gif") return buffer.subarray(0, 4).toString() === "GIF8";
+  if (ext === "mp4" || ext === "mov" || ext === "m4a") return buffer.subarray(4, 8).toString() === "ftyp";
+  if (ext === "webm") return buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (ext === "ogg") return buffer.subarray(0, 4).toString() === "OggS";
+  if (ext === "mp3") return buffer.subarray(0, 3).toString() === "ID3" || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
+  if (ext === "wav") return buffer.subarray(0, 4).toString() === "RIFF";
+  return false;
+}
+
+function fileNameExtension(name: string): string {
+  return name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+}
+
+type FileMeta = { mime: string; kind: UploadKind; ext: string };
+
+function metadataFor(type: string, fileName: string): FileMeta | null {
+  const declared = baseMime(type);
+  const ext = fileNameExtension(fileName);
+  const inferred = EXTENSION_MIME[ext] ?? "";
+  const mime = kindForMime(declared) ? declared : inferred;
+  const kind = mime ? kindForMime(mime) : null;
+  if (!mime || !kind) return null;
+  return { mime, kind, ext: extensionFor(mime, kind) };
+}
+
+function wantedLabel(allowed: UploadKind[]): string {
+  if (allowed.length === 1) return allowed[0] === "image" ? "an image" : `a ${allowed[0]} file`;
+  return "an image, audio file or video";
+}
+
+function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
+  if (!meta || !allowed.includes(meta.kind)) {
+    throw new UploadError(`Use ${wantedLabel(allowed)}: JPG, PNG, WebP, GIF, audio or MP4, WebM, MOV.`, 415);
+  }
+  return meta;
+}
+
+export type PendingFile = { pending: true; uploadId: string; received: number; chunkCount: number };
+
+const CHUNK_MAX = 4 * 1024 * 1024;
+const MAX_CHUNKS = 20;
+
+/**
+ * Vercel caps a function request body at 4.5 MB. Larger browser files are sent
+ * in 3 MB parts and stitched together here. Small files take the direct path.
+ */
+export async function resolveFormFile(
+  form: FormData,
+  ownerId: string,
+  allowed: UploadKind[] = ["image", "audio", "video"],
+): Promise<File | PendingFile> {
+  if (form.get("chunked") !== "1") {
+    const direct = form.get("file");
+    if (!(direct instanceof File)) throw new UploadError("Choose a file first.");
+    return direct;
+  }
+
+  const uploadId = String(form.get("uploadId") ?? "");
+  if (!/^up_[a-zA-Z0-9]{8,40}$/.test(uploadId)) throw new UploadError("Invalid upload id.");
+  const chunkIndex = Number(form.get("chunkIndex"));
+  const chunkCount = Number(form.get("chunkCount"));
+  const totalBytes = Number(form.get("totalBytes"));
+  if (!Number.isInteger(chunkIndex) || !Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > MAX_CHUNKS || chunkIndex < 0 || chunkIndex >= chunkCount) {
+    throw new UploadError("Invalid chunk range.");
+  }
+  if (!Number.isInteger(totalBytes) || totalBytes <= 0) throw new UploadError("Invalid file size.");
+
+  const chunk = form.get("file");
+  if (!(chunk instanceof File) || chunk.size <= 0 || chunk.size > CHUNK_MAX) {
+    throw new UploadError("Each upload part must be between 1 byte and 4 MB.", 413);
+  }
+
+  const existing = await get<{
+    owner_id: string;
+    chunk_count: number;
+    total_bytes: number;
+    mime_type: string;
+    file_name: string;
+  }>(
+    "SELECT owner_id, chunk_count, total_bytes, mime_type, file_name FROM upload_chunks WHERE upload_id = ? LIMIT 1",
+    uploadId,
+  );
+  if (existing && existing.owner_id !== ownerId) throw new UploadError("Upload not found.", 404);
+
+  const declaredName = String(form.get("name") ?? "upload").slice(0, 180);
+  const declaredMime = String(form.get("mime") ?? "");
+  const meta = assertAllowed(metadataFor(existing?.mime_type ?? declaredMime, existing?.file_name ?? declaredName), allowed);
+  const expectedTotal = existing ? Number(existing.total_bytes) : totalBytes;
+  const expectedChunks = existing ? Number(existing.chunk_count) : chunkCount;
+  if (existing && (Number(existing.total_bytes) !== totalBytes || Number(existing.chunk_count) !== chunkCount)) {
+    throw new UploadError("Upload parts do not match the first request.");
+  }
+  const limit = UPLOAD_LIMITS[meta.kind];
+  if (expectedTotal > limit) {
+    throw new UploadError(`${UPLOAD_LIMIT_LABEL[meta.kind]}. Your file is ${(expectedTotal / (1024 * 1024)).toFixed(1)} MB.`, 413);
+  }
+
+  await run(
+    `INSERT INTO upload_chunks
+       (upload_id, owner_id, chunk_index, chunk_count, mime_type, file_name, total_bytes, created_at, data)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (upload_id, chunk_index) DO UPDATE SET data = excluded.data
+     WHERE upload_chunks.owner_id = excluded.owner_id`,
+    uploadId,
+    ownerId,
+    chunkIndex,
+    expectedChunks,
+    meta.mime,
+    declaredName,
+    expectedTotal,
+    new Date().toISOString(),
+    Buffer.from(await chunk.arrayBuffer()),
+  );
+
+  const state = await get<{ c: number; bytes: number }>(
+    "SELECT COUNT(*) AS c, COALESCE(SUM(octet_length(data)), 0) AS bytes FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
+    uploadId,
+    ownerId,
+  );
+  const received = Number(state?.c ?? 0);
+  if (received < expectedChunks) {
+    return { pending: true, uploadId, received, chunkCount: expectedChunks };
+  }
+
+  const rows = await all<{ chunk_index: number; data: Buffer }>(
+    "SELECT chunk_index, data FROM upload_chunks WHERE upload_id = ? AND owner_id = ? ORDER BY chunk_index",
+    uploadId,
+    ownerId,
+  );
+  const contiguous = rows.length === expectedChunks && rows.every((row, index) => Number(row.chunk_index) === index);
+  const assembled = contiguous ? Buffer.concat(rows.map((row) => Buffer.from(row.data))) : Buffer.alloc(0);
+  await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+  if (!contiguous || assembled.length !== expectedTotal) {
+    throw new UploadError("The upload parts were incomplete. Try again.");
+  }
+
+  return new File([new Uint8Array(assembled)], declaredName || `upload.${meta.ext}`, { type: meta.mime });
+}
+
+/**
+ * Stores one user upload. S3 is optional: when it is configured and succeeds,
+ * the file goes there. Otherwise the bytes go into the existing Postgres table.
+ * The caller never receives a storage-configuration error.
+ */
+export async function storeFile(
+  file: File,
+  ownerId: string,
+  allowed: UploadKind[] = ["image", "audio", "video"],
+): Promise<StoredFile> {
+  if (!(file instanceof File)) throw new UploadError("Choose a file first.");
+  if (file.size <= 0) throw new UploadError("The file is empty.");
+
+  const meta = assertAllowed(metadataFor(file.type, file.name), allowed);
+  const kind = meta.kind;
+  const mime = meta.mime;
+  const limit = UPLOAD_LIMITS[kind];
+  if (file.size > limit) {
+    throw new UploadError(`${UPLOAD_LIMIT_LABEL[kind]}. Your file is ${(file.size / (1024 * 1024)).toFixed(1)} MB.`, 413);
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const safeExt = meta.ext;
+  if (!sniff(buffer, safeExt)) {
+    throw new UploadError("The file contents do not match its type.", 415);
+  }
+
+  const id = uid("up_");
+  const key = `${ownerId}/${id}.${safeExt}`;
+  let storage: "database" | "s3" = "database";
+  let url = `/api/uploads/${id}?kind=${kind}&ext=${safeExt}`;
+  if (isStorageConfigured()) {
+    try {
+      url = await putUpload(buffer, key, mime);
+      storage = "s3";
+    } catch {
+      // A bad bucket must not block the feature. Keep the bytes in Postgres.
+      storage = "database";
+      url = `/api/uploads/${id}?kind=${kind}&ext=${safeExt}`;
+    }
+  }
+
+  if (storage === "database") {
+    await run(
+      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, created_at, file_bytes)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      ownerId,
+      kind,
+      mime,
+      file.size,
+      new Date().toISOString(),
+      buffer,
+    );
+  }
+
+  return { id, url, mime, kind, bytes: file.size, storage };
+}
+
+export function uploadErrorMessage(error: unknown): { message: string; status: number } {
+  if (error instanceof UploadError) return { message: error.message, status: error.status };
+  return { message: error instanceof Error ? error.message : "The upload failed.", status: 400 };
+}

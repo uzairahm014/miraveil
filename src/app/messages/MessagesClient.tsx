@@ -23,6 +23,7 @@ import {
 import type { ChatMessage, ThreadMember, ThreadSummary } from "@/lib/community";
 import type { PublicUser } from "@/lib/types";
 import { apiJson, Avatar, timeAgo } from "@/app/community/format";
+import { uploadJson } from "@/lib/client-upload";
 
 type ThreadDetail = {
   id: string;
@@ -209,11 +210,8 @@ export default function MessagesClient({
     setBusy("upload");
     setError("");
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const data = await apiJson<{ url: string }>("/api/messages/upload", { method: "POST", body: form });
-      const kind = file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "image";
-      setAttachment({ url: data.url, name: file.name.slice(0, 80), kind });
+      const data = await uploadJson<{ url: string; kind: "image" | "video" | "audio" }>("/api/messages/upload", file);
+      setAttachment({ url: data.url, name: file.name.slice(0, 80), kind: data.kind });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload the attachment.");
     } finally {
@@ -587,7 +585,10 @@ export default function MessagesClient({
                     {busy === "send" ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                   </button>
                 </div>
-                <p className="mt-1.5 text-right text-[0.6rem] text-[#5f6074]">Enter sends. Shift+Enter adds a line.</p>
+                <p className="mt-1.5 flex flex-wrap justify-between gap-1 text-[0.6rem] text-[#5f6074]">
+                  <span>Images up to 2 MB · voice notes up to 5 MB · videos up to 8 MB</span>
+                  <span>Enter sends. Shift+Enter adds a line.</span>
+                </p>
               </div>
             </>
           ) : (
@@ -620,8 +621,10 @@ export default function MessagesClient({
 }
 
 function MessageBubble({ message, seen, onDelete }: { message: ChatMessage; seen: boolean; onDelete: () => void }) {
-  const isImage = /\.(jpg|jpeg|png|webp|gif)$/i.test(message.mediaUrl ?? "");
-  const isAudio = /\.(webm|ogg|m4a|mp3|wav)(\?|$)/i.test(message.mediaUrl ?? "");
+  const mediaUrl = message.mediaUrl ?? "";
+  const queryKind = /[?&]kind=(image|audio|video)(?:&|$)/i.exec(mediaUrl)?.[1]?.toLowerCase();
+  const isImage = queryKind === "image" || /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(mediaUrl);
+  const isAudio = queryKind === "audio" || (queryKind !== "video" && /\.(webm|ogg|m4a|mp3|wav)(\?|$)/i.test(mediaUrl));
   const voiceMarker = message.body.startsWith("[[voice]]");
   const stickerMarker = message.body.startsWith("[[sticker]]");
   // Markers only change the rendering when the attachment and length agree.

@@ -113,7 +113,7 @@ textarea {
 .wallpaper-layer {
   position: fixed;
   inset: 0;
-  z-index: -3;
+  z-index: -1;
   background-image: var(--t-wallpaper);
   background-size: cover;
   background-position: center;

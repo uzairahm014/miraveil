@@ -8,6 +8,7 @@ import type { FeedPost, ProfileData } from "@/lib/community";
 import type { PublicUser } from "@/lib/types";
 import PostCard from "@/app/community/PostCard";
 import { ACHIEVEMENTS, apiJson, Avatar, BodyText, formatDate, timeAgo } from "@/app/community/format";
+import { uploadJson } from "@/lib/client-upload";
 
 type AnimeHit = { id: number; title: string; cover: string | null; year: number | null };
 
@@ -353,11 +354,13 @@ function EditProfileModal({
   async function upload(kind: "avatar" | "banner", file: File) {
     setBusy("upload");
     setError("");
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Images up to 2 MB. Choose a smaller image.");
+      setBusy("idle");
+      return;
+    }
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("scope", kind);
-      const data = await apiJson<{ url: string }>("/api/community/upload", { method: "POST", body: form });
+      const data = await uploadJson<{ url: string }>("/api/community/upload", file, { scope: kind });
       if (kind === "avatar") setAvatarUrl(data.url);
       else setBannerUrl(data.url);
     } catch (err) {
@@ -415,7 +418,7 @@ function EditProfileModal({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="avatar-url">Avatar URL</label>
+              <label htmlFor="avatar-url">Avatar URL <span className="text-[0.62rem] text-[#61627a]">· images up to 2 MB</span></label>
               <input id="avatar-url" className="input mt-1" value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} placeholder="/uploads/avatars/…" />
               <input
                 type="file"
@@ -429,7 +432,7 @@ function EditProfileModal({
               />
             </div>
             <div>
-              <label htmlFor="banner-url">Banner URL</label>
+              <label htmlFor="banner-url">Banner URL <span className="text-[0.62rem] text-[#61627a]">· images up to 2 MB</span></label>
               <input id="banner-url" className="input mt-1" value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} placeholder="https://…" />
               <input
                 type="file"

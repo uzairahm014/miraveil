@@ -20,6 +20,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { THEME_PRESETS, useTheme } from "@/components/Providers";
+import { uploadFile } from "@/lib/client-upload";
 import type { PublicUser } from "@/lib/types";
 
 type Still = { id: string; title: string; thumb_url: string | null };
@@ -108,22 +109,28 @@ export default function SettingsClient({
       if (!user) message("Sign in to upload a theme background.");
       return;
     }
+    const video = file.type.startsWith("video/");
+    if (file.size > (video ? 8 : 2) * 1024 * 1024) {
+      message(video ? "Videos up to 8 MB." : "Images up to 2 MB.");
+      return;
+    }
     setBusy(true);
     try {
-      const data = new FormData();
-      data.append("file", file);
-      const res = await fetch("/api/wallpapers/upload", { method: "POST", body: data });
+      const image = file.type.startsWith("image/");
+      const res = await uploadFile(image ? "/api/theme/upload" : "/api/wallpapers/upload", file);
       const json = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        kind?: string;
         item?: { kind?: string; thumb?: string | null; video?: string | null };
         error?: string;
       };
-      const url = json.item?.kind === "live" ? json.item.video : json.item?.thumb;
+      const url = image ? json.url : json.item?.kind === "live" ? json.item.video : json.item?.thumb;
       if (!res.ok || !url) {
         message(json.error ?? "The upload failed.");
         return;
       }
-      setTheme({ ...theme, wallpaper: url, wallpaperKind: json.item?.kind === "live" ? "video" : "image" });
-      message("Background applied. The file is saved in your uploads.");
+      setTheme({ ...theme, wallpaper: url, wallpaperKind: image ? "image" : "video" });
+      message(image ? "Theme image applied and saved to your account." : "Live wallpaper uploaded and applied.");
     } catch {
       message("Network error during upload.");
     } finally {
@@ -141,7 +148,16 @@ export default function SettingsClient({
       const res = await fetch(theme.wallpaper);
       if (!res.ok) throw new Error("Could not read the wallpaper file.");
       const buffer = new Uint8Array(await res.arrayBuffer());
-      const ext = theme.wallpaperKind === "video" ? (theme.wallpaper.split(".").pop() || "mp4") : (theme.wallpaper.split(".").pop() || "jpg");
+      const fromUrl = (() => {
+        try {
+          const parsed = new URL(theme.wallpaper, window.location.origin);
+          return parsed.searchParams.get("ext")?.replace(/[^a-z0-9]/gi, "") ?? "";
+        } catch {
+          return "";
+        }
+      })();
+      const fromPath = theme.wallpaper.split("?")[0].split(".").pop()?.replace(/[^a-z0-9]/gi, "") ?? "";
+      const ext = fromUrl || fromPath || (theme.wallpaperKind === "video" ? "mp4" : "jpg");
       const entries: Record<string, Uint8Array> = {
         [`wallpaper.${ext}`]: buffer,
         "apply-wallpaper.ps1": strToU8(psScript(ext, theme.accent)),
@@ -294,8 +310,9 @@ export default function SettingsClient({
           </section>
 
           <section className="panel p-5">
-            <p className="eyebrow">Background wallpaper</p>
+            <p className="eyebrow">Theme and wallpaper</p>
             <h2 className="display mt-1 text-2xl">Set the scene</h2>
+            <p className="mt-1 text-[0.68rem] text-[#8b8b9e]">Upload a still as your account theme, or a short video as a live wallpaper.</p>
             <div className="mt-4 grid grid-cols-3 gap-2">
               {stills.map((still) => (
                 <button
@@ -375,7 +392,7 @@ export default function SettingsClient({
 
             <div className="mt-3 flex flex-wrap gap-2">
               <label className="btn btn-sm cursor-pointer">
-                {busy ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Upload image or video
+                {busy ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Upload theme image or live wallpaper
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
@@ -393,6 +410,8 @@ export default function SettingsClient({
                 Clear
               </button>
             </div>
+
+            <p className="mt-2 text-[0.66rem] text-[#61627a]">Images up to 2 MB · live videos up to 8 MB. Files are stored in the Miraveil database.</p>
 
             <label className="mt-4 block">
               <span className="flex items-center justify-between text-[0.68rem]">
@@ -550,8 +569,8 @@ export default function SettingsClient({
           <section className="panel p-5 lg:col-span-2">
             <p className="eyebrow">Limits worth knowing</p>
             <p className="mt-2 text-[0.76rem] leading-relaxed text-[#8b8b9e]">
-              Accounts, sessions, posts, messages and the member counter are stored in hosted Postgres. Uploaded files still
-              use the local instance and need S3_BUCKET and S3_PUBLIC_URL to survive a serverless restart. AI API keys are encrypted at rest,
+              Accounts, sessions, posts, messages, the member counter and uploaded files are stored in hosted Postgres. If
+              S3 keys are configured, new files go to S3 instead; no external key is needed for uploads. AI API keys are encrypted at rest,
               but the server operator can still access the application secret. Do not connect an endpoint you do not trust.
             </p>
           </section>

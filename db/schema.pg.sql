@@ -279,6 +279,33 @@ CREATE TABLE IF NOT EXISTS themes (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video')),
+  mime_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+  created_at TEXT NOT NULL,
+  file_bytes BYTEA NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS uploads_owner_idx ON uploads (owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS upload_chunks (
+  upload_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  chunk_count INTEGER NOT NULL,
+  mime_type TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  total_bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  PRIMARY KEY (upload_id, chunk_index)
+);
+
+CREATE INDEX IF NOT EXISTS upload_chunks_owner_idx ON upload_chunks (owner_id, created_at);
+
 CREATE TABLE IF NOT EXISTS ai_connections (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -43,7 +43,8 @@ export async function POST(request: Request) {
       return Response.json({ error: "Upload the media through Miraveil first." }, { status: 400 });
     }
     if (kind === "video" || kind === "edit") {
-      if (!mediaUrl || !/\.(mp4|webm|mov)$/i.test(mediaUrl)) {
+      const videoMedia = /[?&]kind=video(?:&|$)/i.test(String(mediaUrl ?? "")) || /\.(mp4|webm|mov)(?:\?|$)/i.test(String(mediaUrl ?? ""));
+      if (!mediaUrl || !videoMedia) {
         return Response.json({ error: "An edit needs an MP4, WebM or MOV video." }, { status: 400 });
       }
     }

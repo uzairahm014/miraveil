@@ -152,7 +152,7 @@ export default function PostCard({
 
   const roots = comments.filter((comment) => !comment.parentId);
   const repliesFor = (id: string) => comments.filter((comment) => comment.parentId === id);
-  const mediaIsVideo = /\.(mp4|webm|mov)(\?|$)/i.test(post.mediaUrl ?? "");
+  const mediaIsVideo = /[?&]kind=video(?:&|$)/i.test(post.mediaUrl ?? "") || /\.(mp4|webm|mov)(\?|$)/i.test(post.mediaUrl ?? "");
 
   return (
     <article className="panel p-4 sm:p-5">

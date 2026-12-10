@@ -55,7 +55,7 @@ function pool(): Pool {
 
 export type Row = Record<string, unknown>;
 
-const SCHEMA_VERSION = "3";
+const SCHEMA_VERSION = "5";
 
 async function applySchema(client: PoolClient) {
   const schemaPath = path.join(process.cwd(), "db", "schema.pg.sql");

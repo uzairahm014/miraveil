@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2, LockKeyhole, Mail, AtSign, UserRound } from "lucide-react";
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
-  const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/";
   const [busy, setBusy] = useState(false);
@@ -33,8 +32,9 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
         setError(data.error ?? "That did not work. Try again.");
         return;
       }
-      router.push(next);
-      router.refresh();
+      // A full navigation makes the server-rendered account theme and avatar load
+      // immediately after sign-in instead of waiting for the next hard reload.
+      window.location.assign(next);
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {

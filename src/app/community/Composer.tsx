@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, Send, X } from "lucide-react";
 import type { FeedPost } from "@/lib/community";
 import type { PublicUser } from "@/lib/types";
 import { apiJson, Avatar } from "./format";
+import { uploadJson } from "@/lib/client-upload";
 
 export default function Composer({
   viewer,
@@ -34,6 +35,12 @@ export default function Composer({
       setFile(null);
       return;
     }
+    const limit = next.type.startsWith("video") ? 8 * 1024 * 1024 : 2 * 1024 * 1024;
+    if (next.size > limit) {
+      setError(next.type.startsWith("video") ? "Videos up to 8 MB." : "Images up to 2 MB.");
+      setFile(null);
+      return;
+    }
     setPreview({ url: URL.createObjectURL(next), kind: next.type.startsWith("video") ? "video" : "image" });
   }
 
@@ -51,10 +58,7 @@ export default function Composer({
     try {
       let mediaUrl: string | null = null;
       if (file) {
-        const form = new FormData();
-        form.append("file", file);
-        form.append("scope", "post");
-        const uploaded = await apiJson<{ url: string }>("/api/community/upload", { method: "POST", body: form });
+        const uploaded = await uploadJson<{ url: string }>("/api/community/upload", file, { scope: "post" });
         mediaUrl = uploaded.url;
       }
       setBusy("publish");
@@ -182,7 +186,8 @@ export default function Composer({
             </button>
           </div>
           <p className="mt-2 text-[0.66rem] text-[#5f6074]">
-            A published post earns 10 points, subject to the shared 60-point daily cap. Self-likes earn nothing.
+            Images up to 2 MB · videos up to 8 MB. A published post earns 10 points, subject to the shared 60-point daily cap.
+            Self-likes earn nothing.
           </p>
         </div>
       </div>
