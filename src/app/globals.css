@@ -633,3 +633,9 @@ input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-accent) 35%, transparent);
   cursor: pointer;
 }
+
+/* Utility safety: unlayered component display rules must not override the
+   responsive hide utilities used by the shell and drawers. */
+@media (min-width: 1024px) {
+  .lg\:hidden { display: none !important; }
+}

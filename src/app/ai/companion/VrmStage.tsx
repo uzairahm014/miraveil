@@ -338,6 +338,7 @@ export default function VrmStage({
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const bodyMaterials: { material: THREE.MeshStandardMaterial; map: THREE.Texture | null; color: THREE.Color }[] = [];
+    const baseHairMaterials: { material: THREE.MeshStandardMaterial; opacity: number; transparent: boolean; depthWrite: boolean; colorWrite: boolean }[] = [];
     const shoeGroups = new Map<THREE.Mesh, { groups: { start: number; count: number; materialIndex?: number }[]; indices: number[] }>();
     const garmentRoot = new THREE.Group();
     garmentRoot.name = "garment-root";
@@ -349,7 +350,7 @@ export default function VrmStage({
       if (disposed) return;
       sleepBlanket = gltf.scene;
       sleepBlanket.visible = false;
-      sleepBlanket.position.set(1.55, 0.55, -0.1);
+      sleepBlanket.position.set(1.55, 0.55, -0.25);
       scene.add(sleepBlanket);
     });
     const loadGarment = (key: string, url: string) => {
@@ -391,7 +392,7 @@ export default function VrmStage({
     const legCovers = new THREE.Group();
     const legCoverMaterial = new THREE.MeshStandardMaterial({ color: "#f2d6c8", roughness: 0.85 });
     for (const side of [-1, 1]) {
-      const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.5, 16), legCoverMaterial);
+      const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.5, 16), legCoverMaterial);
       cover.position.set(side * 0.1, 0.3, 0);
       legCovers.add(cover);
     }
@@ -1105,6 +1106,10 @@ export default function VrmStage({
               if (part) {
                 baseMaterials.push({ material, part });
                 if (!meshPart) meshPart = part;
+                if (part === "hair" && !baseHairMaterials.some((entry) => entry.material === material)) {
+                  const hairMat = material as THREE.MeshStandardMaterial;
+                  baseHairMaterials.push({ material: hairMat, opacity: hairMat.opacity, transparent: hairMat.transparent, depthWrite: hairMat.depthWrite, colorWrite: hairMat.colorWrite });
+                }
               }
             }
             if (meshPart) baseWardrobe.push({ mesh: object, part: meshPart });
@@ -1385,6 +1390,13 @@ export default function VrmStage({
             (entry.part === "bottoms" && !hideBaseBottom) ||
             (entry.part === "shoes" && !hideBaseShoes);
           entry.mesh.visible = sleeping || natural;
+        }
+        for (const entry of baseHairMaterials) {
+          entry.material.opacity = hideBaseHair ? 0 : entry.opacity;
+          entry.material.transparent = hideBaseHair ? true : entry.transparent;
+          entry.material.depthWrite = hideBaseHair ? false : entry.depthWrite;
+          entry.material.colorWrite = hideBaseHair ? false : entry.colorWrite;
+          entry.material.needsUpdate = true;
         }
         if (hideBaseHair) {
           vrm.scene.traverse((object) => {

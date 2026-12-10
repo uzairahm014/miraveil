@@ -306,23 +306,26 @@ def build_hoodie(mat):
     torso = copy_skin("hoodie_torso", lambda p: 0.88 <= p.z <= 1.13 and abs(p.x) < 0.18, 0.01)
     sleeves = []
     for side in (-1, 1):
-        sleeves.append(copy_skin(f"hoodie_sleeve_{side}", lambda p, s=side: 0.18 <= abs(p.x) <= 0.55 and 1.06 <= p.z <= 1.13 and p.x * s > 0, 0.008))
+        sleeves.append(copy_skin(f"hoodie_sleeve_{side}", lambda p, s=side: 0.18 <= abs(p.x) <= 0.5 and 0.96 <= p.z <= 1.13 and p.x * s > 0, 0.008))
     hood = half_dome("hoodie_hood", (0, -0.09, 1.12), (0.17, 0.14, 0.15))
-    pocket = box("hoodie_pocket", (0, 0.14, 0.9), (0.24, 0.035, 0.13), 0.02)
+    pocket = copy_skin("hoodie_pocket", lambda p: 0.84 <= p.z <= 0.98 and abs(p.x) < 0.15 and p.y > 0.04, 0.018)
+    lip = box("hoodie_pocket_lip", (0, 0.165, 0.965), (0.012, 0.008, 0.02), 0.004)
     under = copy_skin("hoodie_under", lambda p: 0.88 <= p.z <= 1.13 and abs(p.x) < 0.55, 0.002, TOPS_INDEX)
     fit_to_body(under)
-    parts = [torso, under] + sleeves + [hood, pocket ]
-    parts.append(torus("hoodie_hem", 0.17, 0.018, (0, 0, 0.88), segments=40))
+    parts = [torso, under, pocket, lip] + sleeves + [hood]
+    for i in range(7):
+        x = -0.12 + i * 0.04
+        parts.append(box(f"hoodie_rib_{i}", (x, 0.155, 0.885), (0.004, 0.006, 0.03), 0.002))
     return finish(join(parts, "top-hoodie"), mat, 0.003, 1)
 
 
 def build_jeans(mat):
-    legs = copy_skin("jeans_legs", lambda p: 0.08 <= p.z <= 0.88 and abs(p.x) < 0.2, 0.02)
+    legs = copy_skin("jeans_legs", lambda p: 0.24 <= p.z <= 0.88 and abs(p.x) < 0.2, 0.02)
     under = copy_skin("jeans_under", lambda p: 0.78 <= p.z <= 0.88 and abs(p.x) < 0.2, 0.002, TOPS_INDEX)
     fit_to_body(under)
     parts = [legs, under, torus("jeans_waist", 0.17, 0.018, (0, 0, 0.88), segments=40), box("jeans_fly", (0, 0.14, 0.76), (0.008, 0.012, 0.24), 0.002)]
     for side in (-1, 1):
-        parts.append(torus(f"jeans_ankle_{side}", 0.07, 0.01, (side * 0.04, 0, 0.1), segments=24, minor_segments=6))
+        parts.append(torus(f"jeans_ankle_{side}", 0.07, 0.01, (side * 0.04, 0, 0.24), segments=24, minor_segments=6))
         parts.append(box(f"jeans_seam_{side}", (side * 0.075, -0.05, 0.45), (0.006, 0.008, 0.7), 0.001))
     return finish(join(parts, "bottom-jeans"), mat, 0.003, 1)
 
@@ -338,78 +341,76 @@ def build_sneakers(mat):
     feet = copy_skin("sneaker_feet", lambda p: p.z <= 0.16, 0.005)
     parts = [feet]
     for side in (-1, 1):
-        parts.append(box(f"sneaker_sole_{side}", (side * 0.04, 0.02, 0.025), (0.1, 0.24, 0.05), 0.015))
-        parts.append(sphere(f"sneaker_toe_{side}", (side * 0.04, 0.1, 0.07), (0.06, 0.08, 0.05)))
-        parts.append(box(f"sneaker_heel_{side}", (side * 0.04, -0.06, 0.07), (0.09, 0.07, 0.09), 0.015))
-    return finish(join(parts, "shoes-sneakers"), mat, 0.003, 1)
+        parts.append(box(f"sneaker_sole_{side}", (side * 0.04, 0.03, 0.005), (0.125, 0.28, 0.05), 0.012))
+        parts.append(box(f"sneaker_toe_{side}", (side * 0.04, 0.16, 0.065), (0.115, 0.09, 0.07), 0.025))
+        parts.append(box(f"sneaker_heel_{side}", (side * 0.04, -0.11, 0.075), (0.11, 0.08, 0.11), 0.022))
+        parts.append(torus(f"sneaker_collar_{side}", 0.055, 0.012, (side * 0.04, -0.01, 0.245), segments=24, minor_segments=6))
+    obj = finish(join(parts, "shoes-sneakers"), mat, 0.003, 1)
+    sole = material("Sneaker sole", None, 0.7, (0.18, 0.2, 0.24, 1))
+    obj.data.materials.append(sole)
+    for poly in obj.data.polygons:
+        if poly.center.z < 0.055:
+            poly.material_index = 1
+    return obj
 
 
 def build_hair(mat):
     add_collision()
     scalp = copy_skin("hair_scalp", lambda p: p.z >= 1.22 and p.y < 0.02, 0.004)
-    parts = [scalp, sphere("hair_crown", (0, 0, 1.34), (0.12, 0.12, 0.1)),
-             box("hair_side_l", (-0.14, 0.08, 1.18), (0.04, 0.06, 0.18)),
-             box("hair_side_r", (0.14, 0.08, 1.18), (0.04, 0.06, 0.18))]
-    for name, x0, x1, y0, y1, z0, z1 in [
-        ("hair_back", -0.11, 0.11, -0.12, -0.07, 1.28, 1.0),
-    ]:
-        verts = []
-        faces = []
-        rows, cols = 10, 6
-        for i in range(rows):
-            t = i / (rows - 1)
-            z = z0 + (z1 - z0) * t
-            y = y0 + (y1 - y0) * t
-            for j in range(cols):
-                u = j / (cols - 1)
-                x = x0 + (x1 - x0) * u
-                verts.append((x, y + 0.02 * math.sin(t * 5 + u * 3), z))
-        for i in range(rows - 1):
-            for j in range(cols - 1):
-                a = i * cols + j
-                faces.append((a, a + 1, a + cols + 1, a + cols))
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(verts, [], faces)
-        mesh.update()
-        panel = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(panel)
-        group = panel.vertex_groups.new(name="pin")
-        group.add(list(range(cols)), 1.0, "REPLACE")
-        mod = panel.modifiers.new("Cloth", "CLOTH")
-        mod.settings.quality = 5
-        mod.settings.mass = 0.25
-        mod.settings.vertex_group_mass = "pin"
-        mod.settings.pin_stiffness = 1.0
-        activate(panel)
-        bpy.context.scene.frame_start = 1
-        bpy.context.scene.frame_end = 35
-        for frame in range(1, 36):
-            bpy.context.scene.frame_set(frame)
-        bpy.context.scene.frame_set(35)
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-        panel.vertex_groups.remove(panel.vertex_groups["pin"])
-        parts.append(panel)
-    for i in range(5):
-        x = -0.1 + i * 0.05
-        end = 1.2 - abs(x) * 0.3
-        parts.append(strand(f"fringe_{i}", [(x, 0.1, 1.3), (x * 1.1, 0.13, 1.27), (x * 1.15, 0.12, end)], 0.009))
-    for side in (-1, 1):
-        parts.append(strand(f"side_{side}", [(side * 0.1, 0.06, 1.28), (side * 0.14, 0.07, 1.18), (side * 0.13, 0.04, 1.06)], 0.01))
-    return finish(join(parts, "hair-long"), mat, 0.002, 1)
-
-
-def build_blanket():
-    proxy = sphere("blanket_body", (0, 0, 0.55), (0.22, 0.72, 0.18))
-    col = proxy.modifiers.new("Collision", "COLLISION")
-    col.settings.thickness_outer = 0.01
+    crown = sphere("hair_crown", (0, 0, 1.345), (0.115, 0.115, 0.09))
+    # One long back sheet from the crown to mid-back.
+    rows, cols = 7, 9
     verts = []
     faces = []
-    rows, cols = 24, 20
     for i in range(rows):
-        y = -0.85 + 1.7 * i / (rows - 1)
+        t = i / (rows - 1)
+        z = 1.28 - 0.40 * t
+        width = 0.13 + 0.04 * math.sin(math.pi * t)
         for j in range(cols):
-            x = -0.5 + 1.0 * j / (cols - 1)
-            verts.append((x, y, 0.8))
+            u = j / (cols - 1)
+            x = -width + 2 * width * u
+            y = -0.10 - 0.04 * t + 0.02 * math.sin(u * math.pi)
+            verts.append((x, y, z))
+    for i in range(rows - 1):
+        for j in range(cols - 1):
+            a = i * cols + j
+            faces.append((a, a + 1, a + cols + 1, a + cols))
+    mesh = bpy.data.meshes.new("hair_back")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    back = bpy.data.objects.new("hair_back", mesh)
+    bpy.context.collection.objects.link(back)
+    solid = back.modifiers.new("Solidify", "SOLIDIFY")
+    solid.thickness = 0.012
+    activate(back)
+    bpy.ops.object.modifier_apply(modifier=solid.name)
+    parts = [scalp, crown, back]
+    return finish(join(parts, "hair-long"), mat, 0.002, 1)
+
+def build_blanket():
+    # A shaped cover based on the lying body: narrow at the chest, wide at
+    # the hips, narrow at the ankles, then a little past the feet.
+    rows, cols = 28, 18
+    keys = [(0.0, 0.14), (0.1, 0.17), (0.3, 0.19), (0.55, 0.2), (0.8, 0.19), (1.0, 0.16)]
+    def width_at(t):
+        for i in range(len(keys) - 1):
+            a, b = keys[i], keys[i + 1]
+            if a[0] <= t <= b[0]:
+                u = (t - a[0]) / (b[0] - a[0])
+                return a[1] + (b[1] - a[1]) * u
+        return keys[-1][1]
+    verts = []
+    faces = []
+    for i in range(rows):
+        t = i / (rows - 1)
+        y = -1.28 + 1.78 * t
+        width = width_at(t) + 0.02
+        for j in range(cols):
+            u = j / (cols - 1)
+            x = -width + 2 * width * u
+            z = 0.25 + 0.075 * (1 - (x / width) ** 2) - 0.018 * math.exp(-((x / 0.04) ** 2))
+            z += 0.006 * math.sin(t * 7 + u * 2)
+            verts.append((x, y, z))
     for i in range(rows - 1):
         for j in range(cols - 1):
             a = i * cols + j
@@ -419,19 +420,15 @@ def build_blanket():
     mesh.update()
     obj = bpy.data.objects.new("sleep-blanket", mesh)
     bpy.context.collection.objects.link(obj)
-    mod = obj.modifiers.new("Cloth", "CLOTH")
-    mod.settings.quality = 6
-    mod.settings.mass = 0.4
+    solid = obj.modifiers.new("Solidify", "SOLIDIFY")
+    solid.thickness = 0.014
     activate(obj)
-    bpy.context.scene.frame_start = 1
-    bpy.context.scene.frame_end = 50
-    for frame in range(1, 51):
-        bpy.context.scene.frame_set(frame)
-    bpy.context.scene.frame_set(50)
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    obj.location.z = -0.55
-    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+    bpy.ops.object.modifier_apply(modifier=solid.name)
+    fold = box("blanket_fold", (0, -1.24, 0.315), (0.44, 0.14, 0.045), 0.018)
+    crease = strand("blanket_crease", [(0, -1.2, 0.245), (0, -0.4, 0.238), (0, 0.3, 0.235), (0, 0.48, 0.235)], 0.005)
+    obj = join([obj, fold, crease], "sleep-blanket")
     mat = material("Sleep blanket", None, 0.95, (0.42, 0.28, 0.55, 1))
+    obj.data.materials.clear()
     obj.data.materials.append(mat)
     bpy.ops.object.shade_smooth()
     bpy.ops.object.select_all(action="DESELECT")
@@ -440,7 +437,6 @@ def build_blanket():
     path = os.path.join(OUT, "sleep-blanket.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True)
     print("EXPORTED sleep-blanket", len(obj.data.polygons), os.path.getsize(path))
-
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -452,7 +448,7 @@ def main():
         "jeans": material("Denim", image("fabric-denim.png"), 0.9),
         "skirt": material("Skirt", image("fabric-skirt.png"), 0.8),
         "sneakers": material("Sneakers", image("fabric-sneakers.png"), 0.7),
-        "hair": material("Hair", image("fabric-hair.png"), 0.55),
+        "hair": material("Hair", None, 0.55, (0.20, 0.12, 0.10, 1)),
     }
     builders = [
         ("top-tee", lambda: build_tee(mats["tee"])),
