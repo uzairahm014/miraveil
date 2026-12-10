@@ -683,38 +683,6 @@ export default function VrmStage({
     );
     pillow.position.set(1.55, 0.54, -1.68);
     fixedFurniture.add(pillow);
-    const blanketGeometry = new THREE.PlaneGeometry(1.25, 1.4, 16, 22);
-    blanketGeometry.rotateX(-Math.PI / 2);
-    const blanketPositions = blanketGeometry.attributes.position;
-    for (let index = 0; index < blanketPositions.count; index++) {
-      const x = blanketPositions.getX(index);
-      const z = blanketPositions.getZ(index);
-      // A soft drape over the body: an arch across the chest, sides that
-      // fall to the mattress, a raised fold at the waist and a tuck at the feet.
-      const arch = Math.max(0, 1 - Math.pow(x / 0.38, 2)) * 0.06;
-      const sideDrop = Math.max(0, Math.abs(x) - 0.38) * 0.2;
-      const waistFold = Math.exp(-Math.pow((z + 0.35) / 0.11, 2)) * 0.035;
-      const footTuck = Math.max(0, z - 0.55) * 0.04;
-      blanketPositions.setY(
-        index,
-        0.012 +
-          arch -
-          sideDrop +
-          waistFold -
-          footTuck +
-          Math.sin(z * 5.2) * 0.012 +
-          Math.cos(x * 8.5) * 0.008,
-      );
-    }
-    blanketGeometry.computeVertexNormals();
-    const blanket = new THREE.Mesh(
-      blanketGeometry,
-      new THREE.MeshStandardMaterial({ color: 0x7c5f9e, roughness: 0.98, side: THREE.DoubleSide }),
-    );
-    blanket.position.set(1.55, 0.52, 0.0);
-    blanket.name = "fixed-blanket";
-    fixedFurniture.add(blanket);
-
     // A chair and a small table give the sit and eat states a real place to
     // happen. They sit near the centre so the character stays in frame.
     const chairMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2a4d, roughness: 0.75 });
@@ -1205,7 +1173,6 @@ export default function VrmStage({
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     let baseCaptured = false;
     let forcedSent = false;
-    let blanketHome: { x: number; y: number; z: number; rx: number } | null = null;
     let baseX = 0;
     let baseY = 0;
     let baseZ = 0;
@@ -1539,26 +1506,6 @@ export default function VrmStage({
 
         if (sleepBlanket) sleepBlanket.visible = sleeping;
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
-        const bedBlanket = room.getObjectByName("fixed-blanket") as THREE.Mesh | null;
-        if (bedBlanket) {
-          bedBlanket.visible = false;
-          if (!blanketHome) {
-            blanketHome = { x: bedBlanket.position.x, y: bedBlanket.position.y, z: bedBlanket.position.z, rx: bedBlanket.rotation.x };
-          }
-          const blanketX = sleeping ? 1.55 : blanketHome.x;
-          const blanketY = sleeping ? 0.78 : blanketHome.y;
-          // Her head rests at the pillow (z -1.68). The blanket starts below it
-          // and covers the torso and legs, instead of only the foot end.
-          const blanketZ = sleeping ? -0.1 : blanketHome.z;
-          bedBlanket.position.x = THREE.MathUtils.lerp(bedBlanket.position.x, blanketX, 0.06);
-          bedBlanket.position.y = THREE.MathUtils.lerp(bedBlanket.position.y, blanketY, 0.06);
-          bedBlanket.position.z = THREE.MathUtils.lerp(bedBlanket.position.z, blanketZ, 0.06);
-          bedBlanket.rotation.x = THREE.MathUtils.lerp(bedBlanket.rotation.x, sleeping ? 0 : blanketHome.rx, 0.06);
-          bedBlanket.scale.z = THREE.MathUtils.lerp(bedBlanket.scale.z, sleeping ? 1.02 : 1, 0.06);
-          bedBlanket.scale.x = THREE.MathUtils.lerp(bedBlanket.scale.x, sleeping ? 0.96 : 1, 0.06);
-          bedBlanket.scale.y = THREE.MathUtils.lerp(bedBlanket.scale.y, sleeping ? 1 : 1, 0.06);
-        }
-
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
         const focusX = sleeping ? 1.55 : atWindow ? 0.8 : 0;

@@ -52,12 +52,12 @@ const GARMENT_SHOP: { kind: "top" | "bottom" | "dress" | "shoes" | "hair"; id: s
   { kind: "top", id: "jacket", label: "Cropped jacket (rough)", slot: "Top" },
   { kind: "bottom", id: "jeans", label: "Jeans", slot: "Bottom" },
   { kind: "bottom", id: "skirt", label: "Pleated skirt", slot: "Bottom" },
-  { kind: "dress", id: "dress", label: "Soft dress (rough)", slot: "Dress" },
+  { kind: "dress", id: "dress", label: "Soft dress", slot: "Dress" },
   { kind: "shoes", id: "sneakers", label: "Sneakers", slot: "Shoes" },
   { kind: "shoes", id: "boots", label: "Lace boots (rough)", slot: "Shoes" },
   { kind: "hair", id: "long", label: "Long hair", slot: "Hair" },
-  { kind: "hair", id: "bob", label: "Short bob (rough)", slot: "Hair" },
-  { kind: "hair", id: "twin", label: "Twin tails (rough)", slot: "Hair" },
+  { kind: "hair", id: "bob", label: "Short bob", slot: "Hair" },
+  { kind: "hair", id: "twin", label: "Twin tails", slot: "Hair" },
 ];
 
 const IDLE_QUESTIONS = [
