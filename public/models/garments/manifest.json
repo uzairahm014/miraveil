@@ -16,16 +16,16 @@
   {
     "name": "top-jacket",
     "file": "/models/garments/top-jacket.glb",
-    "polygons": 19211,
-    "vertices": 20145,
-    "bytes": 1460352
+    "polygons": 21546,
+    "vertices": 22297,
+    "bytes": 1629196
   },
   {
     "name": "bottom-jeans",
     "file": "/models/garments/bottom-jeans.glb",
-    "polygons": 11354,
-    "vertices": 11943,
-    "bytes": 924660
+    "polygons": 11298,
+    "vertices": 11742,
+    "bytes": 909844
   },
   {
     "name": "bottom-skirt",
@@ -51,9 +51,9 @@
   {
     "name": "shoes-boots",
     "file": "/models/garments/shoes-boots.glb",
-    "polygons": 12646,
-    "vertices": 13712,
-    "bytes": 1029596
+    "polygons": 13708,
+    "vertices": 14354,
+    "bytes": 1066684
   },
   {
     "name": "hair-long",
@@ -79,29 +79,29 @@
   {
     "name": "top-cardigan",
     "file": "/models/garments/top-cardigan.glb",
-    "polygons": 20400,
-    "vertices": 21284,
-    "bytes": 1503552
+    "polygons": 22668,
+    "vertices": 23429,
+    "bytes": 1673464
   },
   {
     "name": "bottom-cargo",
     "file": "/models/garments/bottom-cargo.glb",
-    "polygons": 12135,
-    "vertices": 12716,
-    "bytes": 968356
+    "polygons": 12580,
+    "vertices": 13046,
+    "bytes": 1000160
   },
   {
     "name": "dress-slip",
     "file": "/models/garments/dress-slip.glb",
-    "polygons": 23829,
-    "vertices": 24968,
-    "bytes": 1754996
+    "polygons": 23023,
+    "vertices": 23899,
+    "bytes": 1690304
   },
   {
     "name": "shoes-loafers",
     "file": "/models/garments/shoes-loafers.glb",
-    "polygons": 7808,
-    "vertices": 8422,
-    "bytes": 687308
+    "polygons": 9196,
+    "vertices": 9778,
+    "bytes": 783316
   }
 ]
