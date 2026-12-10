@@ -8,7 +8,7 @@ const binType = source.toString("utf8", binHeader + 4, binHeader + 8);
 const bin = source.subarray(binHeader + 8, binHeader + 8 + binLength);
 for (const material of json.materials ?? []) {
   material.name = "Cargo twill";
-  material.pbrMetallicRoughness = { baseColorFactor: [0.42, 0.35, 0.27, 1], metallicFactor: 0, roughnessFactor: 0.86 };
+  material.pbrMetallicRoughness = { baseColorFactor: [0.16, 0.12, 0.08, 1], metallicFactor: 0, roughnessFactor: 0.92 };
   delete material.normalTexture;
   delete material.occlusionTexture;
 }

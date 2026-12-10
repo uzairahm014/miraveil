@@ -1,11 +1,10 @@
-"""Rebuild the jacket and lace boots, then add four body-copy outfits.
+"""Rebuild the jacket, trousers, slip and lace boots from fitted body shells.
 
 Run:
   "/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --python scripts/make_deluxe_garments.py
 
-Every garment starts from Vivi's body surface, so the weights come from the
-body that will wear it. The jacket and boots use the same method. Secondary
-materials are painted on copied surface faces; no floating boxes are added.
+The body is Vivi's VRM. Each garment is either a copy of the body surface or a
+smooth loft fitted to the body. No flat chest board and no floating rings.
 """
 
 import bpy
@@ -32,16 +31,8 @@ def mat(name, file, roughness=0.8, color=(1, 1, 1, 1)):
     return base.material(name, image, roughness, color)
 
 
-def solidify_copy(name, predicate, offset=0.012, material_index=None):
-    return base.copy_skin(name, predicate, offset, material_index)
-
-
-def paint(obj, material, predicate):
-    base.add_surface_material(obj, material, predicate)
-
-
-def loft(name, rings, segments=32):
-    """A closed, smooth body-fitted tube for the underlayer of a garment."""
+def loft(name, rings, segments=32, caps=True):
+    """A smooth body-fitted tube. Caps are optional for open skirts."""
     verts = []
     faces = []
     for z, rx, ry, cx, cy in rings:
@@ -55,9 +46,10 @@ def loft(name, rings, segments=32):
             c = (row + 1) * segments + (i + 1) % segments
             d = (row + 1) * segments + i
             faces.append((a, b, c, d))
-    faces.append(tuple(range(segments - 1, -1, -1)))
-    base = (len(rings) - 1) * segments
-    faces.append(tuple(base + i for i in range(segments)))
+    if caps:
+        faces.append(tuple(range(segments - 1, -1, -1)))
+        start = (len(rings) - 1) * segments
+        faces.append(tuple(start + i for i in range(segments)))
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -66,13 +58,24 @@ def loft(name, rings, segments=32):
     return obj
 
 
-def copy_body(name, predicate, offset=0.012):
-    """Copy every body face in a region, not only the skin material.
+def band(name, z0, z1, rx, ry, cx=0, cy=0, segments=32):
+    return loft(name, [(z0, rx, ry, cx, cy), (z1, rx, ry, cx, cy)], segments, caps=False)
 
-    Vivi's body mesh stores the chest and hips in separate clothing material
-    groups. Copying only skin faces leaves holes. A full surface shell is still
-    a body copy: it keeps the body UVs and weights, and it closes the garment.
-    """
+
+def panel(name, loc, size, rotation=(0, 0, 0), bevel=0.004):
+    obj = base.box(name, loc, size, bevel)
+    obj.rotation_euler = rotation
+    base.activate(obj)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    return obj
+
+
+def copy_skin(name, predicate, offset=0.012):
+    return base.copy_skin(name, predicate, offset)
+
+
+def copy_body(name, predicate, offset=0.012):
+    """Copy every body face in a region, including the original shoe surface."""
     body = base.BODY
     selected = [poly for poly in body.data.polygons if predicate(poly.center)]
     vmap = {}
@@ -114,107 +117,135 @@ def copy_body(name, predicate, offset=0.012):
     return obj
 
 
+def paint(obj, material, predicate):
+    base.add_surface_material(obj, material, predicate)
+
+
 def build_jacket(mat_main):
-    torso = solidify_copy("jacket_torso", lambda p: 0.84 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.014)
-    under = loft(
-        "jacket_under",
-        [(0.84, 0.14, 0.11, 0, 0), (0.95, 0.15, 0.115, 0, 0), (1.05, 0.17, 0.13, 0, 0), (1.12, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],
-        segments=32,
+    # The torso is a smooth fitted shell, not a copied flat panel.
+    torso = loft(
+        "jacket_torso",
+        [
+            (0.84, 0.145, 0.105, 0, 0),
+            (0.90, 0.155, 0.115, 0, 0),
+            (1.00, 0.170, 0.128, 0, 0),
+            (1.08, 0.180, 0.138, 0, 0),
+            (1.13, 0.155, 0.125, 0, 0),
+        ],
+        segments=40,
     )
-    parts = [torso, under]
+    hem = band("jacket_hem", 0.835, 0.875, 0.150, 0.110, segments=40)
+    collar = band("jacket_collar", 1.125, 1.165, 0.105, 0.092, segments=32)
+    parts = [torso, hem, collar]
+    # Sleeves follow the real arms, from shoulder to wrist.
     for side in (-1, 1):
-        parts.append(solidify_copy(
+        parts.append(copy_body(
             f"jacket_sleeve_{side}",
-            lambda p, s=side: 0.18 <= abs(p.x) <= 0.44 and 0.96 <= p.z <= 1.14 and p.x * s > 0,
-            0.014,
+            lambda p, s=side: 0.18 <= abs(p.x) <= 0.49 and 0.96 <= p.z <= 1.14 and p.x * s > 0,
+            0.018,
         ))
+    # Two small angled lapels and a centre zip. These are details, not a board.
+    for side in (-1, 1):
+        parts.append(panel(
+            f"jacket_lapel_{side}",
+            (side * 0.065, 0.145, 1.025),
+            (0.105, 0.012, 0.205),
+            (0, side * 0.22, side * 0.10),
+            0.004,
+        ))
+    parts.append(panel("jacket_zip", (0, 0.152, 0.995), (0.012, 0.010, 0.265), (0, 0, 0), 0.002))
     obj = base.finish(base.join(parts, "top-jacket"), mat_main, 0.003, 1)
     trim = base.material("Jacket trim", None, 0.55, (0.08, 0.055, 0.075, 1))
     zip_mat = base.material("Jacket zipper", None, 0.32, (0.58, 0.6, 0.68, 1))
-    paint(obj, trim, lambda c: c.z <= 0.875 or c.z >= 1.135 or abs(c.x) > 0.4)
-    paint(obj, zip_mat, lambda c: c.z > 0.88 and abs(c.x) < 0.014)
+    paint(obj, trim, lambda c: c.z <= 0.88 or c.z >= 1.12 or abs(c.x) > 0.44)
+    paint(obj, trim, lambda c: c.y > 0.12 and 0.94 < c.z < 1.13 and abs(c.x) < 0.13)
+    paint(obj, zip_mat, lambda c: abs(c.x) < 0.016 and c.y > 0.12 and 0.86 < c.z < 1.13)
     return obj
 
 
 def build_cardigan(mat_main):
-    torso = solidify_copy("cardigan_torso", lambda p: 0.72 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.016)
-    under = loft(
-        "cardigan_under",
-        [(0.72, 0.14, 0.11, 0, 0), (0.82, 0.15, 0.115, 0, 0), (0.95, 0.16, 0.12, 0, 0), (1.08, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],
-        segments=32,
+    torso = loft(
+        "cardigan_torso",
+        [
+            (0.72, 0.145, 0.105, 0, 0),
+            (0.82, 0.155, 0.115, 0, 0),
+            (0.95, 0.165, 0.125, 0, 0),
+            (1.08, 0.180, 0.138, 0, 0),
+            (1.15, 0.155, 0.125, 0, 0),
+        ],
+        segments=40,
     )
-    parts = [torso, under]
+    hem = band("cardigan_hem", 0.715, 0.755, 0.150, 0.110, segments=40)
+    parts = [torso, hem]
     for side in (-1, 1):
-        parts.append(solidify_copy(
+        parts.append(copy_skin(
             f"cardigan_sleeve_{side}",
-            lambda p, s=side: 0.18 <= abs(p.x) <= 0.44 and 0.95 <= p.z <= 1.14 and p.x * s > 0,
+            lambda p, s=side: 0.18 <= abs(p.x) <= 0.49 and 0.95 <= p.z <= 1.14 and p.x * s > 0,
             0.016,
         ))
     obj = base.finish(base.join(parts, "top-cardigan"), mat_main, 0.003, 1)
     rib = base.material("Cardigan rib", None, 0.88, (0.12, 0.1, 0.16, 1))
     button = base.material("Cardigan buttons", None, 0.38, (0.78, 0.64, 0.43, 1))
-    paint(obj, rib, lambda c: c.z <= 0.76 or abs(c.x) > 0.4)
+    paint(obj, rib, lambda c: c.z <= 0.76 or abs(c.x) > 0.44)
     paint(obj, button, lambda c: abs(c.x) < 0.018 and 0.91 < c.z < 1.1)
     return obj
 
 
 def build_jeans(mat_main):
-    parts = []
-    for side in (-1, 1):
-        parts.append(loft(
-            f"jeans_leg_{side}",
-            [(0.16, 0.095, 0.1, side * 0.07, 0), (0.3, 0.1, 0.105, side * 0.07, 0), (0.5, 0.11, 0.115, side * 0.07, 0), (0.65, 0.12, 0.125, side * 0.07, 0), (0.85, 0.13, 0.135, side * 0.07, 0)],
-            segments=24,
-        ))
-    parts.append(loft(
-        "jeans_hip",
-        [(0.65, 0.14, 0.125, 0, 0), (0.78, 0.145, 0.13, 0, 0), (0.9, 0.135, 0.12, 0, 0)],
-        segments=24,
-    ))
-    obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
+    # Copy the real legs and hips. This cannot leave a thigh ring or short leg.
+    shell = copy_skin("jeans_shell", lambda p: 0.065 <= p.z <= 0.90, 0.014)
+    waist = band("jeans_waist", 0.815, 0.895, 0.152, 0.125, segments=40)
+    obj = base.finish(base.join([shell, waist], "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
-    paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
+    paint(obj, seam, lambda c: c.z <= 0.085 or c.z >= 0.82)
     return obj
 
 
 def build_cargo(mat_main):
-    parts = []
-    for side in (-1, 1):
-        parts.append(loft(
-            f"cargo_leg_{side}",
-            [(0.16, 0.115, 0.12, side * 0.07, 0), (0.3, 0.12, 0.125, side * 0.07, 0), (0.5, 0.13, 0.135, side * 0.07, 0), (0.65, 0.14, 0.145, side * 0.07, 0), (0.85, 0.15, 0.155, side * 0.07, 0)],
-            segments=24,
-        ))
-    parts.append(loft(
-        "cargo_hip",
-        [(0.65, 0.16, 0.14, 0, 0), (0.78, 0.165, 0.145, 0, 0), (0.9, 0.15, 0.13, 0, 0)],
-        segments=24,
-    ))
-    obj = base.finish(base.join(parts, "bottom-cargo"), mat_main, 0.003, 1)
+    shell = copy_skin("cargo_shell", lambda p: 0.065 <= p.z <= 0.90, 0.020)
+    waist = band("cargo_waist", 0.815, 0.895, 0.158, 0.130, segments=40)
+    obj = base.finish(base.join([shell, waist], "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
-    paint(obj, seam, lambda c: c.z <= 0.21)
-    paint(obj, pocket, lambda c: 0.52 < c.z < 0.69 and abs(c.x) > 0.12)
+    paint(obj, seam, lambda c: c.z <= 0.085 or c.z >= 0.82)
+    paint(obj, pocket, lambda c: 0.42 < c.z < 0.66 and abs(c.x) > 0.10)
     return obj
 
+
 def build_slip(mat_main):
-    bodice = copy_body("slip_bodice", lambda p: 0.86 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.012)
-    torso = loft(
-        "slip_torso",
-        [(0.86, 0.15, 0.11, 0, 0), (0.96, 0.16, 0.115, 0, 0), (1.06, 0.18, 0.13, 0, 0), (1.12, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],
-        segments=32,
+    bodice = loft(
+        "slip_bodice",
+        [
+            (0.86, 0.145, 0.105, 0, 0),
+            (0.96, 0.155, 0.115, 0, 0),
+            (1.06, 0.170, 0.128, 0, 0),
+            (1.12, 0.180, 0.138, 0, 0),
+            (1.15, 0.150, 0.120, 0, 0),
+        ],
+        segments=40,
     )
     skirt = loft(
         "slip_skirt",
-        [(0.42, 0.3, 0.22, 0, 0), (0.55, 0.27, 0.2, 0, 0), (0.7, 0.23, 0.17, 0, 0), (0.82, 0.2, 0.15, 0, 0), (0.88, 0.18, 0.13, 0, 0)],
+        [
+            (0.42, 0.300, 0.220, 0, 0),
+            (0.55, 0.270, 0.200, 0, 0),
+            (0.70, 0.230, 0.170, 0, 0),
+            (0.82, 0.200, 0.150, 0, 0),
+            (0.88, 0.180, 0.130, 0, 0),
+        ],
         segments=48,
+        caps=False,
     )
-    obj = base.finish(base.join([bodice, torso, skirt], "dress-slip"), mat_main, 0.002, 1)
+    hem = band("slip_hem", 0.415, 0.455, 0.305, 0.225, segments=48)
+    waist = band("slip_waist", 0.845, 0.885, 0.185, 0.135, segments=40)
+    obj = base.finish(base.join([bodice, skirt, hem, waist], "dress-slip"), mat_main, 0.002, 1)
+    trim = base.material("Slip hem", None, 0.45, (0.16, 0.10, 0.14, 1))
+    paint(obj, trim, lambda c: c.z <= 0.46 or 0.84 < c.z < 0.89)
     return obj
 
 
 def build_loafers(mat_main):
-    obj = copy_body("loafer_shell", lambda p: p.z <= 0.17, 0.02)
+    obj = copy_body("loafer_shell", lambda p: p.z <= 0.17, 0.020)
     obj = base.finish(obj, mat_main, 0.003, 1)
     sole = base.material("Loafer sole", None, 0.72, (0.1, 0.08, 0.075, 1))
     gold = base.material("Loafer clasp", None, 0.3, (0.72, 0.55, 0.25, 1))
@@ -224,24 +255,67 @@ def build_loafers(mat_main):
 
 
 def build_boots(mat_main):
+    # A real shaft around each leg, a copied foot, a sole and a cuff.
     parts = []
     for side in (-1, 1):
-        parts.append(loft(
-            f"boot_leg_{side}",
-            [(0.02, 0.095, 0.1, side * 0.06, 0), (0.12, 0.095, 0.1, side * 0.06, 0), (0.3, 0.1, 0.105, side * 0.06, 0), (0.52, 0.105, 0.11, side * 0.06, 0)],
-            segments=24,
-        ))
-        parts.append(loft(
+        parts.append(copy_body(
             f"boot_foot_{side}",
-            [(0.0, 0.095, 0.16, side * 0.06, -0.02), (0.06, 0.09, 0.15, side * 0.06, -0.015)],
-            segments=24,
+            lambda p, s=side: p.z <= 0.14 and p.x * s > 0,
+            0.020,
         ))
+        parts.append(loft(
+            f"boot_shaft_{side}",
+            [
+                (0.08, 0.082, 0.086, side * 0.06, 0),
+                (0.18, 0.085, 0.089, side * 0.06, 0),
+                (0.28, 0.089, 0.093, side * 0.06, 0),
+                (0.36, 0.093, 0.097, side * 0.06, 0),
+                (0.42, 0.096, 0.100, side * 0.06, 0),
+            ],
+            segments=28,
+            caps=False,
+        ))
+        parts.append(band(
+            f"boot_cuff_{side}", 0.365, 0.425, 0.100, 0.104, side * 0.06, 0, 28,
+        ))
+        parts.append(panel(
+            f"boot_sole_{side}",
+            (side * 0.06, 0.02, 0.022),
+            (0.135, 0.285, 0.044),
+            (0, 0, 0),
+            0.010,
+        ))
+        parts.append(panel(
+            f"boot_heel_{side}",
+            (side * 0.06, 0.085, 0.055),
+            (0.115, 0.085, 0.070),
+            (0, 0, 0),
+            0.008,
+        ))
+        parts.append(panel(
+            f"boot_tongue_{side}",
+            (side * 0.06, 0.112, 0.245),
+            (0.075, 0.012, 0.250),
+            (0, 0, 0),
+            0.004,
+        ))
+        for index, z in enumerate((0.15, 0.22, 0.29, 0.36)):
+            parts.append(panel(
+                f"boot_lace_{side}_{index}",
+                (side * 0.06, 0.120, z),
+                (0.070, 0.006, 0.008),
+                (0, side * 0.35, 0),
+                0.002,
+            ))
     obj = base.finish(base.join(parts, "shoes-boots"), mat_main, 0.003, 1)
     sole = base.material("Boot sole", None, 0.78, (0.08, 0.07, 0.065, 1))
     lace = base.material("Boot laces", None, 0.62, (0.72, 0.64, 0.55, 1))
-    paint(obj, sole, lambda c: c.z < 0.045)
-    paint(obj, lace, lambda c: 0.19 < c.z < 0.48 and abs(c.x) < 0.08)
+    cuff = base.material("Boot cuff", None, 0.5, (0.10, 0.08, 0.075, 1))
+    paint(obj, sole, lambda c: c.z < 0.055)
+    paint(obj, cuff, lambda c: c.z > 0.36)
+    paint(obj, lace, lambda c: c.y > 0.105 and 0.10 < c.z < 0.36 and abs(c.x) < 0.10)
     return obj
+
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -267,8 +341,6 @@ def main():
     manifest = {}
     for slug, builder in builders:
         obj = builder()
-        # finish() shapes the mesh; skin() binds it to the Vivi armature. Both
-        # steps are required before the GLB export.
         base.skin(obj)
         base.export_asset(obj, slug, manifest)
         bpy.data.objects.remove(obj, do_unlink=True)
