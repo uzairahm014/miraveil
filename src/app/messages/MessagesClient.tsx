@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Mic,
   MoreHorizontal,
+  Phone,
   Plus,
   Send,
   Smile,
@@ -18,12 +19,14 @@ import {
   ShieldBan,
   Trash2,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import type { ChatMessage, ThreadMember, ThreadSummary } from "@/lib/community";
 import type { PublicUser } from "@/lib/types";
 import { apiJson, Avatar, timeAgo } from "@/app/community/format";
 import { uploadJson } from "@/lib/client-upload";
+import { CallLayer, useCallController } from "./CallCenter";
 
 type ThreadDetail = {
   id: string;
@@ -32,6 +35,7 @@ type ThreadDetail = {
   members: ThreadMember[];
   messages: ChatMessage[];
   displayName: string;
+  blocked: boolean;
 };
 
 type Creator = { handle: string; displayName: string; avatarUrl: string | null };
@@ -86,6 +90,21 @@ export default function MessagesClient({
       setError(err instanceof Error ? err.message : "Could not open the conversation.");
     }
   }, []);
+
+  const refreshAfterCall = useCallback(() => {
+    if (activeId) void loadDetail(activeId);
+    void loadThreads();
+  }, [activeId, loadDetail, loadThreads]);
+
+  const call = useCallController({
+    viewerId: viewer.id,
+    detail,
+    onOpenThread: (threadId) => {
+      setActiveId(threadId);
+      setMenu(false);
+    },
+    onChanged: refreshAfterCall,
+  });
 
   useEffect(() => {
     void loadThreads();
@@ -443,6 +462,32 @@ export default function MessagesClient({
                         : `@${other?.handle ?? ""}`}
                   </p>
                 </div>
+                {detail.kind === "dm" && (call.canStartVoice || call.canStartVideo) && (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    {call.canStartVoice && (
+                      <button
+                        className="icon-btn h-8 w-8"
+                        onClick={() => void call.start("voice")}
+                        disabled={call.starting}
+                        aria-label="Start voice call"
+                        title="Voice call"
+                      >
+                        <Phone size={15} />
+                      </button>
+                    )}
+                    {call.canStartVideo && (
+                      <button
+                        className="icon-btn h-8 w-8"
+                        onClick={() => void call.start("video")}
+                        disabled={call.starting}
+                        aria-label="Start video call"
+                        title="Video call"
+                      >
+                        <Video size={15} />
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="relative">
                   <button className="icon-btn h-8 w-8" onClick={() => setMenu((open) => !open)} aria-label="Conversation menu">
                     <MoreHorizontal size={16} />
@@ -616,11 +661,24 @@ export default function MessagesClient({
           }}
         />
       )}
+
+      <CallLayer controller={call} />
     </div>
   );
 }
 
 function MessageBubble({ message, seen, onDelete }: { message: ChatMessage; seen: boolean; onDelete: () => void }) {
+  if (!message.deleted && message.id.startsWith("msg_call_") && message.body.startsWith("📞 ")) {
+    return (
+      <div className="my-1.5 flex items-center justify-center gap-2 text-[0.66rem] text-[#8b8b9e]" data-testid="call-line">
+        <span className="grid h-5 w-5 place-items-center rounded-full bg-white/[0.07] text-[color:var(--t-accent-2)]">
+          <Phone size={10} />
+        </span>
+        <span>{message.body.replace(/^📞 /, "")}</span>
+        <span className="text-[0.58rem] text-[#5f6074]">· {timeAgo(message.createdAt)}</span>
+      </div>
+    );
+  }
   const mediaUrl = message.mediaUrl ?? "";
   const queryKind = /[?&]kind=(image|audio|video)(?:&|$)/i.exec(mediaUrl)?.[1]?.toLowerCase();
   const isImage = queryKind === "image" || /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(mediaUrl);

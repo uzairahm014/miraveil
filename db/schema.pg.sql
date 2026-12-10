@@ -158,6 +158,36 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_thread_idx ON messages(thread_id, created_at);
 
+CREATE TABLE IF NOT EXISTS call_sessions (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  caller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  callee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('voice', 'video')),
+  status TEXT NOT NULL DEFAULT 'ringing' CHECK (status IN ('ringing', 'active', 'ended', 'declined', 'missed', 'failed')),
+  created_at TEXT NOT NULL,
+  answered_at TEXT,
+  ended_at TEXT,
+  ended_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  end_reason TEXT,
+  last_seen_at TEXT
+);
+ALTER TABLE call_sessions ADD COLUMN IF NOT EXISTS last_seen_at TEXT;
+CREATE INDEX IF NOT EXISTS call_sessions_caller_idx ON call_sessions(caller_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS call_sessions_callee_idx ON call_sessions(callee_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS call_sessions_thread_idx ON call_sessions(thread_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS call_signals (
+  seq BIGSERIAL PRIMARY KEY,
+  call_id TEXT NOT NULL REFERENCES call_sessions(id) ON DELETE CASCADE,
+  from_user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN ('offer', 'answer', 'candidate', 'hangup', 'decline')),
+  payload TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS call_signals_call_idx ON call_signals(call_id, seq);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

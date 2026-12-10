@@ -946,6 +946,8 @@ export async function getThread(viewerId: string, threadId: string) {
       threadId,
     ),
   ]);
+  const other = thread.kind === "dm" ? members.find((member) => member.id !== viewerId) : undefined;
+  const blocked = Boolean(other && (await isBlocked(viewerId, other.id)));
   const messages: ChatMessage[] = rows.map((row) => ({
     id: row.id,
     body: row.deleted_at ? "" : row.body,
@@ -968,6 +970,7 @@ export async function getThread(viewerId: string, threadId: string) {
     members,
     messages,
     displayName: displayNameFor(thread, members, viewerId),
+    blocked,
   };
 }
 
