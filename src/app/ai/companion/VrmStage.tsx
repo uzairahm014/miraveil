@@ -1719,8 +1719,9 @@ export default function VrmStage({
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
-        const focusX = sleeping ? 1.55 : atWindow ? 0.45 : 0;
-        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : atWindow ? 0.35 : 0, 0.05);
+        const followX = sleeping ? 1.55 : atWindow ? 0.35 : vrm.scene.position.x * 0.62;
+        const focusX = sleeping ? 1.55 : atWindow ? 0.45 : vrm.scene.position.x * 0.72;
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, followX, 0.05);
         camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
         camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
         camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : 0);

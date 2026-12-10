@@ -93,6 +93,24 @@ def build_cardigan(mat_main):
     return obj
 
 
+def build_jeans(mat_main):
+    # Replace the old torus waistband, which could pick up hand weights, with
+    # a body-copy waistband and cuffs that stay on the hips and ankles.
+    lower = solidify_copy("jeans_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.018)
+    parts = [lower]
+    parts.append(solidify_copy("jeans_waist", lambda p: 0.855 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.022))
+    for side in (-1, 1):
+        parts.append(solidify_copy(
+            f"jeans_cuff_{side}",
+            lambda p, s=side: 0.16 <= p.z <= 0.205 and abs(p.x) < 0.2 and p.x * s > 0,
+            0.02,
+        ))
+    obj = base.finish(base.join(parts, "bottom-jeans"), mat_main, 0.003, 1)
+    seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
+    paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
+    return obj
+
+
 def build_cargo(mat_main):
     lower = solidify_copy("cargo_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.019)
     # Widen the leg below the knee, keeping the copied weights. This creates a
@@ -207,6 +225,7 @@ def main():
     base.import_body()
     materials = {
         "jacket": mat("Jacket leather", "fabric-jacket.png", 0.5),
+        "jeans": mat("Denim", "fabric-denim.png", 0.9),
         "cardigan": mat("Cardigan knit", "fabric-hoodie.png", 0.9),
         "cargo": mat("Cargo twill", "fabric-denim.png", 0.92),
         "slip": mat("Slip satin", "fabric-dress.png", 0.55),
@@ -215,6 +234,7 @@ def main():
     }
     builders = [
         ("top-jacket", lambda: build_jacket(materials["jacket"])),
+        ("bottom-jeans", lambda: build_jeans(materials["jeans"])),
         ("top-cardigan", lambda: build_cardigan(materials["cardigan"])),
         ("bottom-cargo", lambda: build_cargo(materials["cargo"])),
         ("dress-slip", lambda: build_slip(materials["slip"])),
@@ -224,6 +244,9 @@ def main():
     manifest = {}
     for slug, builder in builders:
         obj = builder()
+        # finish() shapes the mesh; skin() binds it to the Vivi armature. Both
+        # steps are required before the GLB export.
+        base.skin(obj)
         base.export_asset(obj, slug, manifest)
         bpy.data.objects.remove(obj, do_unlink=True)
     old_path = os.path.join(OUT, "manifest.json")
