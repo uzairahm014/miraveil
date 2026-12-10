@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Loader2, Plus, Trash2, Upload, Wand2 } from "lucide-react";
+import { Box, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import {
   addVrmModel,
   getActiveVrmId,
@@ -14,7 +14,7 @@ import {
   type VrmMeta,
 } from "./vrmStore";
 import type { CompanionConfig, CompanionState, Routine } from "./types";
-import { MOTION_LABEL, type VrmExpression, type VrmMotion } from "./VrmStage";
+import { MOTION_LABEL, type TimeOfDay, type VrmExpression, type VrmMotion } from "./VrmStage";
 
 const VrmStage = dynamic(() => import("./VrmStage"), {
   ssr: false,
@@ -36,24 +36,36 @@ const BUILTINS: BuiltinModel[] = [
 ];
 
 const EXPRESSIONS: { id: VrmExpression; label: string }[] = [
-  { id: "neutral", label: "Calm" },
-  { id: "happy", label: "Happy" },
-  { id: "relaxed", label: "Soft" },
+  { id: "neutral", label: "Neutral" },
+  { id: "smile", label: "Smile" },
+  { id: "softSmile", label: "Soft smile" },
+  { id: "blush", label: "Blush" },
   { id: "surprised", label: "Surprised" },
-  { id: "angry", label: "Pout" },
-  { id: "sad", label: "Sad" },
+  { id: "shy", label: "Shy" },
+  { id: "sleep", label: "Sleep" },
 ];
+
+const TIME_LABEL: Record<TimeOfDay, string> = {
+  morning: "Morning light",
+  day: "Daylight",
+  evening: "Evening",
+  night: "Night",
+};
 
 export default function CompanionAvatar({
   config,
   state,
   routine,
   compact = false,
+  reactionSignal = 0,
+  activitySignal = 0,
 }: {
   config: CompanionConfig;
   state: CompanionState;
   routine: Routine;
   compact?: boolean;
+  reactionSignal?: number;
+  activitySignal?: number;
 }) {
   const [models, setModels] = useState<VrmMeta[]>([]);
   const [activeId, setActiveId] = useState<string>(BUILTINS[0].id);
@@ -61,28 +73,12 @@ export default function CompanionAvatar({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [expression, setExpression] = useState<VrmExpression>("neutral");
-  const [shy, setShy] = useState(false);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("night");
   const [motion, setMotion] = useState<VrmMotion>("idle");
   const input = useRef<HTMLInputElement>(null);
   const handleVrmError = useCallback((error: string) => setMessage(error), []);
   const handleMotion = useCallback((next: VrmMotion) => {
     setMotion(next);
-    if (next === "wave" || next === "eat") {
-      setExpression("happy");
-      setShy(false);
-    } else if (next === "sleep") {
-      setExpression("relaxed");
-      setShy(true);
-    } else if (next === "phone") {
-      setExpression("surprised");
-      setShy(false);
-    } else if (next === "window") {
-      setExpression("relaxed");
-      setShy(false);
-    } else {
-      setExpression("neutral");
-      setShy(false);
-    }
   }, []);
 
   const refresh = useCallback(async (select?: string | null) => {
@@ -175,9 +171,11 @@ export default function CompanionAvatar({
   }
 
   const blush = useMemo(() => {
-    const base = 0.12 + state.affection / 220 + (config.relationship === "partner" ? 0.12 : 0) + (config.relationship === "close" ? 0.07 : 0);
-    return Math.min(0.72, base + (expression === "happy" ? 0.12 : 0) + (shy ? 0.3 : 0));
-  }, [state.affection, config.relationship, expression, shy]);
+    if (expression === "blush") return 0.95;
+    if (expression === "shy") return 0.72;
+    if (expression === "sleep") return 0;
+    return Math.min(0.3, 0.06 + state.affection / 500 + (expression === "smile" ? 0.08 : 0));
+  }, [state.affection, expression]);
 
   const activeUser = models.find((model) => model.id === activeId);
   const appearance = useMemo(
@@ -203,8 +201,11 @@ export default function CompanionAvatar({
           dress={config.dress}
           shoes={config.shoes}
           roomItems={config.roomItems}
+          reactionSignal={reactionSignal}
+          activitySignal={activitySignal}
           onError={handleVrmError}
           onMotionState={handleMotion}
+          onTimeOfDay={setTimeOfDay}
         />
 
         <div className="absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1.5">
@@ -256,19 +257,23 @@ export default function CompanionAvatar({
           Now: {routine.activity} · {MOTION_LABEL[motion]}
         </span>
 
-        {shy && <span className="absolute right-3 top-14 chip bg-pink-400/20 text-pink-100">blush on</span>}
+        <span
+          data-testid="time-of-day"
+          className="absolute left-2.5 top-14 chip bg-black/55 text-[0.58rem] backdrop-blur-md"
+          title="Lighting follows the device clock"
+        >
+          {TIME_LABEL[timeOfDay]}
+        </span>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="expression-picker">
         {EXPRESSIONS.map((item) => (
           <button
             key={item.id}
             type="button"
+            data-testid={`expression-${item.id}`}
             className="chip"
-            onClick={() => {
-              setExpression(item.id);
-              setShy(item.id === "relaxed" || item.id === "happy");
-            }}
+            onClick={() => setExpression(item.id)}
             style={{
               borderColor:
                 expression === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
@@ -278,16 +283,6 @@ export default function CompanionAvatar({
             {item.label}
           </button>
         ))}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => {
-            setShy(true);
-            setExpression("happy");
-          }}
-        >
-          <Wand2 size={11} /> Blush
-        </button>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.64rem] text-[#6f7083]">

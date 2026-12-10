@@ -6,8 +6,20 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { roomItem, type RoomPlacement } from "@/lib/companionCatalog";
 
-export type VrmExpression = "neutral" | "happy" | "sad" | "angry" | "relaxed" | "surprised";
+export type VrmExpression =
+  | "neutral"
+  | "smile"
+  | "softSmile"
+  | "blush"
+  | "surprised"
+  | "shy"
+  | "sleep"
+  | "happy"
+  | "relaxed"
+  | "sad"
+  | "angry";
 export type VrmMotion = "idle" | "walk" | "sit" | "sleep" | "eat" | "window" | "phone" | "wave";
+export type TimeOfDay = "morning" | "day" | "evening" | "night";
 
 const MOTION_CYCLE: { state: VrmMotion; duration: number; x: number; z: number }[] = [
   { state: "idle", duration: 4, x: 0, z: 0 },
@@ -31,15 +43,21 @@ const GARMENT_URLS = {
     tee: "/models/garments/top-tee.glb",
     hoodie: "/models/garments/top-hoodie.glb",
     jacket: "/models/garments/top-jacket.glb",
+    cardigan: "/models/garments/top-cardigan.glb",
   },
   bottom: {
     jeans: "/models/garments/bottom-jeans.glb",
     skirt: "/models/garments/bottom-skirt.glb",
+    cargo: "/models/garments/bottom-cargo.glb",
   },
-  dress: { dress: "/models/garments/dress.glb" },
+  dress: {
+    dress: "/models/garments/dress.glb",
+    slip: "/models/garments/dress-slip.glb",
+  },
   shoes: {
     sneakers: "/models/garments/shoes-sneakers.glb",
     boots: "/models/garments/shoes-boots.glb",
+    loafers: "/models/garments/shoes-loafers.glb",
   },
   hair: {
     bob: "/models/garments/hair-bob.glb",
@@ -121,13 +139,87 @@ type VrmCore = {
   lookAt?: { target?: THREE.Object3D | null };
 };
 
-const PRESET: Record<Exclude<VrmExpression, "neutral">, string> = {
-  happy: "happy",
-  sad: "sad",
-  angry: "angry",
-  relaxed: "relaxed",
-  surprised: "surprised",
+// Targets are normalized blendshape weights. They are eased every frame, so
+// a picked expression, a reaction and sleep all blend instead of popping.
+const EXPRESSION_TARGETS: Record<VrmExpression, Record<string, number>> = {
+  neutral: {},
+  smile: { happy: 0.72 },
+  softSmile: { relaxed: 0.58, happy: 0.18 },
+  blush: { happy: 0.28, relaxed: 0.2 },
+  surprised: { surprised: 0.86 },
+  shy: { relaxed: 0.7, happy: 0.14 },
+  sleep: { relaxed: 0.6 },
+  happy: { happy: 0.72 },
+  relaxed: { relaxed: 0.58, happy: 0.18 },
+  sad: { sad: 0.7 },
+  angry: { angry: 0.65 },
 };
+
+const EXPRESSION_BLUSH: Record<VrmExpression, number> = {
+  neutral: 0.05,
+  smile: 0.16,
+  softSmile: 0.12,
+  blush: 0.92,
+  surprised: 0.1,
+  shy: 0.74,
+  sleep: 0,
+  happy: 0.16,
+  relaxed: 0.12,
+  sad: 0.05,
+  angry: 0.2,
+};
+
+const TIME_PALETTES: Record<TimeOfDay, {
+  background: string;
+  floor: string;
+  wall: string;
+  key: number;
+  keyIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  rim: number;
+  rimIntensity: number;
+  window: number;
+  windowIntensity: number;
+  exposure: number;
+  city: number;
+}> = {
+  morning: {
+    background: "#6e7a86", floor: "#f0d5bd", wall: "#ffe8d2", key: 0xffe2bd, keyIntensity: 2.7,
+    hemiSky: 0xffe8d1, hemiGround: 0x5d463d, hemiIntensity: 2.0, rim: 0xffb27a, rimIntensity: 4,
+    window: 0xffd5ad, windowIntensity: 7, exposure: 1.18, city: 0.38,
+  },
+  day: {
+    background: "#7895b2", floor: "#e8edf4", wall: "#e9f3ff", key: 0xfff8e8, keyIntensity: 3.3,
+    hemiSky: 0xd9efff, hemiGround: 0x4b5262, hemiIntensity: 2.5, rim: 0x9ddcff, rimIntensity: 3.3,
+    window: 0xd2efff, windowIntensity: 9, exposure: 1.12, city: 0.5,
+  },
+  evening: {
+    background: "#342034", floor: "#c49b91", wall: "#f0b7a0", key: 0xffc08a, keyIntensity: 2.4,
+    hemiSky: 0xffd1bb, hemiGround: 0x35203b, hemiIntensity: 1.8, rim: 0xf472b6, rimIntensity: 6,
+    window: 0xff9e76, windowIntensity: 7, exposure: 1.1, city: 0.72,
+  },
+  night: {
+    background: "#0d1024", floor: "#ffffff", wall: "#ffffff", key: 0xd6e4ff, keyIntensity: 2.1,
+    hemiSky: 0xbfd4ff, hemiGround: 0x1b1029, hemiIntensity: 1.45, rim: 0x8b5cf6, rimIntensity: 6,
+    window: 0x67e8f9, windowIntensity: 4.5, exposure: 1.02, city: 0.9,
+  },
+};
+
+function getLocalHour() {
+  if (typeof window === "undefined") return new Date().getHours();
+  const override = Number(new URLSearchParams(window.location.search).get("hour"));
+  if (Number.isFinite(override) && override >= 0 && override <= 23) return override;
+  return new Date().getHours();
+}
+
+function timeOfDayFor(hour: number): TimeOfDay {
+  if (hour >= 5 && hour < 11) return "morning";
+  if (hour >= 11 && hour < 17) return "day";
+  if (hour >= 17 && hour < 22) return "evening";
+  return "night";
+}
 
 function buildRoomItem(id: string, palette: (typeof ROOM_PALETTES)[keyof typeof ROOM_PALETTES]): THREE.Group {
   const group = new THREE.Group();
@@ -275,8 +367,11 @@ export default function VrmStage({
   dress,
   shoes,
   roomItems,
+  reactionSignal,
+  activitySignal,
   onError,
   onMotionState,
+  onTimeOfDay,
 }: {
   url: string;
   expression: VrmExpression;
@@ -292,8 +387,11 @@ export default function VrmStage({
   dress?: string;
   shoes?: string;
   roomItems?: RoomPlacement[];
+  reactionSignal?: number;
+  activitySignal?: number;
   onError?: (message: string) => void;
   onMotionState?: (state: VrmMotion) => void;
+  onTimeOfDay?: (time: TimeOfDay) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const vrmRef = useRef<VrmCore | null>(null);
@@ -308,6 +406,9 @@ export default function VrmStage({
   const dressRef = useRef(dress);
   const shoesRef = useRef(shoes);
   const roomItemsRef = useRef(roomItems);
+  const reactionRef = useRef(reactionSignal ?? 0);
+  const activityRef = useRef(activitySignal ?? 0);
+  const timeCallbackRef = useRef(onTimeOfDay);
   const shopFurnitureRef = useRef<THREE.Group | null>(null);
   const motionCallbackRef = useRef(onMotionState);
   const [ready, setReady] = useState(false);
@@ -324,6 +425,9 @@ export default function VrmStage({
   dressRef.current = dress;
   shoesRef.current = shoes;
   roomItemsRef.current = roomItems;
+  reactionRef.current = reactionSignal ?? 0;
+  activityRef.current = activitySignal ?? 0;
+  timeCallbackRef.current = onTimeOfDay;
   motionCallbackRef.current = onMotionState;
 
   useEffect(() => {
@@ -334,7 +438,17 @@ export default function VrmStage({
 
     let disposed = false;
     let frame = 0;
-    let blinkAt = performance.now() + 2500;
+    let nextBlinkAt = performance.now() + 2400;
+    let blinkClosingAt = 0;
+    let blinkBlend = 0;
+    let lastReactionSignal = reactionRef.current;
+    let lastActivitySignal = activityRef.current;
+    let lastActivity = performance.now();
+    let greetingUntil = 0;
+    let reactionUntil = 0;
+    let nextGlanceAt = performance.now() + 6000;
+    let glanceUntil = 0;
+    let glanceX = 0;
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const bodyMaterials: { material: THREE.MeshStandardMaterial; map: THREE.Texture | null; color: THREE.Color }[] = [];
@@ -402,30 +516,38 @@ export default function VrmStage({
     camera.position.set(0, 1.15, 3.4);
     camera.lookAt(0, 0.9, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    const lowPower = typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
+    const initialHour = getLocalHour();
+    let timeState = timeOfDayFor(initialHour);
+    let lastTimeCheck = performance.now();
+    timeCallbackRef.current?.(timeState);
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !lowPower,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(Math.min(lowPower ? 1.35 : 1.75, window.devicePixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !lowPower;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, 1.7));
-    const key = new THREE.DirectionalLight(0xfff1e0, 2.4);
+    const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, lowPower ? 1.35 : 1.6);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xfff1e0, 2.2);
     key.position.set(1.8, 3.2, 2.4);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.castShadow = !lowPower;
+    key.shadow.mapSize.set(512, 512);
+    key.shadow.bias = -0.001;
     scene.add(key);
-    const rim = new THREE.PointLight(palette.rim, 7, 6);
+    const rim = new THREE.PointLight(palette.rim, 5.5, 6);
     rim.position.set(-1.8, 1.6, -0.8);
     scene.add(rim);
-    const fill = new THREE.PointLight(palette.fill, 5, 5);
-    fill.position.set(1.6, 0.7, 1.2);
-    scene.add(fill);
 
     // The room is built from real textured geometry, so the avatar stands in a
     // place instead of floating on a flat backdrop. Every surface is original.
@@ -590,10 +712,8 @@ export default function VrmStage({
     const room = new THREE.Group();
     scene.add(room);
 
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(6, 5),
-      new THREE.MeshStandardMaterial({ map: floorTexture, roughness: 0.62, metalness: 0.08 }),
-    );
+    const floorMaterial = new THREE.MeshStandardMaterial({ map: floorTexture, roughness: 0.62, metalness: 0.08 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), floorMaterial);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0.001, -0.6);
     floor.receiveShadow = true;
@@ -624,10 +744,8 @@ export default function VrmStage({
     const windowFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 0.1), frameMaterial);
     windowFrame.position.set(1.2, 1.62, -2.0);
     room.add(windowFrame);
-    const city = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.55, 1.15),
-      new THREE.MeshStandardMaterial({ map: cityTexture, emissive: 0xffffff, emissiveMap: cityTexture, emissiveIntensity: 0.85, roughness: 0.3 }),
-    );
+    const cityMaterial = new THREE.MeshStandardMaterial({ map: cityTexture, emissive: 0xffffff, emissiveMap: cityTexture, emissiveIntensity: 0.85, roughness: 0.3 });
+    const city = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.15), cityMaterial);
     city.position.set(1.2, 1.62, -1.94);
     room.add(city);
     const windowBarV = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.2, 0.04), frameMaterial);
@@ -639,6 +757,48 @@ export default function VrmStage({
     const windowLight = new THREE.PointLight(palette.window, 4.5, 5);
     windowLight.position.set(1.2, 1.55, -1.2);
     room.add(windowLight);
+
+    // A cheap contact shadow grounds the avatar on phones, where the dynamic
+    // shadow map is off. The ellipse follows her feet and costs one quad.
+    const contactCanvas = document.createElement("canvas");
+    contactCanvas.width = 128;
+    contactCanvas.height = 128;
+    const contactContext = contactCanvas.getContext("2d");
+    if (contactContext) {
+      const gradient = contactContext.createRadialGradient(64, 64, 4, 64, 64, 62);
+      gradient.addColorStop(0, "rgba(0,0,0,0.42)");
+      gradient.addColorStop(0.55, "rgba(0,0,0,0.14)");
+      gradient.addColorStop(1, "rgba(0,0,0,0)");
+      contactContext.fillStyle = gradient;
+      contactContext.fillRect(0, 0, 128, 128);
+    }
+    const contactTexture = new THREE.CanvasTexture(contactCanvas);
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.85, 0.55),
+      new THREE.MeshBasicMaterial({ map: contactTexture, transparent: true, depthWrite: false, opacity: 0.9 }),
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.008;
+    room.add(contactShadow);
+
+    const applyTimeOfDay = (next: TimeOfDay) => {
+      const light = TIME_PALETTES[next];
+      scene.background = new THREE.Color(light.background);
+      floorMaterial.color.set(light.floor);
+      wallMaterial.color.set(light.wall);
+      cityMaterial.emissiveIntensity = light.city;
+      hemi.color.set(light.hemiSky);
+      hemi.groundColor.set(light.hemiGround);
+      hemi.intensity = light.hemiIntensity;
+      key.color.set(light.key);
+      key.intensity = light.keyIntensity;
+      rim.color.set(light.rim);
+      rim.intensity = light.rimIntensity;
+      windowLight.color.set(light.window);
+      windowLight.intensity = light.windowIntensity;
+      renderer.toneMappingExposure = light.exposure;
+    };
+    applyTimeOfDay(timeState);
 
     const fixedFurniture = new THREE.Group();
     room.add(fixedFurniture);
@@ -950,7 +1110,7 @@ export default function VrmStage({
     const blushSprites = [-1, 1].map(() => {
       const sprite = new THREE.Sprite(blushMaterial);
       sprite.renderOrder = 30;
-      sprite.scale.setScalar(MODEL_HEIGHT * 0.032);
+      sprite.scale.setScalar(MODEL_HEIGHT * 0.025);
       sprite.visible = false;
       scene.add(sprite);
       return sprite;
@@ -1141,6 +1301,7 @@ export default function VrmStage({
         if (rightKneeNode) rightKneeBase = { x: rightKneeNode.rotation.x, y: rightKneeNode.rotation.y, z: rightKneeNode.rotation.z };
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
         if (appearanceRef.current) tintAvatar(vrm, appearanceRef.current);
+        greetingUntil = performance.now() + 2800;
         setReady(true);
       },
       undefined,
@@ -1158,17 +1319,16 @@ export default function VrmStage({
     let spineBase: { x: number; y: number; z: number } | null = null;
 
     const clock = new THREE.Clock();
-    let lastExpression = "";
+    const expressionWeights = new Map<string, number>();
     const headWorld = new THREE.Vector3();
     const headQuaternion = new THREE.Quaternion();
     const bodyWorld = new THREE.Vector3();
     let motionIndex = 0;
     let motionStarted = performance.now();
     let motionState: VrmMotion = "idle";
-    const forcedMotion =
-      process.env.NODE_ENV !== "production"
-        ? (new URLSearchParams(window.location.search).get("motion") as VrmMotion | null)
-        : null;
+    // The query hook is also used by the 390 px visual tests. It never changes
+    // the normal page, but it lets a test hold one pose for a clean screenshot.
+    const forcedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     let baseCaptured = false;
@@ -1201,6 +1361,28 @@ export default function VrmStage({
       const now = performance.now();
       const vrm = vrmRef.current;
 
+      if (reactionRef.current !== lastReactionSignal) {
+        lastReactionSignal = reactionRef.current;
+        reactionUntil = now + 2600;
+        lastActivity = now;
+      }
+      if (activityRef.current !== lastActivitySignal) {
+        lastActivitySignal = activityRef.current;
+        lastActivity = now;
+      }
+      if (now - lastTimeCheck > 30_000) {
+        lastTimeCheck = now;
+        const nextTime = timeOfDayFor(getLocalHour());
+        if (nextTime !== timeState) {
+          timeState = nextTime;
+          applyTimeOfDay(timeState);
+          timeCallbackRef.current?.(timeState);
+        }
+      }
+      const greeting = now < greetingUntil;
+      const reacting = now < reactionUntil;
+      const nightSleep = timeState === "night" && now - lastActivity > 24_000 && now > greetingUntil + 4500;
+
       if (vrm) {
         if (!baseCaptured) {
           baseX = vrm.scene.position.x;
@@ -1216,19 +1398,32 @@ export default function VrmStage({
         }
         const forcedStep = forcedMotion ? MOTION_CYCLE.find((item) => item.state === forcedMotion) : undefined;
         const step = forcedMotion ? (forcedStep ?? MOTION_CYCLE[0]) : MOTION_CYCLE[motionIndex];
-        if (!forcedMotion && (now - motionStarted) / 1000 >= step.duration) {
+        if (!forcedMotion && !nightSleep && !greeting && !reacting && (now - motionStarted) / 1000 >= step.duration) {
           motionIndex = (motionIndex + 1) % MOTION_CYCLE.length;
           motionStarted = now;
           motionState = MOTION_CYCLE[motionIndex].state;
           motionCallbackRef.current?.(motionState);
         }
-        const walking = motionState === "walk";
-        const sitting = motionState === "sit" || motionState === "eat";
-        const sleeping = motionState === "sleep";
-        const eating = motionState === "eat";
-        const phoning = motionState === "phone";
-        const waving = motionState === "wave";
-        const atWindow = motionState === "window";
+        const activeMotion: VrmMotion = nightSleep ? "sleep" : greeting ? "wave" : motionState;
+        const walking = activeMotion === "walk";
+        const sitting = activeMotion === "sit" || activeMotion === "eat";
+        const sleeping = activeMotion === "sleep";
+        const eating = activeMotion === "eat";
+        const phoning = activeMotion === "phone";
+        const waving = activeMotion === "wave" || reacting;
+        const atWindow = activeMotion === "window";
+        const effectiveExpression: VrmExpression = reacting
+          ? "surprised"
+          : greeting
+            ? "smile"
+            : nightSleep
+              ? "sleep"
+              : expressionRef.current;
+        const effectiveBlush = reacting
+          ? Math.max(blushRef.current, 0.28)
+          : greeting
+            ? Math.max(blushRef.current, 0.22)
+            : Math.max(blushRef.current, EXPRESSION_BLUSH[effectiveExpression]);
         // The fixed bed is always present. Her feet rest near its foot end, so
         // the head lands on the pillow after the body turns flat.
         const sleepX = 1.55;
@@ -1240,11 +1435,14 @@ export default function VrmStage({
         const bodyY = sleeping ? 0.66 : sitting ? -0.48 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
-        const facing = frontView ? Math.PI : baseRotationY + userRotationY + (atWindow ? Math.PI : 0);
+        const facing = frontView ? Math.PI : baseRotationY + userRotationY + (atWindow ? 0.55 : 0);
         vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
         garmentRoot.position.copy(vrm.scene.position);
         garmentRoot.rotation.set(vrm.scene.rotation.x, vrm.scene.rotation.y - baseRotationY, vrm.scene.rotation.z);
         garmentRoot.scale.setScalar(1);
+        contactShadow.visible = !sleeping;
+        contactShadow.position.x = THREE.MathUtils.lerp(contactShadow.position.x, vrm.scene.position.x, 0.12);
+        contactShadow.position.z = THREE.MathUtils.lerp(contactShadow.position.z, vrm.scene.position.z, 0.12);
         phoneProp.visible = phoning;
         if (phoning && rightHandNode) {
           rightHandNode.getWorldPosition(phoneProp.position);
@@ -1254,8 +1452,17 @@ export default function VrmStage({
         const headNode = head();
         if (headNode && !headBase) headBase = { x: headNode.rotation.x, y: headNode.rotation.y, z: headNode.rotation.z };
         if (headNode && headBase) {
-          headNode.rotation.y = headBase.y + Math.sin(now / 1900) * 0.055;
-          headNode.rotation.z = headBase.z + Math.sin(now / 2600) * 0.02;
+          if (now > nextGlanceAt) {
+            glanceUntil = now + 1400 + Math.random() * 2200;
+            glanceX = Math.random() > 0.5 ? 0.55 : -0.55;
+            nextGlanceAt = now + 6500 + Math.random() * 5500;
+          }
+          const expressionNow = effectiveExpression;
+          const gazeYaw = now < glanceUntil ? glanceX : Math.sin(now / 2300) * 0.045;
+          const shyDrop = expressionNow === "shy" ? 0.12 : expressionNow === "sad" ? 0.08 : 0;
+          headNode.rotation.y = THREE.MathUtils.lerp(headNode.rotation.y, headBase.y + gazeYaw, 0.06);
+          headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + shyDrop, 0.06);
+          headNode.rotation.z = THREE.MathUtils.lerp(headNode.rotation.z, headBase.z + Math.sin(now / 2600) * 0.015, 0.06);
         }
         if (headNode) {
           headNode.updateWorldMatrix(true, false);
@@ -1281,7 +1488,7 @@ export default function VrmStage({
         const showTop = activeTop !== "original" && activeDress === "original";
         const showBottom = activeBottom !== "original" && activeDress === "original";
         const showDress = activeDress !== "original";
-        const showShoes = activeShoes === "sneakers" || activeShoes === "boots";
+        const showShoes = activeShoes === "sneakers" || activeShoes === "boots" || activeShoes === "loafers";
         const load = (type: keyof typeof GARMENT_URLS, value: string) => {
           const url = (GARMENT_URLS[type] as Record<string, string>)[value];
           if (url) loadGarment(`${type}:${value}`, url);
@@ -1494,13 +1701,17 @@ export default function VrmStage({
           aimBone(rightLowerNode, rightHandNode, new THREE.Vector3(-0.12, 1, 0.08));
         }
         if (atWindow && headNode && headBase) {
-          headNode.rotation.y = headBase.y + 0.55;
+          headNode.rotation.y = THREE.MathUtils.lerp(headNode.rotation.y, headBase.y + 0.35, 0.055);
         }
         if (eating && headNode && headBase) {
-          headNode.rotation.x = headBase.x + 0.18;
+          headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + 0.18, 0.06);
         }
         if (phoning && headNode && headBase) {
-          headNode.rotation.x = headBase.x + 0.14;
+          headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + 0.14, 0.06);
+        }
+        if (effectiveExpression === "shy" && headNode && headBase) {
+          headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + 0.12, 0.055);
+          headNode.rotation.z = THREE.MathUtils.lerp(headNode.rotation.z, headBase.z - 0.045, 0.055);
         }
 
 
@@ -1508,27 +1719,48 @@ export default function VrmStage({
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
-        const focusX = sleeping ? 1.55 : atWindow ? 0.8 : 0;
-        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : atWindow ? 0.7 : 0, 0.05);
+        const focusX = sleeping ? 1.55 : atWindow ? 0.45 : 0;
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? 1.55 : atWindow ? 0.35 : 0, 0.05);
         camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
         camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
-        camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : atWindow ? -1.2 : 0);
+        camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : 0);
 
         const manager = vrm.expressionManager;
         if (manager) {
-          const wanted = expressionRef.current;
-          if (wanted !== lastExpression) {
-            for (const preset of Object.values(PRESET)) manager.setValue(preset, 0);
-            if (wanted !== "neutral") manager.setValue(PRESET[wanted], 0.82);
-            lastExpression = wanted;
+          const targets = EXPRESSION_TARGETS[effectiveExpression] ?? {};
+          const ease = 1 - Math.exp(-dt * 7.5);
+          const setExpression = (name: string, value: number) => {
+            try {
+              manager.setValue(name, value);
+            } catch {
+              /* Older VRMs can omit one preset. The rest still blend. */
+            }
+          };
+          for (const preset of ["happy", "relaxed", "surprised", "sad", "angry"]) {
+            const target = targets[preset] ?? 0;
+            const current = expressionWeights.get(preset) ?? 0;
+            const next = Math.abs(target - current) < 0.004 ? target : THREE.MathUtils.lerp(current, target, ease);
+            expressionWeights.set(preset, next);
+            setExpression(preset, next);
           }
-          if (now >= blinkAt) {
-            manager.setValue("blink", 1);
-            setTimeout(() => {
-              if (!disposed) manager.setValue("blink", 0);
-            }, 105);
-            blinkAt = now + 2600 + Math.random() * 3800;
+          if (effectiveExpression === "sleep") {
+            blinkBlend = 1;
+            blinkClosingAt = 0;
+          } else if (reacting) {
+            blinkBlend = 0;
+            blinkClosingAt = 0;
+          } else if (blinkClosingAt) {
+            const elapsed = now - blinkClosingAt;
+            blinkBlend = elapsed < 75 ? 1 : elapsed < 165 ? 0.12 : 0;
+            if (elapsed >= 165) blinkClosingAt = 0;
+          } else {
+            blinkBlend = 0;
+            if (now >= nextBlinkAt) {
+              blinkClosingAt = now;
+              nextBlinkAt = now + 2400 + Math.random() * 3800;
+            }
           }
+          setExpression("blink", blinkBlend);
         }
         vrm.update(dt);
 
@@ -1559,11 +1791,11 @@ export default function VrmStage({
           for (let index = 0; index < blushSprites.length; index++) {
             blushSprites[index].position
               .copy(headWorld)
-              .addScaledVector(up, MODEL_HEIGHT * 0.04)
-              .addScaledVector(forward, MODEL_HEIGHT * 0.055)
-              .addScaledVector(right, (index === 0 ? -1 : 1) * MODEL_HEIGHT * 0.031);
+              .addScaledVector(up, MODEL_HEIGHT * 0.03)
+              .addScaledVector(forward, MODEL_HEIGHT * 0.068)
+              .addScaledVector(right, (index === 0 ? -1 : 1) * MODEL_HEIGHT * 0.027);
           }
-          const opacity = blushRef.current * 0.95;
+          const opacity = effectiveBlush * 0.9;
           blushMaterial.opacity = opacity;
           for (const sprite of blushSprites) sprite.visible = opacity > 0.02;
         }
@@ -1584,6 +1816,7 @@ export default function VrmStage({
     observer.observe(host);
 
     const track = (event: PointerEvent) => {
+      lastActivity = performance.now();
       const rect = host.getBoundingClientRect();
       const nx = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       const ny = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
@@ -1594,6 +1827,7 @@ export default function VrmStage({
     let dragging = false;
     let lastX = 0;
     const down = (event: PointerEvent) => {
+      lastActivity = performance.now();
       dragging = true;
       lastX = event.clientX;
       host.setPointerCapture(event.pointerId);

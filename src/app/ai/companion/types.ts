@@ -5,11 +5,11 @@ export type HairStyle = "original" | "bob" | "long" | "twin";
 export type Room = "loft" | "garden" | "arcade";
 export type Relationship = "stranger" | "friend" | "close" | "partner";
 export type OutfitStyle = "original" | "street" | "hoodie" | "dress" | "uniform";
-export type TopStyle = "original" | "tee" | "hoodie" | "jacket";
-export type BottomStyle = "original" | "jeans" | "skirt";
-export type DressStyle = "original" | "dress";
+export type TopStyle = "original" | "tee" | "hoodie" | "jacket" | "cardigan";
+export type BottomStyle = "original" | "jeans" | "skirt" | "cargo";
+export type DressStyle = "original" | "dress" | "slip";
 export type Accessory = "none" | "headphones" | "glasses" | "ribbon";
-export type Shoes = "none" | "original" | "sneakers" | "boots";
+export type Shoes = "none" | "original" | "sneakers" | "boots" | "loafers";
 export type RoomPlacement = { itemId: string; x: number; z: number; rotation: number };
 
 export type CompanionConfig = {
@@ -105,24 +105,28 @@ export const TOP_META: { id: TopStyle; label: string }[] = [
   { id: "tee", label: "Fitted tee" },
   { id: "hoodie", label: "Oversized hoodie" },
   { id: "jacket", label: "Cropped jacket" },
+  { id: "cardigan", label: "Long cardigan" },
 ];
 
 export const BOTTOM_META: { id: BottomStyle; label: string }[] = [
   { id: "original", label: "Natural" },
   { id: "jeans", label: "Jeans" },
   { id: "skirt", label: "Pleated skirt" },
+  { id: "cargo", label: "Cargo trousers" },
 ];
 
 export const DRESS_META: { id: DressStyle; label: string }[] = [
   { id: "original", label: "None" },
   { id: "dress", label: "Soft dress" },
+  { id: "slip", label: "Satin slip dress" },
 ];
 
 export const SHOES_META: { id: Shoes; label: string }[] = [
   { id: "none", label: "Barefoot" },
   { id: "original", label: "Original" },
   { id: "sneakers", label: "Sneakers" },
-  { id: "boots", label: "Boots" },
+  { id: "boots", label: "Lace boots" },
+  { id: "loafers", label: "Leather loafers" },
 ];
 
 export const ACCESSORY_META: { id: Accessory; label: string }[] = [

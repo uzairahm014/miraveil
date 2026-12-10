@@ -11,11 +11,11 @@ export const HAIR_STYLES = ["original", "bob", "long", "twin"] as const;
 export const ROOMS = ["loft", "garden", "arcade"] as const;
 export const RELATIONSHIPS = ["stranger", "friend", "close", "partner"] as const;
 export const OUTFITS = ["original", "street", "hoodie", "dress", "uniform"] as const;
-export const TOPS = ["original", "tee", "hoodie", "jacket"] as const;
-export const BOTTOMS = ["original", "jeans", "skirt"] as const;
-export const DRESSES = ["original", "dress"] as const;
+export const TOPS = ["original", "tee", "hoodie", "jacket", "cardigan"] as const;
+export const BOTTOMS = ["original", "jeans", "skirt", "cargo"] as const;
+export const DRESSES = ["original", "dress", "slip"] as const;
 export const ACCESSORIES = ["none", "headphones", "glasses", "ribbon"] as const;
-export const SHOES = ["none", "original", "sneakers", "boots"] as const;
+export const SHOES = ["none", "original", "sneakers", "boots", "loafers"] as const;
 
 export type Personality = (typeof PERSONALITIES)[number];
 export type HairStyle = (typeof HAIR_STYLES)[number];

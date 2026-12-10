@@ -49,12 +49,16 @@ import { ROOM_ITEMS } from "@/lib/companionCatalog";
 const GARMENT_SHOP: { kind: "top" | "bottom" | "dress" | "shoes" | "hair"; id: string; label: string; slot: string }[] = [
   { kind: "top", id: "tee", label: "Fitted tee", slot: "Top" },
   { kind: "top", id: "hoodie", label: "Oversized hoodie", slot: "Top" },
-  { kind: "top", id: "jacket", label: "Cropped jacket (rough)", slot: "Top" },
+  { kind: "top", id: "jacket", label: "Cropped jacket", slot: "Top" },
+  { kind: "top", id: "cardigan", label: "Long cardigan", slot: "Top" },
   { kind: "bottom", id: "jeans", label: "Jeans", slot: "Bottom" },
   { kind: "bottom", id: "skirt", label: "Pleated skirt", slot: "Bottom" },
+  { kind: "bottom", id: "cargo", label: "Cargo trousers", slot: "Bottom" },
   { kind: "dress", id: "dress", label: "Soft dress", slot: "Dress" },
+  { kind: "dress", id: "slip", label: "Satin slip dress", slot: "Dress" },
   { kind: "shoes", id: "sneakers", label: "Sneakers", slot: "Shoes" },
-  { kind: "shoes", id: "boots", label: "Lace boots (rough)", slot: "Shoes" },
+  { kind: "shoes", id: "boots", label: "Lace boots", slot: "Shoes" },
+  { kind: "shoes", id: "loafers", label: "Leather loafers", slot: "Shoes" },
   { kind: "hair", id: "long", label: "Long hair", slot: "Hair" },
   { kind: "hair", id: "bob", label: "Short bob", slot: "Hair" },
   { kind: "hair", id: "twin", label: "Twin tails", slot: "Hair" },
@@ -102,7 +106,13 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [idleAsk, setIdleAsk] = useState<string | null>(null);
   const [shopBusy, setShopBusy] = useState<string | null>(null);
   const [claimBusy, setClaimBusy] = useState(false);
+  const [reactionSignal, setReactionSignal] = useState(0);
+  const [activitySignal, setActivitySignal] = useState(0);
+  const [reactionNote, setReactionNote] = useState<string | null>(null);
   const idleCount = useRef(0);
+  const seenNotifications = useRef<Set<string>>(new Set());
+  const notificationSeed = useRef(false);
+  const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(
     async (silent = false) => {
@@ -167,6 +177,46 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
 
   const companion = data?.companion ?? null;
 
+  // She notices new activity while the room is open. This is a quiet reaction:
+  // one expression and one gesture, plus a small inline line. Nothing opens.
+  useEffect(() => {
+    if (!signedIn || !companion) return;
+    let cancelled = false;
+    const look = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/community/notifications", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { notifications?: { id: string }[] };
+        const ids = (payload.notifications ?? []).map((item) => item.id);
+        if (cancelled) return;
+        if (!notificationSeed.current) {
+          notificationSeed.current = true;
+          for (const id of ids) seenNotifications.current.add(id);
+          return;
+        }
+        const fresh = ids.filter((id) => !seenNotifications.current.has(id));
+        for (const id of ids) seenNotifications.current.add(id);
+        if (fresh.length) {
+          setReactionSignal((value) => value + 1);
+          setActivitySignal((value) => value + 1);
+          setReactionNote(`${companion.config.name} noticed a new notification.`);
+          if (reactionTimer.current) clearTimeout(reactionTimer.current);
+          reactionTimer.current = setTimeout(() => setReactionNote(null), 6000);
+        }
+      } catch {
+        /* A notification poll must never break the room. */
+      }
+    };
+    void look();
+    const timer = setInterval(() => void look(), 6000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      if (reactionTimer.current) clearTimeout(reactionTimer.current);
+    };
+  }, [companion, signedIn]);
+
   async function createCompanion(config: CompanionConfig, mode: "create" | "update") {
     setBusyAction("save");
     setError(null);
@@ -191,12 +241,14 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
 
   function wear(partial: Partial<CompanionConfig>) {
     if (!companion) return;
+    setActivitySignal((value) => value + 1);
     void createCompanion({ ...companion.config, ...partial }, "update");
   }
 
   async function act(which: "feed" | "play" | "rest" | "study") {
     if (!companion) return;
     setBusyAction(which);
+    setActivitySignal((value) => value + 1);
     setError(null);
     try {
       const result = await jsonFetch<{ companion: ApiData["companion"]; message?: string }>("/api/ai/companion", {
@@ -276,6 +328,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     const text = (textOverride ?? message).trim();
     if (!text || talking || !companion) return;
     setTalking(true);
+    setActivitySignal((value) => value + 1);
     setIdleAsk(null);
     idleCount.current = 0;
     setChatError(null);
@@ -476,7 +529,21 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <div className="relative">
-            <CompanionAvatar config={companion.config} state={companion.state} routine={companion.routine} />
+            <CompanionAvatar
+              config={companion.config}
+              state={companion.state}
+              routine={companion.routine}
+              reactionSignal={reactionSignal}
+              activitySignal={activitySignal}
+            />
+            {reactionNote && (
+              <p
+                data-testid="companion-reaction"
+                className="mt-2 rounded-full border border-pink-300/20 bg-pink-300/[0.07] px-3 py-1.5 text-[0.66rem] text-pink-100/90"
+              >
+                {reactionNote}
+              </p>
+            )}
             {idleAsk && (
               <div className="mt-2 rounded-2xl rounded-tr-sm border border-white/10 bg-[#0d0b18]/95 p-3 text-[0.74rem] leading-relaxed text-[#e4e2f0] shadow-xl">
                 <p className="text-[0.58rem] uppercase tracking-[0.16em] text-[color:var(--t-accent-2)]">
@@ -702,7 +769,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
           <section className="panel p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium">Wardrobe shop</h2>
-              <span className="chip">11 meshes</span>
+              <span className="chip">15 meshes</span>
             </div>
             <p className="mt-1 text-[0.66rem] leading-relaxed text-[#7c7d90]">
               These are real GLB garments. Wear one here; the preview updates. A top and a bottom can layer. A dress replaces both.
