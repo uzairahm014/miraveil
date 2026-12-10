@@ -137,10 +137,10 @@ def build_jacket(mat_main):
 
 
 def build_cardigan(mat_main):
-    torso = solidify_copy("cardigan_torso", lambda p: 0.79 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.016)
+    torso = solidify_copy("cardigan_torso", lambda p: 0.72 <= p.z <= 1.15 and abs(p.x) < 0.19, 0.016)
     under = loft(
         "cardigan_under",
-        [(0.79, 0.14, 0.11, 0, 0), (0.9, 0.15, 0.115, 0, 0), (1.0, 0.165, 0.125, 0, 0), (1.1, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],
+        [(0.72, 0.14, 0.11, 0, 0), (0.82, 0.15, 0.115, 0, 0), (0.95, 0.16, 0.12, 0, 0), (1.08, 0.19, 0.14, 0, 0), (1.15, 0.16, 0.13, 0, 0)],
         segments=32,
     )
     parts = [torso, under]
@@ -153,14 +153,21 @@ def build_cardigan(mat_main):
     obj = base.finish(base.join(parts, "top-cardigan"), mat_main, 0.003, 1)
     rib = base.material("Cardigan rib", None, 0.88, (0.12, 0.1, 0.16, 1))
     button = base.material("Cardigan buttons", None, 0.38, (0.78, 0.64, 0.43, 1))
-    paint(obj, rib, lambda c: c.z <= 0.83 or abs(c.x) > 0.4)
+    paint(obj, rib, lambda c: c.z <= 0.76 or abs(c.x) > 0.4)
     paint(obj, button, lambda c: abs(c.x) < 0.018 and 0.91 < c.z < 1.1)
     return obj
 
 
 def build_jeans(mat_main):
     lower = solidify_copy("jeans_lower", lambda p: 0.16 <= p.z <= 0.9 and abs(p.x) < 0.2, 0.018)
-    obj = base.finish(lower, mat_main, 0.003, 1)
+    legs = []
+    for side in (-1, 1):
+        legs.append(loft(
+            f"jeans_leg_under_{side}",
+            [(0.18, 0.075, 0.075, side * 0.07, 0), (0.4, 0.08, 0.08, side * 0.07, 0), (0.65, 0.085, 0.085, side * 0.07, 0), (0.9, 0.1, 0.1, side * 0.07, 0)],
+            segments=24,
+        ))
+    obj = base.finish(base.join([lower] + legs, "bottom-jeans"), mat_main, 0.003, 1)
     seam = base.material("Denim seams", None, 0.9, (0.12, 0.12, 0.14, 1))
     paint(obj, seam, lambda c: c.z <= 0.21 or c.z >= 0.855)
     return obj
@@ -175,7 +182,14 @@ def build_cargo(mat_main):
             vertex.co.x = centre + (vertex.co.x - centre) * 1.18
             vertex.co.y *= 1.14
     lower.data.update()
-    obj = base.finish(lower, mat_main, 0.003, 1)
+    legs = []
+    for side in (-1, 1):
+        legs.append(loft(
+            f"cargo_leg_under_{side}",
+            [(0.18, 0.08, 0.08, side * 0.07, 0), (0.4, 0.085, 0.085, side * 0.07, 0), (0.65, 0.09, 0.09, side * 0.07, 0), (0.9, 0.1, 0.1, side * 0.07, 0)],
+            segments=24,
+        ))
+    obj = base.finish(base.join([lower] + legs, "bottom-cargo"), mat_main, 0.003, 1)
     seam = base.material("Cargo seams", None, 0.9, (0.12, 0.11, 0.1, 1))
     pocket = base.material("Cargo pockets", None, 0.9, (0.16, 0.15, 0.13, 1))
     paint(obj, seam, lambda c: c.z <= 0.21)
@@ -214,7 +228,7 @@ def build_boots(mat_main):
     for side in (-1, 1):
         parts.append(loft(
             f"boot_shaft_{side}",
-            [(0.15, 0.075, 0.075, side * 0.04, 0), (0.3, 0.075, 0.075, side * 0.04, 0), (0.45, 0.08, 0.08, side * 0.04, 0), (0.52, 0.085, 0.085, side * 0.04, 0)],
+            [(0.15, 0.095, 0.095, side * 0.04, 0), (0.3, 0.095, 0.095, side * 0.04, 0), (0.45, 0.1, 0.1, side * 0.04, 0), (0.52, 0.105, 0.105, side * 0.04, 0)],
             segments=24,
         ))
     obj = base.finish(base.join(parts, "shoes-boots"), mat_main, 0.003, 1)
