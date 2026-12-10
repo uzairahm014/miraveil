@@ -227,6 +227,10 @@ def skin(obj):
         for group in target.vertex_groups:
             groups[group.name] = obj.vertex_groups.get(group.name) or obj.vertex_groups.new(name=group.name)
     for vertex in obj.data.vertices:
+        # Body-copy parts already carry the correct weights. Keep them; only
+        # skin the new loft and panel vertices that have no weights yet.
+        if any(assignment.weight > 0.001 for assignment in vertex.groups):
+            continue
         _, index, _ = tree.find(obj.matrix_world @ vertex.co)
         target, source = owners[index]
         for assignment in source.groups:

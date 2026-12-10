@@ -238,7 +238,7 @@ def build_slip(mat_main):
     )
     hem = band("slip_hem", 0.415, 0.455, 0.305, 0.225, segments=48)
     waist = band("slip_waist", 0.845, 0.885, 0.185, 0.135, segments=40)
-    obj = base.finish(base.join([bodice, skirt, hem, waist], "dress-slip"), mat_main, 0.002, 1)
+    obj = base.finish(base.join([bodice, skirt, hem, waist], "dress-slip"), mat_main, 0.002, 0)
     trim = base.material("Slip hem", None, 0.45, (0.16, 0.10, 0.14, 1))
     paint(obj, trim, lambda c: c.z <= 0.46 or 0.84 < c.z < 0.89)
     return obj
@@ -255,26 +255,9 @@ def build_loafers(mat_main):
 
 
 def build_boots(mat_main):
-    # A real shaft around each leg, a copied foot, a sole and a cuff.
-    parts = []
+    # A full body-copy shaft and foot, plus a real sole, heel and cuff.
+    parts = [copy_body("boot_shell", lambda p: p.z <= 0.42, 0.040)]
     for side in (-1, 1):
-        parts.append(copy_body(
-            f"boot_foot_{side}",
-            lambda p, s=side: p.z <= 0.14 and p.x * s > 0,
-            0.020,
-        ))
-        parts.append(loft(
-            f"boot_shaft_{side}",
-            [
-                (0.08, 0.082, 0.086, side * 0.06, 0),
-                (0.18, 0.085, 0.089, side * 0.06, 0),
-                (0.28, 0.089, 0.093, side * 0.06, 0),
-                (0.36, 0.093, 0.097, side * 0.06, 0),
-                (0.42, 0.096, 0.100, side * 0.06, 0),
-            ],
-            segments=28,
-            caps=False,
-        ))
         parts.append(band(
             f"boot_cuff_{side}", 0.365, 0.425, 0.100, 0.104, side * 0.06, 0, 28,
         ))
@@ -324,7 +307,7 @@ def main():
         "jacket": mat("Jacket leather", "fabric-jacket.png", 0.5),
         "jeans": mat("Denim", "fabric-denim.png", 0.9),
         "cardigan": mat("Cardigan knit", "fabric-hoodie.png", 0.9),
-        "cargo": mat("Cargo twill", "fabric-denim.png", 0.92),
+        "cargo": base.material("Cargo twill", None, 0.92, (0.16, 0.12, 0.08, 1)),
         "slip": mat("Slip satin", "fabric-dress.png", 0.55),
         "loafers": mat("Loafer leather", "fabric-boots.png", 0.42),
         "boots": mat("Boot leather", "fabric-boots.png", 0.48),
