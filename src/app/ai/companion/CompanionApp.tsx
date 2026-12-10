@@ -33,6 +33,7 @@ import {
   PERSONALITY_META,
   RELATIONSHIP_META,
   ROOM_META,
+  SHOES_META,
   type ApiData,
   type ChatLine,
   type CompanionConfig,
@@ -40,6 +41,7 @@ import {
   type Routine,
 } from "./types";
 import CompanionAvatar from "./CompanionAvatar";
+import { ROOM_ITEMS } from "@/lib/companionCatalog";
 
 const IDLE_QUESTIONS = [
   "What was the best part of your day?",
@@ -81,6 +83,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const chatEnd = useRef<HTMLDivElement>(null);
   const messageInput = useRef<HTMLInputElement>(null);
   const [idleAsk, setIdleAsk] = useState<string | null>(null);
+  const [shopBusy, setShopBusy] = useState<string | null>(null);
   const idleCount = useRef(0);
 
   const load = useCallback(
@@ -183,6 +186,28 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       setError(caught instanceof Error ? caught.message : "That action failed.");
     } finally {
       setBusyAction(null);
+    }
+  }
+
+  async function shop(action: "buy" | "place" | "move" | "remove", itemId: string, extra: Record<string, number> = {}) {
+    if (!companion) return;
+    setShopBusy(itemId);
+    setError(null);
+    try {
+      const result = await jsonFetch<{ companion: ApiData["companion"]; message?: string; account?: ApiData["account"] }>(
+        "/api/ai/companion",
+        { method: "POST", body: JSON.stringify({ action, itemId, ...extra }) },
+      );
+      setData((prev) =>
+        prev
+          ? { ...prev, companion: result.companion, account: result.account ?? prev.account }
+          : prev,
+      );
+      setToast(result.message ?? "Room updated.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The room shop failed.");
+    } finally {
+      setShopBusy(null);
     }
   }
 
@@ -565,6 +590,63 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
           </section>
 
           <section className="panel p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium">Room shop</h2>
+              <span className="chip chip-accent">{data?.account?.points ?? 0} pts</span>
+            </div>
+            <p className="mt-1 text-[0.66rem] leading-relaxed text-[#7c7d90]">
+              Buy with points, then place the item. The layout is saved to your account.
+            </p>
+            <div className="mt-3 max-h-[430px] space-y-2 overflow-y-auto pr-1">
+              {ROOM_ITEMS.map((item) => {
+                const owned = companion.config.ownedItems.includes(item.id);
+                const placed = companion.config.roomItems.find((entry) => entry.itemId === item.id);
+                const busy = shopBusy === item.id;
+                return (
+                  <div key={item.id} className="rounded-xl border border-white/[0.07] p-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[0.74rem]">{item.name}</p>
+                        <p className="text-[0.6rem] text-[#6f7083]">{item.category} · {item.price} pts</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        {!owned && (
+                          <button
+                            className="btn btn-sm !px-2"
+                            disabled={busy || (data?.account?.points ?? 0) < item.price}
+                            onClick={() => void shop("buy", item.id)}
+                          >
+                            {busy ? <Loader2 size={11} className="animate-spin" /> : "Buy"}
+                          </button>
+                        )}
+                        {owned && !placed && (
+                          <button className="btn btn-sm !px-2" disabled={busy} onClick={() => void shop("place", item.id)}>
+                            Place
+                          </button>
+                        )}
+                        {placed && (
+                          <button className="btn btn-sm !px-2" disabled={busy} onClick={() => void shop("remove", item.id)}>
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {placed && (
+                      <div className="mt-1.5 flex items-center gap-1 text-[0.6rem] text-[#6f7083]">
+                        <span className="mr-1">Move</span>
+                        <button className="chip !px-1.5 !py-0.5" disabled={busy} onClick={() => void shop("move", item.id, { x: placed.x - 0.15, z: placed.z })}>←</button>
+                        <button className="chip !px-1.5 !py-0.5" disabled={busy} onClick={() => void shop("move", item.id, { x: placed.x + 0.15, z: placed.z })}>→</button>
+                        <button className="chip !px-1.5 !py-0.5" disabled={busy} onClick={() => void shop("move", item.id, { x: placed.x, z: placed.z - 0.15 })}>↑</button>
+                        <button className="chip !px-1.5 !py-0.5" disabled={busy} onClick={() => void shop("move", item.id, { x: placed.x, z: placed.z + 0.15 })}>↓</button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel p-4">
             <div className="flex items-center gap-2">
               <RoutineIcon size={14} style={{ color: "var(--t-accent-2)" }} />
               <h2 className="text-sm font-medium">Right now</h2>
@@ -808,6 +890,26 @@ function Creator({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[0.78rem] text-[#9a9ab0]">Shoes</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {SHOES_META.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="chip"
+                  onClick={() => patch({ shoes: item.id })}
+                  style={{
+                    borderColor: config.shoes === item.id ? "color-mix(in srgb, var(--t-accent-2) 55%, transparent)" : undefined,
+                    color: config.shoes === item.id ? "white" : undefined,
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
 

@@ -10,6 +10,8 @@ import {
   saveMessage,
 } from "@/lib/ai";
 import { imageLimitFor } from "@/lib/premium";
+import { roomItem } from "@/lib/companionCatalog";
+import { transaction } from "@/lib/db";
 import {
   ACTIONS,
   applyAction,
@@ -18,6 +20,7 @@ import {
   getCompanion,
   routineFor,
   saveCompanion,
+  saveCompanionWith,
   scriptedReply,
   syncNeeds,
   validateConfig,
@@ -30,8 +33,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-async function payload(userId: string, userPlan: string) {
-  return { plan: userPlan, imageQuotaPerDay: await imageLimitFor(userId) };
+async function payload(userId: string, userPlan: string, points = 0) {
+  return { plan: userPlan, imageQuotaPerDay: await imageLimitFor(userId), points };
 }
 
 export async function GET() {
@@ -43,7 +46,7 @@ export async function GET() {
       companion: null,
       routine: routineFor(),
       hasModel: Boolean(await resolveActiveConnection(user.id)),
-      account: await payload(user.id, user.plan),
+      account: await payload(user.id, user.plan, user.points),
     });
   }
   const now = new Date();
@@ -57,7 +60,7 @@ export async function GET() {
       awaySummary: synced.awaySummary,
     },
     hasModel: Boolean(await resolveActiveConnection(user.id)),
-    account: await payload(user.id, user.plan),
+    account: await payload(user.id, user.plan, user.points),
   });
 }
 
@@ -72,10 +75,13 @@ export async function POST(request: Request) {
 
     if (action === "create" || action === "update") {
       if (action === "create" && existing) throw new AiError("You already have a companion.", 409);
-      const config = validateConfig({
-        ...(existing?.config ?? {}),
-        ...(body.config && typeof body.config === "object" ? (body.config as Record<string, unknown>) : {}),
-      });
+      const incoming = body.config && typeof body.config === "object" ? (body.config as Record<string, unknown>) : {};
+      const safeIncoming = { ...incoming };
+      // The shop owns these fields. A normal profile update must not grant items
+      // or overwrite a purchase made in another tab.
+      delete safeIncoming.ownedItems;
+      delete safeIncoming.roomItems;
+      const config = validateConfig({ ...(existing?.config ?? {}), ...safeIncoming });
       if (action === "update" && existing) config.createdAt = existing.config.createdAt;
       const state = existing?.state ?? {
         energy: 82,
@@ -97,10 +103,69 @@ export async function POST(request: Request) {
     if (!existing) throw new AiError("Create a companion first.", 404);
     const synced = syncNeeds(existing.state, now);
     let config: CompanionConfig = existing.config;
+    let accountPoints = Number(user.points ?? 0);
     let state: CompanionState = synced.state;
     let message: string | null = null;
 
-    if (action === "act") {
+    if (action === "buy") {
+      const item = roomItem(String(body.itemId ?? ""));
+      if (!item) throw new AiError("Unknown room item.", 400);
+      const bought = await transaction(async (client) => {
+        const locked = await client.query<{ config: string }>(
+          "SELECT config FROM companions WHERE user_id = $1 FOR UPDATE",
+          [user.id],
+        );
+        let current = config;
+        if (locked.rows[0]) {
+          try {
+            current = validateConfig({ ...JSON.parse(locked.rows[0].config), name: config.name });
+          } catch {
+            current = config;
+          }
+        }
+        if (current.ownedItems.includes(item.id)) throw new AiError("You already own this item.", 409);
+        const balance = await client.query<{ points: number }>(
+          "UPDATE users SET points = points - $1 WHERE id = $2 AND points >= $1 RETURNING points",
+          [item.price, user.id],
+        );
+        if (!balance.rows[0]) throw new AiError(`You need ${item.price - accountPoints} more points for ${item.name}.`, 400);
+        const nextConfig = { ...current, ownedItems: [...current.ownedItems, item.id] };
+        await saveCompanionWith(client, user.id, nextConfig, state);
+        return { config: nextConfig, points: Number(balance.rows[0].points) };
+      });
+      config = bought.config;
+      accountPoints = bought.points;
+      message = `${item.name} bought for ${item.price} points.`;
+    } else if (action === "place") {
+      const item = roomItem(String(body.itemId ?? ""));
+      if (!item) throw new AiError("Unknown room item.", 400);
+      if (!config.ownedItems.includes(item.id)) throw new AiError("Buy this item first.", 400);
+      const x = Math.min(2.2, Math.max(-2.2, Number(body.x ?? item.defaultX)));
+      const z = Math.min(1.0, Math.max(-2.0, Number(body.z ?? item.defaultZ)));
+      const rotation = Math.min(Math.PI, Math.max(-Math.PI, Number(body.rotation ?? item.rotation)));
+      config = {
+        ...config,
+        roomItems: [...config.roomItems.filter((entry) => entry.itemId !== item.id), { itemId: item.id, x, z, rotation }],
+      };
+      message = `${item.name} placed in the room.`;
+    } else if (action === "move") {
+      const item = roomItem(String(body.itemId ?? ""));
+      if (!item) throw new AiError("Unknown room item.", 400);
+      const placed = config.roomItems.find((entry) => entry.itemId === item.id);
+      if (!placed) throw new AiError("Place this item first.", 400);
+      const x = Math.min(2.2, Math.max(-2.2, Number(body.x ?? placed.x)));
+      const z = Math.min(1.0, Math.max(-2.0, Number(body.z ?? placed.z)));
+      config = {
+        ...config,
+        roomItems: config.roomItems.map((entry) => (entry.itemId === item.id ? { ...entry, x, z } : entry)),
+      };
+      message = `${item.name} moved.`;
+    } else if (action === "remove") {
+      const item = roomItem(String(body.itemId ?? ""));
+      if (!item) throw new AiError("Unknown room item.", 400);
+      config = { ...config, roomItems: config.roomItems.filter((entry) => entry.itemId !== item.id) };
+      message = `${item.name} put away.`;
+    } else if (action === "act") {
       const which = String(body.which ?? "");
       if (!ACTIONS.includes(which as CompanionAction)) throw new AiError("Unknown action.", 400);
       const result = applyAction(state, which as CompanionAction);
@@ -169,6 +234,7 @@ export async function POST(request: Request) {
     return Response.json({
       companion: { config, state, routine: routineFor(now), awaySummary: synced.awaySummary },
       message,
+      account: await payload(user.id, user.plan, accountPoints),
       hasModel: Boolean(await resolveActiveConnection(user.id)),
     });
   } catch (error) {

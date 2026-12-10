@@ -96,8 +96,9 @@ export default async function DownloadsPage() {
             <span className="serif text-gradient"> yours.</span>
           </h1>
           <p className="max-w-md text-[0.78rem] leading-relaxed text-[#8b8b9e]">
-            Batch ZIP downloads for Miraveil originals and files you uploaded. Third-party media stays on its creator&apos;s
-            server. Anime episodes are watched on licensed providers.
+            Queue Miraveil originals, whole groups, or your own uploads. Pause, resume, cancel, and keep finished files
+            for offline playback. Third-party media stays on its creator&apos;s server. Anime episodes, seasons and films
+            download only in the licensed provider&apos;s app.
           </p>
         </div>
       </header>
@@ -113,15 +114,15 @@ export default async function DownloadsPage() {
         <div className="panel flex items-start gap-3 p-4">
           <ImageIcon size={16} className="mt-0.5 text-[color:var(--t-accent-2)]" />
           <div>
-            <p className="text-[0.78rem] font-medium">Batch ZIP</p>
-            <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">Select any mix, then download one archive. The server builds it.</p>
+            <p className="text-[0.78rem] font-medium">Real queue</p>
+            <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">Progress is bytes received. Pause keeps those bytes; cancel stops and leaves no finished file.</p>
           </div>
         </div>
         <div className="panel flex items-start gap-3 p-4">
           <Film size={16} className="mt-0.5 text-[#f9a8d4]" />
           <div>
-            <p className="text-[0.78rem] font-medium">No fake episode files</p>
-            <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">Anime downloads happen in the official provider&apos;s app, where allowed.</p>
+            <p className="text-[0.78rem] font-medium">Owned and permitted only</p>
+            <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">No anime or third-party file is proxied. Episode, season and film queues say provider-only instead of pretending.</p>
           </div>
         </div>
       </div>

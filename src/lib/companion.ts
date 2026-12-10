@@ -1,4 +1,6 @@
+import type { PoolClient } from "pg";
 import { get, run } from "./db";
+import { DEFAULT_LAYOUT, DEFAULT_OWNED, ROOM_ITEMS, type RoomPlacement } from "./companionCatalog";
 
 /* ------------------------------------------------------------------ */
 /* types                                                               */
@@ -10,6 +12,7 @@ export const ROOMS = ["loft", "garden", "arcade"] as const;
 export const RELATIONSHIPS = ["stranger", "friend", "close", "partner"] as const;
 export const OUTFITS = ["street", "hoodie", "dress", "uniform"] as const;
 export const ACCESSORIES = ["none", "headphones", "glasses", "ribbon"] as const;
+export const SHOES = ["none", "sneakers", "boots"] as const;
 
 export type Personality = (typeof PERSONALITIES)[number];
 export type HairStyle = (typeof HAIR_STYLES)[number];
@@ -17,6 +20,7 @@ export type Room = (typeof ROOMS)[number];
 export type Relationship = (typeof RELATIONSHIPS)[number];
 export type OutfitStyle = (typeof OUTFITS)[number];
 export type Accessory = (typeof ACCESSORIES)[number];
+export type Shoes = (typeof SHOES)[number];
 
 export type CompanionConfig = {
   name: string;
@@ -27,9 +31,12 @@ export type CompanionConfig = {
   outfitColor: string;
   outfitStyle: OutfitStyle;
   accessory: Accessory;
+  shoes: Shoes;
   relationship: Relationship;
   room: Room;
   interests: string[];
+  ownedItems: string[];
+  roomItems: RoomPlacement[];
   createdAt: string;
 };
 
@@ -74,6 +81,7 @@ export function defaultConfig(input?: Partial<CompanionConfig>): CompanionConfig
     outfitColor: HEX.test(String(input?.outfitColor)) ? String(input?.outfitColor) : "#3b2a5a",
     outfitStyle: OUTFITS.includes(input?.outfitStyle as OutfitStyle) ? (input?.outfitStyle as OutfitStyle) : "street",
     accessory: ACCESSORIES.includes(input?.accessory as Accessory) ? (input?.accessory as Accessory) : "none",
+    shoes: SHOES.includes(input?.shoes as Shoes) ? (input?.shoes as Shoes) : "none",
     relationship: RELATIONSHIPS.includes(input?.relationship as Relationship)
       ? (input?.relationship as Relationship)
       : "friend",
@@ -81,6 +89,21 @@ export function defaultConfig(input?: Partial<CompanionConfig>): CompanionConfig
     interests: Array.isArray(input?.interests)
       ? input.interests.map((interest) => String(interest).slice(0, 30)).slice(0, 6)
       : ["night drives", "lo-fi", "ramen"],
+    ownedItems: Array.isArray(input?.ownedItems)
+      ? input.ownedItems.filter((id): id is string => typeof id === "string" && ROOM_ITEMS.some((item) => item.id === id)).slice(0, 40)
+      : [...DEFAULT_OWNED],
+    roomItems: Array.isArray(input?.roomItems)
+      ? input.roomItems
+          .filter((entry): entry is RoomPlacement => Boolean(entry) && typeof entry === "object" && typeof (entry as RoomPlacement).itemId === "string")
+          .map((entry) => ({
+            itemId: entry.itemId,
+            x: Math.min(2.2, Math.max(-2.2, Number(entry.x) || 0)),
+            z: Math.min(1.0, Math.max(-2.0, Number(entry.z) || 0)),
+            rotation: Math.min(Math.PI, Math.max(-Math.PI, Number(entry.rotation) || 0)),
+          }))
+          .filter((entry) => ROOM_ITEMS.some((item) => item.id === entry.itemId))
+          .slice(0, 24)
+      : DEFAULT_LAYOUT.map((entry) => ({ ...entry })),
     createdAt: input?.createdAt ?? new Date().toISOString(),
   };
 }
@@ -125,16 +148,21 @@ export async function getCompanion(
   return { config, state };
 }
 
+const SAVE_SQL = `INSERT INTO companions (user_id, name, config, state, updated_at) VALUES ($1, $2, $3, $4, $5)
+  ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, config = excluded.config, state = excluded.state, updated_at = excluded.updated_at`;
+
 export async function saveCompanion(userId: string, config: CompanionConfig, state: CompanionState) {
-  await run(
-    `INSERT INTO companions (user_id, name, config, state, updated_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, config = excluded.config, state = excluded.state, updated_at = excluded.updated_at`,
-    userId,
-    config.name,
-    JSON.stringify(config),
-    JSON.stringify(state),
-    new Date().toISOString(),
-  );
+  await run(SAVE_SQL, userId, config.name, JSON.stringify(config), JSON.stringify(state), new Date().toISOString());
+}
+
+/** Saves inside an open transaction, so a point deduction and item grant commit together. */
+export async function saveCompanionWith(
+  client: PoolClient,
+  userId: string,
+  config: CompanionConfig,
+  state: CompanionState,
+) {
+  await client.query(SAVE_SQL, [userId, config.name, JSON.stringify(config), JSON.stringify(state), new Date().toISOString()]);
 }
 
 export async function deleteCompanion(userId: string) {
@@ -303,6 +331,7 @@ export function validateConfig(input: Record<string, unknown>): CompanionConfig 
     outfitColor: HEX.test(String(input.outfitColor)) ? String(input.outfitColor) : "#3b2a5a",
     outfitStyle: OUTFITS.includes(input.outfitStyle as OutfitStyle) ? (input.outfitStyle as OutfitStyle) : "street",
     accessory: ACCESSORIES.includes(input.accessory as Accessory) ? (input.accessory as Accessory) : "none",
+    shoes: SHOES.includes(input.shoes as Shoes) ? (input.shoes as Shoes) : "none",
     relationship: RELATIONSHIPS.includes(input.relationship as Relationship)
       ? (input.relationship as Relationship)
       : "friend",
@@ -310,6 +339,21 @@ export function validateConfig(input: Record<string, unknown>): CompanionConfig 
     interests: Array.isArray(input.interests)
       ? input.interests.map((interest) => String(interest).trim().slice(0, 30)).filter(Boolean).slice(0, 6)
       : [],
+    ownedItems: Array.isArray(input.ownedItems)
+      ? input.ownedItems.filter((id): id is string => typeof id === "string" && ROOM_ITEMS.some((item) => item.id === id)).slice(0, 40)
+      : [...DEFAULT_OWNED],
+    roomItems: Array.isArray(input.roomItems)
+      ? input.roomItems
+          .filter((entry): entry is RoomPlacement => Boolean(entry) && typeof entry === "object" && typeof (entry as RoomPlacement).itemId === "string")
+          .map((entry) => ({
+            itemId: entry.itemId,
+            x: Math.min(2.2, Math.max(-2.2, Number(entry.x) || 0)),
+            z: Math.min(1.0, Math.max(-2.0, Number(entry.z) || 0)),
+            rotation: Math.min(Math.PI, Math.max(-Math.PI, Number(entry.rotation) || 0)),
+          }))
+          .filter((entry) => ROOM_ITEMS.some((item) => item.id === entry.itemId))
+          .slice(0, 24)
+      : DEFAULT_LAYOUT.map((entry) => ({ ...entry })),
     createdAt: new Date().toISOString(),
   };
 }

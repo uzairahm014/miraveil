@@ -32,11 +32,26 @@ type Props = {
 
 type Resolution = { id: string; label: string; width: number; height: number; disabled?: boolean };
 
+const EIGHT_K_PIXELS = 7680 * 4320;
+
+function isEightKSize(width: number, height: number): boolean {
+  return width * height >= EIGHT_K_PIXELS;
+}
+
+function fallbackOffer(project: Project): string {
+  const aspect = project.width / project.height;
+  if (Math.abs(aspect - 9 / 16) < 0.05) return "the 1080p and 720p story sizes";
+  if (Math.abs(aspect - 1) < 0.05) return "the 1080p and 720p square sizes";
+  if (Math.abs(aspect - 4 / 3) < 0.05) return "the 4K and Full HD sizes";
+  return "the 4K and 1080p sizes";
+}
+
 function resolutionsFor(project: Project, eightK: boolean): Resolution[] {
   const aspect = project.width / project.height;
-  const list: Resolution[] = [
-    { id: "project", label: `Project · ${project.width}×${project.height}`, width: project.width, height: project.height },
-  ];
+  const list: Resolution[] = [];
+  if (eightK || !isEightKSize(project.width, project.height)) {
+    list.push({ id: "project", label: `Project · ${project.width}×${project.height}`, width: project.width, height: project.height });
+  }
   const add = (id: string, label: string, width: number, height: number) => {
     if (width === project.width && height === project.height) return;
     if (!list.some((item) => item.width === width && item.height === height)) {
@@ -84,6 +99,67 @@ function bytes(size: number): string {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+async function probeEightKEncoder(): Promise<{ ok: boolean; reason: string }> {
+  const format = supportedFormats()[0];
+  if (!format) return { ok: false, reason: "No recording format is available in this browser." };
+  let canvas: HTMLCanvasElement | null = document.createElement("canvas");
+  canvas.width = 7680;
+  canvas.height = 4320;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return { ok: false, reason: "The browser refused a 7680×4320 canvas." };
+  }
+  context.fillStyle = "#101020";
+  context.fillRect(0, 0, 64, 64);
+  const stream = canvas.captureStream(1);
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 1_500_000 });
+  } catch {
+    stream.getTracks().forEach((track) => track.stop());
+    canvas.width = 0;
+    canvas.height = 0;
+    return { ok: false, reason: `The encoder rejected an 8K recording stream (${format.videoCodec}).` };
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean, reason: string) => {
+      if (settled) return;
+      settled = true;
+      if (recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          /* already stopping */
+        }
+      }
+      stream.getTracks().forEach((track) => track.stop());
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas = null;
+      }
+      resolve({ ok, reason });
+    };
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) finish(true, `${format.videoCodec} produced 8K data in a short encoder test.`);
+    };
+    recorder.onerror = () => finish(false, "The encoder stopped with an error during the 8K test.");
+    try {
+      recorder.start(120);
+      context.fillRect(0, 0, 64, 64);
+      setTimeout(() => {
+        if (canvas) context.fillRect(0, 0, 128, 128);
+      }, 250);
+      setTimeout(() => finish(false, "The 8K encoder test did not produce data in 1.5 seconds."), 1600);
+    } catch {
+      finish(false, "The 8K encoder test could not start.");
+    }
+  });
+}
+
 function seconds(value: number): string {
   const m = Math.floor(value / 60);
   const s = Math.round(value % 60);
@@ -102,7 +178,14 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
-  const [capability, setCapability] = useState({ eightK: false, highFps: false, cores: 0, memory: 0 });
+  const [capability, setCapability] = useState({
+    eightK: false,
+    highFps: false,
+    cores: 0,
+    memory: 0,
+    checked: false,
+    reason: "",
+  });
   const abortRef = useRef<AbortController | null>(null);
 
   const duration = projectEnd(project);
@@ -123,25 +206,32 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     setError(null);
     setProgress(0);
     setStage("");
-    let eightK = false;
-    try {
-      const probe = document.createElement("canvas");
-      probe.width = 7680;
-      probe.height = 4320;
-      const context = probe.getContext("2d");
-      if (context) {
-        context.fillStyle = "#000";
-        context.fillRect(0, 0, 1, 1);
-        eightK = true;
-      }
-      probe.width = 0;
-      probe.height = 0;
-    } catch {
-      eightK = false;
-    }
     const cores = navigator.hardwareConcurrency ?? 0;
     const memory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0);
-    setCapability({ eightK, highFps: eightK && cores >= 8, cores, memory });
+    const formats = list;
+    setCapability({
+      eightK: false,
+      highFps: formats.length > 0 && cores >= 4,
+      cores,
+      memory,
+      checked: false,
+      reason: "Testing the encoder with one 8K frame before offering 8K.",
+    });
+    let cancelled = false;
+    void probeEightKEncoder().then((result) => {
+      if (cancelled) return;
+      setCapability({
+        eightK: result.ok,
+        highFps: formats.length > 0 && cores >= 4,
+        cores,
+        memory,
+        checked: true,
+        reason: result.reason,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open, project.fps]);
 
   useEffect(() => {
@@ -169,6 +259,10 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     }
     if (fps === 120 && !capability.highFps) {
       setError("120 fps is not available on this device. Choose 60 fps or lower.");
+      return;
+    }
+    if (!capability.eightK && isEightKSize(activeResolution.width, activeResolution.height)) {
+      setError(`The 8K encoder test did not pass, so this render was not started. Choose ${fallbackOffer(project)} instead.`);
       return;
     }
     if (activeResolution.width * activeResolution.height > 7680 * 4320) {
@@ -310,7 +404,7 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                   >
                     {[24, 25, 30, 50, 60, 120].map((value) => (
                       <option key={value} value={value} disabled={value === 120 && !capability.highFps}>
-                        {value} fps{value === 120 && !capability.highFps ? " · not available" : ""}
+                        {value} fps{value === 120 ? (capability.highFps ? " · capture rate shown after export" : " · not available") : ""}
                       </option>
                     ))}
                   </select>
@@ -361,12 +455,18 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
 
               <div className={`mt-3 rounded-xl border p-3 text-[0.65rem] leading-relaxed ${capability.eightK ? "border-cyan-400/20 bg-cyan-400/[0.05] text-cyan-100/80" : "border-amber-400/25 bg-amber-400/[0.06] text-amber-100/80"}`}>
                 <p className="font-medium text-[0.72rem]">
-                  {capability.eightK ? "8K canvas is available" : "8K is not available in this browser"}
+                  {!capability.checked
+                    ? "Testing the 8K encoder"
+                    : capability.eightK
+                      ? "8K passed a short encoder test"
+                      : "8K is not available in this browser"}
                 </p>
                 <p className="mt-1">
-                  {capability.eightK
-                    ? `This device reports ${capability.cores || "unknown"} CPU threads${capability.memory ? ` and ${capability.memory} GB memory` : ""}. 8K is experimental: the encoder can reject it, and real-time capture can drop frames. Check the file before publishing.`
-                    : "The browser refused a 7680×4320 canvas. Use 4K or 1080p. 120 fps is also disabled."}
+                  {!capability.checked
+                    ? capability.reason
+                    : capability.eightK
+                      ? `${capability.reason} This device reports ${capability.cores || "unknown"} CPU threads${capability.memory ? ` and ${capability.memory} GB memory` : ""}. A long 8K render can still drop frames. The result reports the measured capture rate.`
+                      : `${capability.reason} Offered instead: ${fallbackOffer(project)}. 8K cannot be selected.`}
                 </p>
               </div>
 
@@ -409,6 +509,8 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                     <dd className="text-right text-emerald-50">{result.extension.toUpperCase()} · {result.mime.split(";")[0]}</dd>
                     <dt className="text-[#86a99b]">Length</dt>
                     <dd className="text-right font-mono tabular-nums text-emerald-50">{seconds(result.duration)}</dd>
+                    <dt className="text-[#86a99b]">Capture rate</dt>
+                    <dd className="text-right font-mono tabular-nums text-emerald-50">{result.capturedFps.toFixed(1)} fps</dd>
                     <dt className="text-[#86a99b]">Audio</dt>
                     <dd className="text-right text-emerald-50">{result.audioIncluded ? "Included" : "Silent"}</dd>
                   </dl>

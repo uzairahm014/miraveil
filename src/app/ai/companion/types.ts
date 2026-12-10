@@ -1,9 +1,13 @@
+import { DEFAULT_LAYOUT, DEFAULT_OWNED } from "@/lib/companionCatalog";
+
 export type Personality = "calm" | "playful" | "shy" | "bold";
 export type HairStyle = "bob" | "long" | "twin";
 export type Room = "loft" | "garden" | "arcade";
 export type Relationship = "stranger" | "friend" | "close" | "partner";
 export type OutfitStyle = "street" | "hoodie" | "dress" | "uniform";
 export type Accessory = "none" | "headphones" | "glasses" | "ribbon";
+export type Shoes = "none" | "sneakers" | "boots";
+export type RoomPlacement = { itemId: string; x: number; z: number; rotation: number };
 
 export type CompanionConfig = {
   name: string;
@@ -14,9 +18,12 @@ export type CompanionConfig = {
   outfitColor: string;
   outfitStyle: OutfitStyle;
   accessory: Accessory;
+  shoes: Shoes;
   relationship: Relationship;
   room: Room;
   interests: string[];
+  ownedItems: string[];
+  roomItems: RoomPlacement[];
   createdAt?: string;
 };
 
@@ -47,7 +54,7 @@ export type CompanionDto = {
 export type ApiData = {
   companion: CompanionDto | null;
   hasModel: boolean;
-  account?: { plan: string; imageQuotaPerDay: number };
+  account?: { plan: string; imageQuotaPerDay: number; points: number };
 };
 
 export type ChatLine = {
@@ -85,6 +92,12 @@ export const OUTFIT_META: { id: OutfitStyle; label: string }[] = [
   { id: "uniform", label: "Uniform" },
 ];
 
+export const SHOES_META: { id: Shoes; label: string }[] = [
+  { id: "none", label: "Barefoot" },
+  { id: "sneakers", label: "Sneakers" },
+  { id: "boots", label: "Boots" },
+];
+
 export const ACCESSORY_META: { id: Accessory; label: string }[] = [
   { id: "none", label: "None" },
   { id: "headphones", label: "Headphones" },
@@ -107,9 +120,12 @@ export const DEFAULT_CONFIG: CompanionConfig = {
   outfitColor: "#3b2a5a",
   outfitStyle: "street",
   accessory: "none",
+  shoes: "none",
   relationship: "friend",
   room: "loft",
   interests: ["night drives", "lo-fi", "ramen"],
+  ownedItems: [...DEFAULT_OWNED],
+  roomItems: DEFAULT_LAYOUT.map((entry) => ({ ...entry })),
 };
 
 export const DEFAULT_STATE: CompanionState = {

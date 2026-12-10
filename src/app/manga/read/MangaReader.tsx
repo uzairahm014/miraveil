@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpen,
   Check,
   Columns2,
@@ -65,11 +66,15 @@ export default function MangaReader({
   const [drawer, setDrawer] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "local">("idle");
+  const [bookmarks, setBookmarks] = useState<{ chapter: string; page: number; createdAt?: string }[]>([]);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
 
   const shellRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pageRefs = useRef<(HTMLImageElement | null)[]>([]);
   const didAutoOpen = useRef(false);
+  const suppressScroll = useRef(false);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeBook = useMemo(() => books.find((book) => book.id === activeId) ?? null, [books, activeId]);
 
@@ -89,6 +94,8 @@ export default function MangaReader({
     setActiveId(book.id);
     setPages([]);
     setPage(0);
+    suppressScroll.current = true;
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
     try {
       let parsed: PageBlob[] = [];
       if (book.kind === "archive" && book.blob) {
@@ -106,14 +113,90 @@ export default function MangaReader({
         return;
       }
       const saved = readLocalProgress(book.id);
+      let savedPage = saved?.page ?? 0;
+      if (signedIn && book.mangaId) {
+        try {
+          const response = await fetch("/api/manga/progress");
+          if (response.ok) {
+            const data = (await response.json()) as { progress?: { manga_id: number; page: number }[] };
+            const remote = data.progress?.find((row) => row.manga_id === book.mangaId);
+            // The account is the source of truth, so moving backward on another
+            // device also restores here. Local progress is only a fallback.
+            if (remote && Number.isFinite(remote.page)) savedPage = remote.page;
+          }
+        } catch {
+          /* Local progress still opens the book. */
+        }
+      }
+      const targetPage = Math.min(savedPage, parsed.length - 1);
       setPages(parsed);
-      setPage(saved ? Math.min(saved.page, parsed.length - 1) : 0);
+      setPage(targetPage);
+      // The scroll observer would read the top of a freshly opened book as page
+      // 0 and overwrite synced progress. Hold it until the restored page is shown.
+      scrollTimer.current = setTimeout(() => {
+        pageRefs.current[targetPage]?.scrollIntoView({ block: "start" });
+        suppressScroll.current = false;
+      }, 350);
     } catch (error) {
       setMessage({ kind: "error", text: error instanceof Error ? error.message : "That file could not be read." });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!activeBook) {
+      setBookmarks([]);
+      return;
+    }
+    if (signedIn && activeBook.mangaId) {
+      fetch(`/api/manga/bookmarks?mangaId=${activeBook.mangaId}`)
+        .then((response) => (response.ok ? response.json() : { bookmarks: [] }))
+        .then((data: { bookmarks?: { chapter: string; page: number; createdAt?: string }[] }) => setBookmarks(data.bookmarks ?? []))
+        .catch(() => setBookmarks([]));
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`miraveil.manga.bookmarks.${activeBook.id}`);
+      setBookmarks(raw ? (JSON.parse(raw) as { chapter: string; page: number; createdAt?: string }[]) : []);
+    } catch {
+      setBookmarks([]);
+    }
+  }, [activeBook, signedIn]);
+
+  async function toggleBookmark() {
+    if (!activeBook || bookmarkBusy) return;
+    setBookmarkBusy(true);
+    const current = bookmarks.find((bookmark) => bookmark.chapter === activeBook.chapter && bookmark.page === page);
+    try {
+      if (signedIn && activeBook.mangaId) {
+        const response = await fetch("/api/manga/bookmarks", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mangaId: activeBook.mangaId, chapter: activeBook.chapter, page }),
+        });
+        const data = (await response.json().catch(() => ({}))) as { saved?: boolean; error?: string };
+        if (!response.ok) throw new Error(data.error ?? "Could not save the bookmark.");
+        setBookmarks((items) =>
+          data.saved
+            ? [{ chapter: activeBook.chapter, page, createdAt: new Date().toISOString() }, ...items]
+            : items.filter((item) => !(item.chapter === activeBook.chapter && item.page === page)),
+        );
+        setMessage({ kind: "info", text: data.saved ? "Page bookmarked and synced." : "Bookmark removed." });
+      } else {
+        const next = current
+          ? bookmarks.filter((item) => !(item.chapter === activeBook.chapter && item.page === page))
+          : [{ chapter: activeBook.chapter, page, createdAt: new Date().toISOString() }, ...bookmarks];
+        setBookmarks(next);
+        localStorage.setItem(`miraveil.manga.bookmarks.${activeBook.id}`, JSON.stringify(next));
+        setMessage({ kind: "info", text: current ? "Bookmark removed." : "Bookmark saved on this device. Sign in to sync it." });
+      }
+    } catch (error) {
+      setMessage({ kind: "error", text: error instanceof Error ? error.message : "Could not save the bookmark." });
+    } finally {
+      setBookmarkBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +209,7 @@ export default function MangaReader({
       });
     return () => {
       cancelled = true;
+      if (scrollTimer.current) clearTimeout(scrollTimer.current);
     };
   }, []);
 
@@ -167,6 +251,7 @@ export default function MangaReader({
     if (mode !== "vertical" || urls.length < 2) return;
     const observer = new IntersectionObserver(
       (entries) => {
+        if (suppressScroll.current) return;
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
@@ -355,6 +440,10 @@ export default function MangaReader({
   const shellClass = fullscreen
     ? "fixed inset-0 z-[90] overflow-auto bg-[#05050a] p-3 sm:p-5"
     : "relative";
+  const chapterBookmarks = activeBook
+    ? bookmarks.filter((bookmark) => bookmark.chapter === activeBook.chapter).sort((a, b) => a.page - b.page)
+    : [];
+  const bookmarked = chapterBookmarks.some((bookmark) => bookmark.page === page);
 
   return (
     <div className="pt-2">
@@ -479,6 +568,16 @@ export default function MangaReader({
                 })}
               </div>
 
+              <button
+                className="btn btn-sm"
+                onClick={() => void toggleBookmark()}
+                disabled={bookmarkBusy}
+                aria-pressed={bookmarked}
+                title={signedIn ? "Bookmark this page and sync it" : "Bookmark this page on this device"}
+              >
+                <Bookmark size={13} fill={bookmarked ? "currentColor" : "none"} /> {bookmarked ? "Bookmarked" : "Bookmark page"}
+              </button>
+
               {mode !== "vertical" && (
                 <button
                   className="btn btn-sm"
@@ -539,6 +638,22 @@ export default function MangaReader({
                 <span className="ml-auto chip">{activeBook.chapter}</span>
               )}
             </div>
+
+            {chapterBookmarks.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.07] px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
+                <span className="mr-1 uppercase tracking-wider text-[#61627a]">Bookmarks</span>
+                {chapterBookmarks.map((bookmark) => (
+                  <button
+                    key={`${bookmark.chapter}-${bookmark.page}`}
+                    className="chip !px-2 !py-0.5"
+                    onClick={() => jump(bookmark.page)}
+                    title={`Go to page ${bookmark.page + 1}`}
+                  >
+                    p.{bookmark.page + 1}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/50">
               <div

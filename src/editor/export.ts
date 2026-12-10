@@ -46,6 +46,7 @@ export type ExportResult = {
   extension: string;
   audioIncluded: boolean;
   duration: number;
+  capturedFps: number;
   note: string;
 };
 
@@ -202,6 +203,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
 
   const start = performance.now();
   let cancelled = false;
+  let rendered = 0;
 
   const frame = () => {
     if (signal.aborted) {
@@ -211,6 +213,7 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
     }
     const elapsed = Math.min(duration, (performance.now() - start) / 1000);
     renderFrame(ctx, project, elapsed, media);
+    rendered += 1;
 
     for (const clip of project.clips) {
       if (clip.kind === "text" || clip.kind === "image" || !clip.assetId) continue;
@@ -267,13 +270,15 @@ export async function exportTimeline(options: ExportOptions): Promise<ExportResu
 
   const blob = new Blob(chunks, { type: format.mime.split(";")[0] });
   if (blob.size === 0) throw new Error("The recorder produced an empty file. Try a shorter timeline.");
+  const capturedFps = duration > 0 ? rendered / duration : 0;
   return {
     blob,
     mime: format.mime,
     extension: format.extension,
     audioIncluded: Boolean(audioBuffer),
     duration,
-    note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The browser records at the rate the device can sustain; check the file before publishing.`
+    capturedFps,
+    note: `${audioBuffer ? "Real-time capture with a mixed audio track." : includeAudio ? "No decodable audio clip was found in the timeline, so this file is silent." : "Audio was switched off for this export."} Requested ${fps} fps at ${width}×${height}. The canvas rendered ${capturedFps.toFixed(1)} frames per second during this capture, so the file cannot hold more than that. Check the file before publishing.`
   };
 }
 
