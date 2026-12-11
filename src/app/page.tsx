@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -26,6 +27,27 @@ import Rail from "@/components/Rail";
 import tracks from "@/data/music.json";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Miraveil — Your world after dark.",
+  description:
+    "Miraveil is a night-side entertainment platform: anime, manga, a professional editor, wallpapers, community, music, an original game and AI in one place.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "Miraveil — Your world after dark.",
+    description: "Anime, editing, wallpapers, community, music and an original game. After dark, it is all yours.",
+    type: "website",
+    siteName: "Miraveil",
+    url: "/",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Miraveil — your world after dark" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Miraveil — Your world after dark.",
+    description: "Anime, editing, wallpapers, community, music and an original game. After dark, it is all yours.",
+    images: ["/opengraph-image"],
+  },
+};
 
 type WallpaperRow = {
   id: string;

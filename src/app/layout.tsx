@@ -41,13 +41,20 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Miraveil — Your world after dark.",
     description: "Anime, editing, wallpapers, community, music and an original game. After dark, it is all yours.",
+    images: ["/opengraph-image"],
   },
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:4310"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ??
+      (process.env.VERCEL ? "https://miraveil.vercel.app" : "http://127.0.0.1:4310"),
+  ),
+  alternates: { canonical: "/" },
   openGraph: {
     title: "Miraveil — Your world after dark.",
     description: "Anime, editing, wallpapers, community, music and an original game. After dark, it is all yours.",
     type: "website",
     siteName: "Miraveil",
+    url: "/",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Miraveil — your world after dark" }],
   },
   icons: { icon: "/icon.svg", apple: "/apple-icon" },
   manifest: "/manifest.webmanifest",

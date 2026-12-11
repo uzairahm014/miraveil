@@ -13,7 +13,22 @@ import { SuspenseFallback } from "@/components/SuspenseFallback";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Anime",
-  description: "Browse 140 anime titles from AniList. Filter by genre, year, season, status, format and score.",
+  description: "Browse anime titles from AniList. Filter by genre, year, season, status, format and score.",
+  alternates: { canonical: "/anime" },
+  openGraph: {
+    title: "Anime · Miraveil",
+    description: "Browse anime titles from AniList. Filter by genre, year, season, status, format and score.",
+    type: "website",
+    siteName: "Miraveil",
+    url: "/anime",
+    images: [{ url: "/anime/opengraph-image", width: 1200, height: 630, alt: "Miraveil anime catalogue" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Anime · Miraveil",
+    description: "Browse anime titles from AniList. Filter by genre, year, season, status, format and score.",
+    images: ["/anime/opengraph-image"],
+  },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

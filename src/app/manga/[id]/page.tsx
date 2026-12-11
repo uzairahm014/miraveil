@@ -24,9 +24,26 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
       : undefined;
     if (!owner || owner.owner_id !== user?.id) notFound();
   }
+  const title = mangaTitle(manga);
+  const description = (manga.description ?? "").slice(0, 155);
   return {
-    title: mangaTitle(manga),
-    description: (manga.description ?? "").slice(0, 155),
+    title,
+    description,
+    alternates: { canonical: `/manga/${manga.id}` },
+    openGraph: {
+      title: `${title} · Miraveil`,
+      description,
+      type: "website",
+      siteName: "Miraveil",
+      url: `/manga/${manga.id}`,
+      images: [{ url: `/manga/${manga.id}/opengraph-image`, width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} · Miraveil`,
+      description,
+      images: [`/manga/${manga.id}/opengraph-image`],
+    },
   };
 }
 

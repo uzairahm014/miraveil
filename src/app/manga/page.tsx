@@ -19,7 +19,22 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Manga",
-  description: "Discover 96 manga from the AniList catalogue. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+  description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+  alternates: { canonical: "/manga" },
+  openGraph: {
+    title: "Manga · Miraveil",
+    description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+    type: "website",
+    siteName: "Miraveil",
+    url: "/manga",
+    images: [{ url: "/manga/opengraph-image", width: 1200, height: 630, alt: "Miraveil manga catalogue" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Manga · Miraveil",
+    description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+    images: ["/manga/opengraph-image"],
+  },
 };
 
 const STATUSES = [

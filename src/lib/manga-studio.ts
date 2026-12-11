@@ -39,6 +39,16 @@ const GENRES = (value: unknown) =>
     .filter(Boolean)
     .slice(0, 8);
 
+// Studio pages normally come from /api/uploads. Project art under /wallpapers
+// and /brand is already public, so a creator can use it without a private
+// upload that would hide the published series from signed-out readers.
+const UPLOAD_IMAGE = /^\/api\/uploads\/up_[a-zA-Z0-9]+\?kind=image&ext=(jpg|jpeg|png|webp|gif)$/;
+const PUBLIC_ART = /^\/(?:wallpapers|brand)\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif)$/;
+
+function isStudioImageUrl(value: string): boolean {
+  return UPLOAD_IMAGE.test(value) || PUBLIC_ART.test(value);
+}
+
 function parsePages(value: string | null): StudioPage[] {
   try {
     const parsed = JSON.parse(value ?? "[]") as unknown;
@@ -50,7 +60,7 @@ function parsePages(value: string | null): StudioPage[] {
         description: clean(item.description, 1200),
         dialogue: clean(item.dialogue, 1200),
       }))
-      .filter((page) => /^\/api\/uploads\/up_[a-zA-Z0-9]+\?kind=image&ext=(jpg|jpeg|png|webp|gif)$/.test(page.url))
+      .filter((page) => isStudioImageUrl(page.url))
       .slice(0, 200);
   } catch {
     return [];
@@ -140,7 +150,7 @@ export async function createStudioManga(
   const genres = GENRES(input.genre);
   if (!genres.length) throw new StudioError("Add at least one genre.");
   const cover = clean(input.cover, 500);
-  if (cover && !/^\/api\/uploads\/up_[a-zA-Z0-9]+\?kind=image&ext=(jpg|jpeg|png|webp|gif)$/.test(cover)) {
+  if (cover && !isStudioImageUrl(cover)) {
     throw new StudioError("Upload a cover image first.");
   }
   const next = await get<{ id: number }>("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM manga");
@@ -185,7 +195,7 @@ export async function updateStudioManga(
   const genres = input.genre === undefined ? parseGenres(row.genres) : GENRES(input.genre);
   if (!genres.length) throw new StudioError("Add at least one genre.");
   const cover = input.cover === undefined ? (row.cover ?? "") : clean(input.cover, 500);
-  if (cover && !/^\/api\/uploads\/up_[a-zA-Z0-9]+\?kind=image&ext=(jpg|jpeg|png|webp|gif)$/.test(cover)) {
+  if (cover && !isStudioImageUrl(cover)) {
     throw new StudioError("Upload a cover image first.");
   }
   await run(
@@ -265,7 +275,7 @@ export async function updateStudioChapter(
               description: clean(item.description, 1200),
               dialogue: clean(item.dialogue, 1200),
             }))
-            .filter((page) => /^\/api\/uploads\/up_[a-zA-Z0-9]+\?kind=image&ext=(jpg|jpeg|png|webp|gif)$/.test(page.url))
+            .filter((page) => isStudioImageUrl(page.url))
             .slice(0, 200)
         : parsePages(chapter.pages);
   if (input.publish === true && pages.length === 0) {

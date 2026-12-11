@@ -74,7 +74,10 @@ export function normaliseFilters(input: Record<string, string | string[] | undef
 
 export async function listManga(filters: MangaFilters): Promise<{ items: MangaSummary[]; total: number; pages: number }> {
   const where: string[] = ["published = 1"];
-  if (filters.publicOnly) where.push("origin = 'anilist'");
+  if (filters.publicOnly) {
+    where.push("origin <> 'admin'");
+    where.push("(origin <> 'community' OR cover IS NULL OR cover NOT LIKE '/api/uploads/%')");
+  }
   const params: unknown[] = [];
 
   if (filters.q) {
@@ -111,7 +114,7 @@ export async function getManga(id: number): Promise<MangaSummary | null> {
 
 export async function getGenres(publicOnly = false): Promise<{ name: string; count: number }[]> {
   const rows = await all<{ genres: string }>(
-    `SELECT genres FROM manga WHERE published = 1${publicOnly ? " AND origin = 'anilist'" : ""}`,
+    `SELECT genres FROM manga WHERE published = 1${publicOnly ? " AND origin <> 'admin' AND (origin <> 'community' OR cover IS NULL OR cover NOT LIKE '/api/uploads/%')" : ""}`,
   );
   const counts = new Map<string, number>();
   for (const row of rows) {
@@ -125,9 +128,10 @@ export async function getGenres(publicOnly = false): Promise<{ name: string; cou
 }
 
 export async function communityManga(limit = 8, publicOnly = false): Promise<MangaSummary[]> {
-  if (publicOnly) return [];
   const rows = await all(
-    "SELECT * FROM manga WHERE published = 1 AND origin = 'community' ORDER BY id DESC LIMIT ?",
+    `SELECT * FROM manga WHERE published = 1 AND origin = 'community'${
+      publicOnly ? " AND (cover IS NULL OR cover NOT LIKE '/api/uploads/%')" : ""
+    } ORDER BY id DESC LIMIT ?`,
     limit,
   );
   return rows.map(map);
@@ -135,7 +139,7 @@ export async function communityManga(limit = 8, publicOnly = false): Promise<Man
 
 export async function featuredManga(publicOnly = false): Promise<MangaSummary | null> {
   const row = await get(
-    `SELECT * FROM manga WHERE banner IS NOT NULL AND published = 1${publicOnly ? " AND origin = 'anilist'" : ""} ORDER BY popularity DESC LIMIT 1`,
+    `SELECT * FROM manga WHERE banner IS NOT NULL AND published = 1${publicOnly ? " AND origin <> 'admin' AND (origin <> 'community' OR cover IS NULL OR cover NOT LIKE '/api/uploads/%')" : ""} ORDER BY popularity DESC LIMIT 1`,
   );
   return row ? map(row) : null;
 }
@@ -143,7 +147,7 @@ export async function featuredManga(publicOnly = false): Promise<MangaSummary | 
 export async function catalogueCount(publicOnly = false): Promise<number> {
   return Number(
     (await get<{ c: number }>(
-      `SELECT COUNT(*) AS c FROM manga WHERE published = 1${publicOnly ? " AND origin = 'anilist'" : ""}`,
+      `SELECT COUNT(*) AS c FROM manga WHERE published = 1${publicOnly ? " AND origin <> 'admin' AND (origin <> 'community' OR cover IS NULL OR cover NOT LIKE '/api/uploads/%')" : ""}`,
     ))?.c ?? 0,
   );
 }

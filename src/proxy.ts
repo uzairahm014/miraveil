@@ -82,10 +82,10 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
   const id = Number(match[2]);
   if (!Number.isInteger(id) || id <= 0) return null;
 
-  const row = await get<{ origin: string; published: number; owner_id: string | null }>(
+  const row = await get<{ origin: string; published: number; owner_id: string | null; cover: string | null }>(
     kind === "anime"
-      ? "SELECT origin, published, owner_id FROM anime WHERE id = ?"
-      : "SELECT origin, published, owner_id FROM manga WHERE id = ?",
+      ? "SELECT origin, published, owner_id, NULL AS cover FROM anime WHERE id = ?"
+      : "SELECT origin, published, owner_id, cover FROM manga WHERE id = ?",
     id,
   );
   if (!row) return notFound(request);
@@ -93,11 +93,20 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
     if (Number(row.published) !== 1) {
       if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
     } else {
-      const user = await sessionUser(request);
-      if (!user) {
-        const login = new URL("/login", request.url);
-        login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
-        return NextResponse.redirect(login);
+      // A community series whose cover is project art is public. A private
+      // upload cover still needs a signed-in viewer, so it cannot leak.
+      const publicCommunity =
+        kind === "manga" &&
+        row.origin === "community" &&
+        Boolean(row.cover) &&
+        !String(row.cover).startsWith("/api/uploads/");
+      if (!publicCommunity) {
+        const user = await sessionUser(request);
+        if (!user) {
+          const login = new URL("/login", request.url);
+          login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+          return NextResponse.redirect(login);
+        }
       }
     }
   }
@@ -139,7 +148,10 @@ export async function proxy(request: NextRequest) {
   if (!user) {
     // The landing page and the public catalogue/detail pages are readable
     // signed out. The content gate below still returns a real 404 for drafts.
-    const publicContent = /^\/(anime|manga)(\/\d+)?$/.test(pathname.replace(/\/$/, ""));
+    const cleanPath = pathname.replace(/\/$/, "");
+    const publicContent =
+      /^\/(anime|manga)(\/\d+)?$/.test(cleanPath) ||
+      /^\/(anime|manga)(\/\d+)?\/opengraph-image$/.test(cleanPath);
     if (pathname !== "/" && !publicContent) {
       const login = new URL("/login", request.url);
       login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);

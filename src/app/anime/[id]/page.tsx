@@ -34,9 +34,26 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const user = await getSessionUser();
     if (!user || user.id !== row.owner_id) notFound();
   }
+  const title = String(row.title_english || row.title);
+  const description = String(row.description ?? "").slice(0, 160);
   return {
-    title: String(row.title_english || row.title),
-    description: String(row.description ?? "").slice(0, 160),
+    title,
+    description,
+    alternates: { canonical: `/anime/${id}` },
+    openGraph: {
+      title: `${title} · Miraveil`,
+      description,
+      type: "website",
+      siteName: "Miraveil",
+      url: `/anime/${id}`,
+      images: [{ url: `/anime/${id}/opengraph-image`, width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} · Miraveil`,
+      description,
+      images: [`/anime/${id}/opengraph-image`],
+    },
   };
 }
 
