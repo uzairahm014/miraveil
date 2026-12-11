@@ -34,7 +34,7 @@ export default async function AdminHomePage() {
           does not scrape or copy streams from another site.
         </p>
         <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-[#61627a]">
-          <FileVideo size={11} /> Videos are limited to 8 MB. Larger episodes need an external URL.
+          <FileVideo size={11} /> Videos up to 200 MB. Larger episodes need an external URL.
         </p>
       </div>
     </div>

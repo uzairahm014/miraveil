@@ -29,6 +29,7 @@ import {
   valueAt,
   withStandardTracks,
 } from "./types";
+import { UPLOAD_CHUNK_BYTES, UPLOAD_MAX_BYTES, UPLOAD_MAX_CHUNKS } from "@/lib/upload-constants";
 import { deleteMedia, getMedia, putMedia } from "./idb";
 import { readLocalProject, readRecoveryBackup, saveLocalProject, saveRecoveryBackup } from "./local";
 import { renderFrame, renderThumbnail, type MediaMap } from "./render";
@@ -316,9 +317,9 @@ export default function EditorWorkspace({
         const file = new File([blob], asset.name, { type: asset.mime || blob.type || "application/octet-stream" });
         if (file.size > 4 * 1024 * 1024) {
           const partId = uid("up_");
-          const chunkSize = 3 * 1024 * 1024;
+          const chunkSize = UPLOAD_CHUNK_BYTES;
           const chunkCount = Math.ceil(file.size / chunkSize);
-          if (chunkCount > 20) throw new Error(`${asset.name} is too large for the account upload path.`);
+          if (chunkCount > UPLOAD_MAX_CHUNKS) throw new Error(`${asset.name} is too large for the account upload path.`);
           let storedId: string | null = null;
           for (let index = 0; index < chunkCount; index += 1) {
             const start = index * chunkSize;
@@ -815,8 +816,8 @@ export default function EditorWorkspace({
           flash(`${file.name} is not a supported media type.`, "error");
           continue;
         }
-        if (file.size > 320 * 1024 * 1024) {
-          flash(`${file.name} is larger than the 320 MB import limit.`, "error");
+        if (file.size > UPLOAD_MAX_BYTES) {
+          flash(`${file.name} is larger than the 200 MB import limit.`, "error");
           continue;
         }
         // A project saved on the account can arrive with its timeline but

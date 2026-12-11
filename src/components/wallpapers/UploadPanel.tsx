@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, Trash2, UploadCloud, X, CheckCircle2 } from "lucide-react";
 import { uploadFile } from "@/lib/client-upload";
+import { UPLOAD_MAX_BYTES } from "@/lib/upload-constants";
 import type { WallpaperCardData } from "./types";
 
 export default function UploadPanel({ signedIn, defaultOpen = false }: { signedIn: boolean; defaultOpen?: boolean }) {
@@ -42,10 +43,9 @@ export default function UploadPanel({ signedIn, defaultOpen = false }: { signedI
       setFile(null);
       return;
     }
-    const video = next.type.startsWith("video/");
-    const limit = video ? 8 * 1024 * 1024 : 2 * 1024 * 1024;
+    const limit = UPLOAD_MAX_BYTES;
     if (next.size > limit) {
-      setError(video ? "Videos up to 8 MB. Choose a shorter clip." : "Images up to 2 MB. Choose a smaller image.");
+      setError("Wallpapers up to 200 MB. Choose a smaller file.");
       setFile(null);
       return;
     }
@@ -107,7 +107,7 @@ export default function UploadPanel({ signedIn, defaultOpen = false }: { signedI
           </span>
           <span>
             <span className="block text-[0.88rem] font-medium">Upload your own wallpaper</span>
-            <span className="mt-0.5 block text-[0.7rem] text-[#8b8b9e]">JPEG, PNG or WebP up to 2 MB · MP4, WebM or MOV up to 8 MB</span>
+            <span className="mt-0.5 block text-[0.7rem] text-[#8b8b9e]">JPEG, PNG, WebP, MP4, WebM or MOV up to 200 MB</span>
           </span>
         </span>
         <span className="chip">{open ? "Close" : "Open"}</span>
@@ -137,7 +137,7 @@ export default function UploadPanel({ signedIn, defaultOpen = false }: { signedI
                   <span className="mt-1 text-[0.65rem] text-[#61627a]">
                     {file
                       ? `${(file.size / (1024 * 1024)).toFixed(1)} MB · ${file.type || "unknown type"}`
-                      : "Images up to 2 MB become stills. Videos up to 8 MB become live wallpapers."}
+                      : "Images become stills. Videos become live wallpapers. Up to 200 MB."}
                   </span>
                 </label>
                 <input
@@ -155,8 +155,8 @@ export default function UploadPanel({ signedIn, defaultOpen = false }: { signedI
               </div>
 
               <p className="mt-2 text-[0.66rem] leading-relaxed text-[#61627a]">
-                Only upload work you own or have permission to share. Images up to 2 MB, videos up to 8 MB. Your file is stored
-                in Miraveil's database, not rehosted elsewhere.
+                Only upload work you own or have permission to share. Files up to 200 MB. Your file is stored in Miraveil's
+                database, not rehosted elsewhere.
               </p>
 
               {error && <p className="mt-3 flex items-center gap-2 text-[0.75rem] text-[#fca5a5]"><X size={13} /> {error}</p>}

@@ -260,7 +260,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                 </select>
               </label>
               {sourceKind === "upload" ? (
-                <label className="text-[0.7rem] text-[#b9b9c9]">Video (8 MB maximum)
+                <label className="text-[0.7rem] text-[#b9b9c9]">Video (200 MB maximum)
                   <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.68rem] text-[#8b8b9e]">
                     <Upload size={13} /> {video ? video.name : "Choose MP4, WebM or MOV"}
                     <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setVideo(event.target.files?.[0] ?? null)} data-testid="episode-video" />
@@ -294,7 +294,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
             )}
             <p className="text-[0.64rem] leading-relaxed text-[#61627a]">
               Uploaded episodes stay private to the owner until published. A published video is readable by any signed-in user.
-              Files over 8 MB are rejected; use the external URL path instead.
+              Files over 200 MB are rejected; use the external URL path instead.
             </p>
             <button className="btn btn-primary btn-sm" type="submit" disabled={Boolean(busy)}>
               {busy === "episode" ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add episode draft
@@ -356,7 +356,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                     </select>
                   </label>
                   {editKind === "upload" ? (
-                    <label className="text-[0.68rem] text-[#b9b9c9]">Video (8 MB maximum)
+                    <label className="text-[0.68rem] text-[#b9b9c9]">Video (200 MB maximum)
                       <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
                         <Upload size={13} /> {editVideo ? editVideo.name : "Choose MP4, WebM or MOV"}
                         <input

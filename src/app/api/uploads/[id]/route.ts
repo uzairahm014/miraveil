@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
+import { readLocalUpload } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ type UploadRow = {
   mime_type: string;
   byte_size: number;
   file_bytes: Buffer | Uint8Array;
+  storage_key: string | null;
 };
 
 function streamBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
@@ -34,7 +36,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   const { id } = await context.params;
   const row = await get<UploadRow>(
-    "SELECT owner_id, visibility, mime_type, byte_size, file_bytes FROM uploads WHERE id = ?",
+    "SELECT owner_id, visibility, mime_type, byte_size, file_bytes, storage_key FROM uploads WHERE id = ?",
     id,
   );
   if (!row) return NextResponse.json({ error: "File not found." }, { status: 404 });
@@ -43,7 +45,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ error: "File not found." }, { status: 404 });
   }
 
-  const bytes = Buffer.from(row.file_bytes);
+  const local = row.storage_key ? await readLocalUpload(row.storage_key) : null;
+  if (row.storage_key && !local) return NextResponse.json({ error: "File not found." }, { status: 404 });
+  const bytes = local ?? Buffer.from(row.file_bytes);
   const total = bytes.byteLength;
   const headers = new Headers({
     "content-type": row.mime_type,

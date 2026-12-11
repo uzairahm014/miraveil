@@ -22,3 +22,6 @@ ios/build/
 
 .vercel
 .env*
+
+# Local SSD upload store (never commit private media)
+.data/

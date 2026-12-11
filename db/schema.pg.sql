@@ -323,7 +323,8 @@ CREATE TABLE IF NOT EXISTS uploads (
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
   created_at TEXT NOT NULL,
-  file_bytes BYTEA NOT NULL
+  file_bytes BYTEA NOT NULL,
+  storage_key TEXT
 );
 
 DO $$
@@ -449,10 +450,12 @@ CREATE TABLE IF NOT EXISTS uploads (
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
   created_at TEXT NOT NULL,
-  file_bytes BYTEA NOT NULL
+  file_bytes BYTEA NOT NULL,
+  storage_key TEXT
 );
 
 ALTER TABLE uploads ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'private';
+ALTER TABLE uploads ADD COLUMN IF NOT EXISTS storage_key TEXT;
 DO $$
 BEGIN
   ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;

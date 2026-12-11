@@ -47,6 +47,8 @@ async function check(name, path, expected = 200, options = {}) {
 
 async function main() {
   console.log(`Smoke test against ${BASE}`);
+  await check("signed-out root", "/", 307);
+  await check("signed-out companion", "/ai/companion", 307);
   const handle = `tester_${Date.now().toString(36)}`;
   await check("register", "/api/auth/register", 201, {
     method: "POST",

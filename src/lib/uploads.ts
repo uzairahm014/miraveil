@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { all, get, run, uid } from "./db";
 import { isStorageConfigured, putUpload } from "./storage";
 
@@ -11,7 +13,7 @@ export type StoredFile = {
   mime: string;
   kind: UploadKind;
   bytes: number;
-  storage: "database" | "s3";
+  storage: "database" | "s3" | "local";
   visibility: UploadVisibility;
 };
 
@@ -164,9 +166,50 @@ export type PendingFile = { pending: true; uploadId: string; received: number; c
 const CHUNK_MAX = 4 * 1024 * 1024;
 const MAX_CHUNKS = 50;
 
+// Local development writes upload parts and finished files to this PC's disk.
+// Hosted production keeps the Postgres fallback because a Vercel function
+// cannot reach this machine. Set UPLOAD_DIR to use a different SSD folder.
+const LOCAL_ROOT = (
+  process.env.UPLOAD_DIR?.trim() ||
+  (process.env.NODE_ENV !== "production" ? path.join(process.cwd(), ".data", "uploads") : "")
+).trim();
+const LOCAL_UPLOADS = Boolean(LOCAL_ROOT);
+
+function localChunkPath(uploadId: string, chunkIndex: number): string {
+  return path.resolve(LOCAL_ROOT, "chunks", uploadId, `${chunkIndex}.part`);
+}
+
+function localFilePath(key: string): string {
+  const root = path.resolve(LOCAL_ROOT, "files");
+  const target = path.resolve(root, key);
+  if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+    throw new UploadError("Invalid local storage key.");
+  }
+  return target;
+}
+
+export function isLocalUploadStorage(): boolean {
+  return LOCAL_UPLOADS;
+}
+
+/** Reads a file written by the local SSD adapter, or returns null. */
+export async function readLocalUpload(key: string): Promise<Buffer | null> {
+  if (!LOCAL_UPLOADS) return null;
+  try {
+    return await fs.readFile(localFilePath(key));
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteLocalUpload(key: string | null): Promise<void> {
+  if (!LOCAL_UPLOADS || !key) return;
+  await fs.rm(localFilePath(key), { force: true }).catch(() => undefined);
+}
+
 /**
  * Vercel caps a function request body at 4.5 MB. Larger browser files are sent
- * in 3 MB parts and stitched together here. Small files take the direct path.
+ * in 4 MB parts and stitched together here. Small files take the direct path.
  */
 export async function resolveFormFile(
   form: FormData,
@@ -219,6 +262,13 @@ export async function resolveFormFile(
     throw new UploadError(`${UPLOAD_LIMIT_LABEL[meta.kind]}. Your file is ${(expectedTotal / (1024 * 1024)).toFixed(1)} MB.`, 413);
   }
 
+  const chunkBytes = Buffer.from(await chunk.arrayBuffer());
+  if (LOCAL_UPLOADS) {
+    const partPath = localChunkPath(uploadId, chunkIndex);
+    await fs.mkdir(path.dirname(partPath), { recursive: true });
+    await fs.writeFile(partPath, chunkBytes);
+  }
+
   await run(
     `INSERT INTO upload_chunks
        (upload_id, owner_id, chunk_index, chunk_count, mime_type, file_name, total_bytes, created_at, data)
@@ -233,11 +283,11 @@ export async function resolveFormFile(
     declaredName,
     expectedTotal,
     new Date().toISOString(),
-    Buffer.from(await chunk.arrayBuffer()),
+    LOCAL_UPLOADS ? Buffer.alloc(0) : chunkBytes,
   );
 
-  const state = await get<{ c: number; bytes: number }>(
-    "SELECT COUNT(*) AS c, COALESCE(SUM(octet_length(data)), 0) AS bytes FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
+  const state = await get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
     uploadId,
     ownerId,
   );
@@ -252,8 +302,25 @@ export async function resolveFormFile(
     ownerId,
   );
   const contiguous = rows.length === expectedChunks && rows.every((row, index) => Number(row.chunk_index) === index);
-  const assembled = contiguous ? Buffer.concat(rows.map((row) => Buffer.from(row.data))) : Buffer.alloc(0);
+  let assembled = Buffer.alloc(0);
+  if (contiguous) {
+    try {
+      if (LOCAL_UPLOADS) {
+        const parts = await Promise.all(
+          Array.from({ length: expectedChunks }, (_, index) => fs.readFile(localChunkPath(uploadId, index))),
+        );
+        assembled = Buffer.concat(parts);
+      } else {
+        assembled = Buffer.concat(rows.map((row) => Buffer.from(row.data)));
+      }
+    } catch {
+      assembled = Buffer.alloc(0);
+    }
+  }
   await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+  if (LOCAL_UPLOADS) {
+    await fs.rm(path.resolve(LOCAL_ROOT, "chunks", uploadId), { recursive: true, force: true }).catch(() => undefined);
+  }
   if (!contiguous || assembled.length !== expectedTotal) {
     throw new UploadError("The upload parts were incomplete. Try again.");
   }
@@ -290,10 +357,11 @@ export async function storeFile(
 
   const id = uid("up_");
   const key = `${ownerId}/${id}.${safeExt}`;
-  // The uploads row is the access-control record and the bytes the signed-in
-  // route serves. An S3 copy is optional, but it must never become a public
+  // The uploads row is the access-control record. The signed-in route serves
+  // either the local SSD copy or the Postgres fallback; neither is a public
   // side door around the visibility rules.
-  let storage: "database" | "s3" = "database";
+  let storage: "database" | "s3" | "local" = "database";
+  let storageKey: string | null = null;
   if (isStorageConfigured()) {
     try {
       await putUpload(buffer, key, mime);
@@ -303,17 +371,30 @@ export async function storeFile(
       storage = "database";
     }
   }
+  if (storage === "database" && LOCAL_UPLOADS) {
+    try {
+      const target = localFilePath(key);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, buffer);
+      storage = "local";
+      storageKey = key;
+    } catch {
+      storage = "database";
+      storageKey = null;
+    }
+  }
 
   await run(
-    `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes)
-     VALUES (?, ?, ?, ?, ?, 'private', ?, ?)`,
+    `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes, storage_key)
+     VALUES (?, ?, ?, ?, ?, 'private', ?, ?, ?)`,
     id,
     ownerId,
     kind,
     mime,
     file.size,
     new Date().toISOString(),
-    buffer,
+    storage === "local" ? Buffer.alloc(0) : buffer,
+    storageKey,
   );
 
   return {

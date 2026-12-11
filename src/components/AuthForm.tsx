@@ -7,7 +7,12 @@ import { ArrowRight, Loader2, LockKeyhole, Mail, AtSign, UserRound } from "lucid
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
-  const next = params.get("next") || "/";
+  const requestedNext = params.get("next") || "/";
+  // Only allow a same-origin path. A full URL here would be an open redirect.
+  const next =
+    requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\")
+      ? requestedNext
+      : "/";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ email: "", password: "", handle: "", displayName: "" });

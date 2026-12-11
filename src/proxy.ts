@@ -3,8 +3,9 @@ import { get } from "@/lib/db";
 
 export const config = {
   // Every page is private. API routes, Next assets, brand files and the two
-  // account pages stay reachable so a signed-out visitor can sign in.
-  matcher: ["/((?!api|_next|models|brand|uploads|favicon.ico|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
+  // account pages stay reachable so a signed-out visitor can sign in. Uploaded
+  // files stay behind the gate too; a signed-in browser sends its session cookie.
+  matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
 };
 
 function hexBytes(hex: string): Uint8Array<ArrayBuffer> | null {

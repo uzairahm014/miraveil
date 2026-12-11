@@ -1,5 +1,7 @@
 "use client";
 
+import { UPLOAD_CHUNK_BYTES, UPLOAD_MAX_CHUNKS } from "./upload-constants";
+
 type UploadResult = {
   id: string;
   url: string;
@@ -8,14 +10,14 @@ type UploadResult = {
   bytes: number;
 };
 
-const CHUNK = 3 * 1024 * 1024;
+const CHUNK = UPLOAD_CHUNK_BYTES;
 
 async function readError(response: Response): Promise<string> {
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   return body.error ?? `Upload failed (${response.status}).`;
 }
 
-/** Sends one owner file to the admin upload route, with 3 MB parts for larger files. */
+/** Sends one owner file to the admin upload route, with 4 MB parts for larger files. */
 export async function uploadAdminFile(file: File): Promise<UploadResult> {
   if (file.size <= CHUNK) {
     const form = new FormData();
@@ -27,7 +29,7 @@ export async function uploadAdminFile(file: File): Promise<UploadResult> {
 
   const uploadId = `up_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
   const chunkCount = Math.ceil(file.size / CHUNK);
-  if (chunkCount > 50) throw new Error("This file is too large for the upload allowlist.");
+  if (chunkCount > UPLOAD_MAX_CHUNKS) throw new Error("This file is too large for the upload allowlist.");
   let last: Response | null = null;
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * CHUNK;

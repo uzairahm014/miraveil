@@ -1,10 +1,13 @@
-const DIRECT_LIMIT = 3_500_000;
-const CHUNK_SIZE = 3_000_000;
+import { UPLOAD_CHUNK_BYTES } from "./upload-constants";
+
+const DIRECT_LIMIT = UPLOAD_CHUNK_BYTES;
+const CHUNK_SIZE = UPLOAD_CHUNK_BYTES;
 
 /**
- * Posts a file to an upload route. Files above 3.5 MB are split into 3 MB parts
+ * Posts a file to an upload route. Files above 4 MB are split into 4 MB parts
  * because Vercel caps a function request body at 4.5 MB. The server stitches the
  * parts into one stored file and the final response is the normal route result.
+ * A 200 MB file is exactly 50 parts, which is the server's chunk limit.
  */
 export async function uploadFile(
   endpoint: string,

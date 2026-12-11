@@ -1,7 +1,7 @@
 import { unzipSync } from "fflate";
 import { all, get, run, uid } from "./db";
 import { notifyNewChapter, notifyNewEpisode } from "./notifications";
-import { markUploadsShared } from "./uploads";
+import { markUploadsShared, readLocalUpload } from "./uploads";
 
 export const ADMIN_ORIGIN = "admin";
 export const ADMIN_ID_FLOOR = 900_000_000;
@@ -624,14 +624,25 @@ export async function createChapter(
   const title = clean(input.title, 160) || `Chapter ${number}`;
   const uploadId = clean(input.uploadId, 60);
   if (!/^up_[a-zA-Z0-9]+$/.test(uploadId)) throw new AdminError("Choose a CBZ or ZIP file.");
-  const upload = await get<{ id: string; owner_id: string; kind: string; mime_type: string; file_bytes: Buffer | Uint8Array }>(
-    "SELECT id, owner_id, kind, mime_type, file_bytes FROM uploads WHERE id = ?",
+  const upload = await get<{
+    id: string;
+    owner_id: string;
+    kind: string;
+    mime_type: string;
+    file_bytes: Buffer | Uint8Array;
+    storage_key: string | null;
+  }>(
+    "SELECT id, owner_id, kind, mime_type, file_bytes, storage_key FROM uploads WHERE id = ?",
     uploadId,
   );
   if (!upload || upload.owner_id !== ownerId || upload.kind !== "archive") {
     throw new AdminError("That archive upload does not belong to the owner.", 403);
   }
-  const pageCount = countArchivePages(Buffer.from(upload.file_bytes));
+  const archiveBytes = upload.storage_key
+    ? await readLocalUpload(upload.storage_key)
+    : Buffer.from(upload.file_bytes);
+  if (!archiveBytes) throw new AdminError("That archive file is missing from storage.", 404);
+  const pageCount = countArchivePages(archiveBytes);
   if (pageCount === 0) throw new AdminError("That archive has no readable image pages.");
   const id = uid("mc_");
   const ext = upload.mime_type === "application/x-cbz" || upload.mime_type === "application/vnd.comicbook+zip" || /\.cbz$/i.test(uploadId) ? "cbz" : "zip";

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { requireOwner, Unauthorized } from "@/lib/auth";
 import { jsonError } from "@/lib/community";
 import { rateLimit } from "@/lib/community";
-import { resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
-import { run } from "@/lib/db";
+import { deleteLocalUpload, resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
+import { get, run } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,13 @@ export async function DELETE(request: Request) {
     if (!/^up_[a-zA-Z0-9]+$/.test(id)) {
       return NextResponse.json({ error: "Invalid upload id." }, { status: 400 });
     }
+    const row = await get<{ storage_key: string | null }>(
+      "SELECT storage_key FROM uploads WHERE id = ? AND owner_id = ?",
+      id,
+      user.id,
+    );
     await run("DELETE FROM uploads WHERE id = ? AND owner_id = ?", id, user.id);
+    await deleteLocalUpload(row?.storage_key ?? null);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Unauthorized) return NextResponse.json({ error: "Sign in as the owner." }, { status: 401 });
@@ -26,7 +32,7 @@ export async function DELETE(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await requireOwner();
-    if (!rateLimit(`admin-upload:${user.id}`, 60, 10 * 60 * 1000)) {
+    if (!rateLimit(`admin-upload:${user.id}`, 120, 10 * 60 * 1000)) {
       return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
     }
     const form = await request.formData().catch(() => null);
