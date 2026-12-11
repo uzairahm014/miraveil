@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildProceduralGarments, disposeProceduralGarments, type ProceduralGarments } from "./proceduralGarments";
 import { roomItem, type RoomPlacement } from "@/lib/companionCatalog";
 
@@ -362,6 +363,94 @@ function fillShopFurniture(group: THREE.Group, layout: RoomPlacement[], palette:
   }
 }
 
+function geometrySignature(geometry: THREE.BufferGeometry) {
+  return Object.keys(geometry.attributes)
+    .sort()
+    .map((name) => `${name}:${geometry.attributes[name].itemSize}:${geometry.attributes[name].normalized ? 1 : 0}`)
+    .join("|");
+}
+
+function sameMatrix(a: THREE.Matrix4, b: THREE.Matrix4) {
+  return a.elements.every((value, index) => Math.abs(value - b.elements[index]) < 1e-5);
+}
+
+/** Merge static room boxes that share a material. This keeps the room exactly
+ * the same while removing a draw call for every leg, bar and trim piece. */
+function mergeStaticMeshes(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map<string, THREE.Mesh[]>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh) return;
+    if (!object.visible) return;
+    if (Array.isArray(object.material) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+    if (object.material.transparent || object.material.opacity < 1) return;
+    if (object.userData.dynamic) return;
+    if (Object.keys(object.geometry.morphAttributes).length) return;
+    const key = `${object.material.uuid}|${geometrySignature(object.geometry)}|${object.castShadow ? 1 : 0}|${object.receiveShadow ? 1 : 0}`;
+    const list = groups.get(key) ?? [];
+    list.push(object);
+    groups.set(key, list);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const geometries = meshes.map((mesh) => mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)));
+    const merged = mergeGeometries(geometries, false);
+    for (const geometry of geometries) geometry.dispose();
+    if (!merged) continue;
+    const first = meshes[0];
+    const firstMaterial = first.material as THREE.Material;
+    const mesh = new THREE.Mesh(merged, firstMaterial);
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    mesh.visible = first.visible;
+    mesh.layers.mask = first.layers.mask;
+    mesh.renderOrder = first.renderOrder;
+    mesh.name = `merged-${firstMaterial.name || "room"}`;
+    root.add(mesh);
+    for (const original of meshes) original.parent?.remove(original);
+  }
+}
+
+/** Merge skinned hair and clothing meshes that already share one skeleton and
+ * one material. Vertex positions, skin weights and materials are unchanged. */
+function mergeSkinnedByMaterial(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const identity = new THREE.Matrix4();
+  const groups = new Map<string, THREE.SkinnedMesh[]>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.SkinnedMesh) || !object.skeleton) return;
+    if (!object.visible) return;
+    if (Array.isArray(object.material) || !object.material || object.material.transparent) return;
+    if (!object.matrix.equals(identity)) return;
+    if (Object.keys(object.geometry.morphAttributes).length) return;
+    const key = [object.skeleton.uuid, object.material.uuid, object.parent?.uuid, geometrySignature(object.geometry)].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(object);
+    groups.set(key, list);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const first = meshes[0];
+    if (!meshes.every((mesh) => sameMatrix(mesh.bindMatrix, first.bindMatrix) && sameMatrix(mesh.bindMatrixInverse, first.bindMatrixInverse))) continue;
+    const merged = mergeGeometries(meshes.map((mesh) => mesh.geometry), false);
+    if (!merged) continue;
+    const firstMaterial = first.material as THREE.Material;
+    const mesh = new THREE.SkinnedMesh(merged, firstMaterial);
+    mesh.name = `merged-${firstMaterial.name || "skinned"}`;
+    mesh.bind(first.skeleton, first.bindMatrix);
+    mesh.bindMatrixInverse.copy(first.bindMatrixInverse);
+    mesh.frustumCulled = false;
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    mesh.visible = first.visible;
+    mesh.layers.mask = first.layers.mask;
+    mesh.renderOrder = first.renderOrder;
+    first.parent?.add(mesh);
+    for (const original of meshes) original.parent?.remove(original);
+  }
+}
+
 export default function VrmStage({
   url,
   expression,
@@ -549,7 +638,13 @@ export default function VrmStage({
       alpha: false,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(lowPower ? 1.15 : 1.75, window.devicePixelRatio));
+    const maxScale = Math.min(lowPower ? 1.15 : 1.75, 2, window.devicePixelRatio);
+    let qualityScale = maxScale;
+    let qualityFrames = 0;
+    let qualityLow = 0;
+    let qualitySince = performance.now();
+    const qualityWarmupUntil = performance.now() + 6000;
+    renderer.setPixelRatio(qualityScale);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -916,6 +1011,7 @@ export default function VrmStage({
     fixedSofa.position.set(-0.8, 0, 0.48);
     fixedSofa.rotation.y = 0.18;
     fixedFurniture.add(fixedSofa);
+    mergeStaticMeshes(room);
 
     const shopFurniture = new THREE.Group();
     shopFurniture.name = "shop-furniture";
@@ -1207,6 +1303,7 @@ export default function VrmStage({
         } catch {
           /* Older VRM files can skip cleanup. */
         }
+        mergeSkinnedByMaterial(gltf.scene);
 
         vrm.scene.rotation.y = 0;
         // VRM 0.x uses the opposite forward axis. The helper applies the 180°
@@ -1384,6 +1481,12 @@ export default function VrmStage({
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     let baseCaptured = false;
     let forcedSent = false;
+    let lastClearBodyTexture: boolean | null = null;
+    let lastHideBaseHair: boolean | null = null;
+    let lastHideBaseShoes: boolean | null = null;
+    let lastWardrobeKey = "";
+    const hiddenBaseHairMeshes = new Set<THREE.Mesh>();
+    const hiddenBaseShoeMeshes = new Set<THREE.Mesh>();
     let baseX = 0;
     let baseY = 0;
     let baseZ = 0;
@@ -1410,6 +1513,34 @@ export default function VrmStage({
       frame = requestAnimationFrame(animate);
       const dt = Math.min(0.05, clock.getDelta());
       const now = performance.now();
+      const wardrobeKey = `${hairStyleRef.current}|${topRef.current}|${bottomRef.current}|${dressRef.current}|${shoesRef.current}`;
+      if (wardrobeKey !== lastWardrobeKey) {
+        lastWardrobeKey = wardrobeKey;
+        qualityScale = maxScale;
+        qualityLow = 0;
+        qualityFrames = 0;
+        qualitySince = now;
+        renderer.setPixelRatio(maxScale);
+      }
+      qualityFrames += 1;
+      if (now < qualityWarmupUntil) {
+        qualityFrames = 0;
+        qualitySince = now;
+        qualityLow = 0;
+      } else if (now - qualitySince >= 1200) {
+        const measured = qualityFrames / ((now - qualitySince) / 1000);
+        qualityFrames = 0;
+        qualitySince = now;
+        if (measured < 59) {
+          qualityLow += 1;
+          if (qualityLow >= 2 && qualityScale > 0.6) {
+            qualityScale = Math.max(0.6, qualityScale - 0.1);
+            renderer.setPixelRatio(qualityScale);
+          }
+        } else {
+          qualityLow = 0;
+        }
+      }
       const vrm = vrmRef.current;
 
       if (reactionRef.current !== lastReactionSignal) {
@@ -1595,27 +1726,37 @@ export default function VrmStage({
         // skin material under the new shoe mesh removes that texture cleanly.
         const keepOriginalShoes = useOriginalBoots || (activeShoes === "original" && !defaultShoes);
         const clearBodyTexture = !keepOriginalShoes && (hideBaseShoes || hideBaseTop || hideBaseBottom || showDress);
-        for (const entry of bodyMaterials) {
-          if (clearBodyTexture) {
-            entry.material.map = null;
-            entry.material.color.set("#f2d6c8");
-          } else {
-            entry.material.map = entry.map;
-            entry.material.color.copy(entry.color);
-          }
-          entry.material.needsUpdate = true;
-        }
-        for (const [mesh, entry] of shoeGroups) {
-          mesh.geometry.groups = hideBaseShoes ? entry.groups.filter((group) => !entry.indices.includes(group.materialIndex ?? 0)) : entry.groups;
-        }
-        if (hideBaseShoes) {
-          vrm.scene.traverse((object) => {
-            if (!(object instanceof THREE.Mesh)) return;
-            const materials = Array.isArray(object.material) ? object.material : [object.material];
-            if (object.name.includes("Bodybaked_5") || materials.some((material) => /shoes/i.test(material.name || ""))) {
-              object.visible = false;
+        if (lastClearBodyTexture !== clearBodyTexture) {
+          for (const entry of bodyMaterials) {
+            if (clearBodyTexture) {
+              entry.material.map = null;
+              entry.material.color.set("#f2d6c8");
+            } else {
+              entry.material.map = entry.map;
+              entry.material.color.copy(entry.color);
             }
-          });
+            entry.material.needsUpdate = true;
+          }
+          lastClearBodyTexture = clearBodyTexture;
+        }
+        if (lastHideBaseShoes !== hideBaseShoes) {
+          for (const [mesh, entry] of shoeGroups) {
+            mesh.geometry.groups = hideBaseShoes ? entry.groups.filter((group) => !entry.indices.includes(group.materialIndex ?? 0)) : entry.groups;
+          }
+          if (hideBaseShoes) {
+            vrm.scene.traverse((object) => {
+              if (!(object instanceof THREE.Mesh)) return;
+              const materials = Array.isArray(object.material) ? object.material : [object.material];
+              if (object.name.includes("Bodybaked_5") || materials.some((material) => /shoes/i.test(material.name || ""))) {
+                hiddenBaseShoeMeshes.add(object);
+                object.visible = false;
+              }
+            });
+          } else {
+            for (const mesh of hiddenBaseShoeMeshes) mesh.visible = true;
+            hiddenBaseShoeMeshes.clear();
+          }
+          lastHideBaseShoes = hideBaseShoes;
         }
         for (const entry of baseWardrobe) {
           const natural = showDress || showBottom
@@ -1626,17 +1767,26 @@ export default function VrmStage({
               (entry.part === "shoes" && !hideBaseShoes);
           entry.mesh.visible = sleeping || natural;
         }
-        for (const entry of baseHairMaterials) {
-          entry.material.opacity = hideBaseHair ? 0 : entry.opacity;
-          entry.material.transparent = hideBaseHair ? true : entry.transparent;
-          entry.material.depthWrite = hideBaseHair ? false : entry.depthWrite;
-          entry.material.colorWrite = hideBaseHair ? false : entry.colorWrite;
-          entry.material.needsUpdate = true;
-        }
-        if (hideBaseHair) {
-          vrm.scene.traverse((object) => {
-            if (object instanceof THREE.Mesh && (/hair/i.test(object.name) || (Array.isArray(object.material) ? object.material.some((m) => /hair/i.test(m.name || "")) : /hair/i.test(object.material?.name || "")))) object.visible = false;
-          });
+        if (lastHideBaseHair !== hideBaseHair) {
+          for (const entry of baseHairMaterials) {
+            entry.material.opacity = hideBaseHair ? 0 : entry.opacity;
+            entry.material.transparent = hideBaseHair ? true : entry.transparent;
+            entry.material.depthWrite = hideBaseHair ? false : entry.depthWrite;
+            entry.material.colorWrite = hideBaseHair ? false : entry.colorWrite;
+            entry.material.needsUpdate = true;
+          }
+          if (hideBaseHair) {
+            vrm.scene.traverse((object) => {
+              if (object instanceof THREE.Mesh && (/hair/i.test(object.name) || (Array.isArray(object.material) ? object.material.some((m) => /hair/i.test(m.name || "")) : /hair/i.test(object.material?.name || "")))) {
+                hiddenBaseHairMeshes.add(object);
+                object.visible = false;
+              }
+            });
+          } else {
+            for (const mesh of hiddenBaseHairMeshes) mesh.visible = true;
+            hiddenBaseHairMeshes.clear();
+          }
+          lastHideBaseHair = hideBaseHair;
         }
         for (const entry of baseMaterials) {
           const bodyMaterial = /body|skin|face|eye|hair|brow|lash|mouth|teeth|tongue|ear|nose|head/i.test(entry.material.name || "");
