@@ -303,8 +303,8 @@ export async function resolveFormFile(
       return { pending: true, uploadId, received: Number(state?.c ?? 0), chunkCount: expectedChunks };
     }
     const parts = await all<{ chunk_index: number; etag: string | null }>(
-      "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? AND etag IS NOT NULL ORDER BY chunk_index",
-      uploadId, ownerId,
+      "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? AND etag IS NOT NULL AND (chunk_index % 2 = 1 OR chunk_index = ?) ORDER BY chunk_index",
+      uploadId, ownerId, expectedChunks - 1,
     );
     const expectedParts = Math.ceil(expectedChunks / 2);
     const contiguous = parts.length === expectedParts && parts.every((part, index) => Number(part.chunk_index) === index * 2 + 1);
