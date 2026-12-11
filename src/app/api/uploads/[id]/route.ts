@@ -41,8 +41,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   );
   if (!row) return NextResponse.json({ error: "File not found." }, { status: 404 });
   if (row.visibility !== "shared" && row.owner_id !== user.id) {
-    // Keep a private file indistinguishable from a missing file.
-    return NextResponse.json({ error: "File not found." }, { status: 404 });
+    const inThread = await get<{ one: number }>(
+      `SELECT 1 AS one FROM messages m JOIN thread_members tm ON tm.thread_id = m.thread_id
+       WHERE tm.user_id = ? AND m.media_url LIKE ? LIMIT 1`,
+      user.id,
+      `/api/uploads/${id}?%`,
+    );
+    if (!inThread) {
+      // Keep a private file indistinguishable from a missing file.
+      return NextResponse.json({ error: "File not found." }, { status: 404 });
+    }
   }
 
   const local = row.storage_key ? await readLocalUpload(row.storage_key) : null;
