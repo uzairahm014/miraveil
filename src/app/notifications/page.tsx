@@ -68,7 +68,7 @@ export default async function NotificationsPage() {
       </div>
 
       <p className="mt-3 flex items-center gap-1.5 text-[0.64rem] text-[#61627a]">
-        <CheckCheck size={11} /> Open an item to mark it read. The header bell shows the same list.
+        <CheckCheck size={11} /> The header bell opens the same list and marks items read. Changes stay here.
       </p>
     </div>
   );
