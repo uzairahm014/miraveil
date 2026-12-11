@@ -1,0 +1,16 @@
+import { chromium } from "playwright";
+import fs from "fs";
+const BASE = "https://miraveil.vercel.app";
+const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split(/\r?\n/).filter((l) => /^OWNER_PASSWORD=/.test(l)).map((l) => [l.split("=")[0], l.split("=").slice(1).join("=")]));
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+await page.goto(`${BASE}/login?next=${encodeURIComponent("/ai/companion")}`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2000);
+await page.locator("input[type=email]").fill("team@miraveil.local");
+await page.locator("input[type=password]").fill(env.OWNER_PASSWORD);
+await page.getByRole("button", { name: "Sign in", exact: true }).click();
+await page.waitForTimeout(5000);
+console.log("URL", page.url());
+console.log((await page.locator("body").innerText()).slice(0, 1000));
+await page.screenshot({ path: "qa-companion/screens/debug-login.png" });
+await browser.close();

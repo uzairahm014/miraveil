@@ -1,0 +1,54 @@
+{
+  "before": {
+    "tee": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 2908,
+      "floating": 4808
+    },
+    "jeans": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 6364,
+      "floating": 3558
+    },
+    "cargo": {
+      "total": 4,
+      "fail": 3,
+      "penetrating": 4772,
+      "floating": 2814
+    },
+    "sneakers": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 1192,
+      "floating": 24310
+    }
+  },
+  "after": {
+    "tee": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 1395,
+      "floating": 2922
+    },
+    "jeans": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 569,
+      "floating": 888
+    },
+    "cargo": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 712,
+      "floating": 918
+    },
+    "sneakers": {
+      "total": 4,
+      "fail": 4,
+      "penetrating": 511,
+      "floating": 901
+    }
+  }
+}

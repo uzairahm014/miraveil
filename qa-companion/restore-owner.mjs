@@ -1,0 +1,12 @@
+import fs from "fs";
+const BASE = "https://miraveil.vercel.app";
+const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split(/\r?\n/).filter((l) => /^OWNER_PASSWORD=/.test(l)).map((l) => [l.split("=")[0], l.split("=").slice(1).join("=")]));
+const login = await fetch(`${BASE}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "team@miraveil.local", password: env.OWNER_PASSWORD }) });
+const raw = login.headers.get("set-cookie") || "";
+const session = raw.match(/ah_session=([^;]+)/)?.[1];
+const role = raw.match(/ah_role=([^;]+)/)?.[1];
+const headers = { "content-type": "application/json", cookie: `ah_session=${session}; ah_role=${role}` };
+const current = await (await fetch(`${BASE}/api/ai/companion`, { headers })).json();
+const config = { ...current.companion.config, top: "tee", bottom: "jeans", dress: "original", shoes: "boots", outfitStyle: "original" };
+const saved = await fetch(`${BASE}/api/ai/companion`, { method: "POST", headers, body: JSON.stringify({ action: "update", config }) });
+console.log("RESTORE", saved.status, JSON.stringify((await saved.json()).companion?.config));

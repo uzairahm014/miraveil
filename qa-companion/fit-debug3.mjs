@@ -1,0 +1,18 @@
+import { chromium } from "playwright";
+import fs from "node:fs";
+const BASE = "http://localhost:4310";
+const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split(/\r?\n/).filter((l) => /^OWNER_PASSWORD=/.test(l)).map((l) => [l.split("=")[0], l.split("=").slice(1).join("=")]));
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1024, height: 1024 } });
+const page = await context.newPage();
+page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
+const login = await context.request.post(`${BASE}/api/auth/login`, { data: { email: "team@miraveil.local", password: env.OWNER_PASSWORD } });
+const setCookie = login.headers()["set-cookie"] || "";
+const session = setCookie.match(/miraveil_session=([^;]+)/);
+if (session) await context.addCookies([{ name: "miraveil_session", value: session[1], domain: "localhost", path: "/" }]);
+await page.goto(`${BASE}/ai/companion?front=1&motion=walk&hour=19`, { waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => typeof window.__miraveilFitDebug === "function", null, { timeout: 60000 }).catch(() => undefined);
+await page.waitForTimeout(8000);
+console.log("debug", JSON.stringify(await page.evaluate(() => window.__miraveilFitDebug?.() ?? null)));
+console.log("report", JSON.stringify(await page.evaluate(() => window.__miraveilFitReport?.() ?? null)));
+await browser.close();

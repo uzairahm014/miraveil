@@ -6,6 +6,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildProceduralGarments, disposeProceduralGarments, type ProceduralGarments } from "./proceduralGarments";
+import { buildBodyCloud, measureGarmentFit, sampleBodySurface, type BodyCloud, type BodySurface } from "./garmentFit";
+import { buildBodyGarments, type BodyGarmentSet } from "./bodyGarments";
 import { roomItem, type RoomPlacement } from "@/lib/companionCatalog";
 
 export type VrmExpression =
@@ -509,6 +511,10 @@ export default function VrmStage({
   const activityRef = useRef(activitySignal ?? 0);
   const timeCallbackRef = useRef(onTimeOfDay);
   const shopFurnitureRef = useRef<THREE.Group | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const bodyCloudRef = useRef<BodyCloud | null>(null);
+  const bodySurfaceRef = useRef<BodySurface | null>(null);
+  const bodyGarmentsRef = useRef<BodyGarmentSet | null>(null);
   const motionCallbackRef = useRef(onMotionState);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -550,12 +556,12 @@ export default function VrmStage({
     let glanceX = 0;
     const baseWardrobe: { mesh: THREE.Mesh; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
     const baseMaterials: { material: THREE.Material; part: "hair" | "tops" | "bottoms" | "shoes" }[] = [];
-    const bodyMaterials: { material: THREE.MeshStandardMaterial; map: THREE.Texture | null; color: THREE.Color }[] = [];
+    const bodyMaterialMaps = new Map<THREE.MeshStandardMaterial, { map: THREE.Texture | null; color: THREE.Color }>();
     const baseHairMaterials: { material: THREE.MeshStandardMaterial; opacity: number; transparent: boolean; depthWrite: boolean; colorWrite: boolean }[] = [];
     const shoeGroups = new Map<THREE.Mesh, { groups: { start: number; count: number; materialIndex?: number }[]; indices: number[] }>();
     const garmentRoot = new THREE.Group();
     garmentRoot.name = "garment-root";
-    const garmentCache = new Map<string, THREE.Group>();
+    const garmentCache = new Map<string, THREE.Object3D>();
     const garmentSkins = new Map<string, THREE.Bone[]>();
     const garmentPending = new Set<string>();
     const garmentRestPositions = new Map<string, Map<string, THREE.Vector3>>();
@@ -587,6 +593,9 @@ export default function VrmStage({
           });
           object.visible = false;
           object.updateMatrixWorld(true);
+          object.traverse((child) => {
+            if (child instanceof THREE.Mesh) child.userData.miraveilGarmentKey = key;
+          });
           const restPositions = new Map<string, THREE.Vector3>();
           object.traverse((child) => {
             if (child instanceof THREE.Bone) {
@@ -615,6 +624,7 @@ export default function VrmStage({
     };
     const palette = ROOM_PALETTES[(roomTheme as keyof typeof ROOM_PALETTES) ?? "loft"] ?? ROOM_PALETTES.loft;
     const scene = new THREE.Scene();
+    sceneRef.current = scene;
     const legCovers = new THREE.Group();
     const legCoverMaterial = new THREE.MeshStandardMaterial({ color: "#f2d6c8", roughness: 0.85 });
     for (const side of [-1, 1]) {
@@ -1332,7 +1342,7 @@ export default function VrmStage({
             const materials = Array.isArray(object.material) ? object.material : [object.material];
             const meshName = object.name ?? "";
             if (Array.isArray(object.material)) {
-              const shoeIndices = object.material.map((material, index) => (/shoe|boot|lace/i.test(material.name || "") ? index : -1)).filter((index) => index >= 0);
+              const shoeIndices = object.material.map((material, index) => (/shoe|boot|lace|stocking|sock/i.test(material.name || "") ? index : -1)).filter((index) => index >= 0);
               if (shoeIndices.length) shoeGroups.set(object, { groups: object.geometry.groups.map((group: { start: number; count: number; materialIndex?: number }) => ({ ...group })), indices: shoeIndices });
             }
             let meshPart: "hair" | "tops" | "bottoms" | "shoes" | null = /hair/i.test(meshName) ? "hair" : null;
@@ -1341,13 +1351,9 @@ export default function VrmStage({
             // groups, and hide a dedicated clothing mesh when it has one.
             for (const material of materials) {
               const name = material.name ?? "";
-              if (/body/i.test(name) && !/face|outline/i.test(name)) {
-                const skin = material as THREE.MeshStandardMaterial;
-                bodyMaterials.push({ material: skin, map: skin.map ?? null, color: skin.color?.clone() ?? new THREE.Color("#f2d6c8") });
-              }
               const part = /_?hair/i.test(name)
                 ? "hair"
-                : /tops|_cloth|sleeve|dress|uniform/i.test(name)
+                : /tops|sleeve|dress|uniform/i.test(name)
                   ? "tops"
                   : /bottoms|skirt|pants|shorts/i.test(name)
                     ? "bottoms"
@@ -1368,6 +1374,11 @@ export default function VrmStage({
         });
         scene.add(vrm.scene);
         vrmRef.current = vrm;
+        // The base materials are collected during this load. Force the next
+        // frame to re-apply the texture and wardrobe hiding to them.
+        lastClearBodyTexture = null;
+        lastHideBaseShoes = null;
+        lastHideBaseHair = null;
         // The garment meshes are authored in world units (1.66 m). They must
         // not inherit the avatar's normalisation scale, so they live in the
         // scene and copy the avatar's world transform each frame.
@@ -1389,6 +1400,9 @@ export default function VrmStage({
           }
         });
         procedural = buildProceduralGarments(vrm, scene);
+        for (const [key, list] of Object.entries(procedural)) {
+          for (const mesh of list) mesh.userData.miraveilGarmentKey = key;
+        }
         leftArmNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm") ?? null;
         rightArmNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm") ?? null;
         leftLowerNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm") ?? null;
@@ -1450,6 +1464,9 @@ export default function VrmStage({
         if (rightKneeNode) rightKneeBase = { x: rightKneeNode.rotation.x, y: rightKneeNode.rotation.y, z: rightKneeNode.rotation.z };
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
         if (appearanceRef.current) tintAvatar(vrm, appearanceRef.current);
+        bodySurfaceRef.current = sampleBodySurface(vrm.scene);
+        bodyCloudRef.current = buildBodyCloud(vrm.scene);
+        bodyGarmentsRef.current = buildBodyGarments(vrm.scene);
         greetingUntil = performance.now() + 2800;
         setReady(true);
       },
@@ -1679,20 +1696,34 @@ export default function VrmStage({
         const defaultShoes = activeShoes === "original";
         const useOriginalBoots = activeShoes === "boots";
         const showShoes = activeShoes === "sneakers" || activeShoes === "loafers" || defaultShoes;
+        const legacy = new URLSearchParams(window.location.search).get("legacy") === "1";
+        const needsTee = showBottom && !showTop && !showDress;
         const load = (type: keyof typeof GARMENT_URLS, value: string) => {
           const url = (GARMENT_URLS[type] as Record<string, string>)[value];
           if (url) loadGarment(`${type}:${value}`, url);
         };
-        if (showTop && (activeTop === "tee" || activeTop === "hoodie")) load("top", activeTop);
-        if (showBottom && activeBottom === "skirt") load("bottom", activeBottom);
+        if (legacy) {
+          if (showTop && (activeTop === "tee" || activeTop === "hoodie")) load("top", activeTop);
+          if (showBottom && (activeBottom === "skirt" || activeBottom === "jeans" || activeBottom === "cargo")) load("bottom", activeBottom);
+          if (showShoes && !defaultShoes) load("shoes", activeShoes);
+        } else {
+          if (showTop && activeTop === "hoodie") load("top", "hoodie");
+          if (showBottom && activeBottom === "skirt") load("bottom", "skirt");
+          if (showShoes && !defaultShoes && activeShoes !== "sneakers") load("shoes", activeShoes);
+        }
         if (showDress && activeDress === "dress") load("dress", activeDress);
-        if (showShoes && !defaultShoes) load("shoes", activeShoes);
         if (activeHair !== "original") load("hair", activeHair);
         const wanted = new Set<string>();
-        if (showTop && (activeTop === "tee" || activeTop === "hoodie")) wanted.add(`top:${activeTop}`);
-        if (showBottom && activeBottom === "skirt") wanted.add(`bottom:${activeBottom}`);
+        if (legacy) {
+          if (showTop && (activeTop === "tee" || activeTop === "hoodie")) wanted.add(`top:${activeTop}`);
+          if (showBottom && (activeBottom === "skirt" || activeBottom === "jeans" || activeBottom === "cargo")) wanted.add(`bottom:${activeBottom}`);
+          if (showShoes && !defaultShoes) wanted.add(`shoes:${activeShoes}`);
+        } else {
+          if (showTop && activeTop === "hoodie") wanted.add("top:hoodie");
+          if (showBottom && activeBottom === "skirt") wanted.add("bottom:skirt");
+          if (showShoes && !defaultShoes && activeShoes !== "sneakers") wanted.add(`shoes:${activeShoes}`);
+        }
         if (showDress && activeDress === "dress") wanted.add(`dress:${activeDress}`);
-        if (showShoes && !defaultShoes) wanted.add(`shoes:${activeShoes}`);
         if (activeHair !== "original") wanted.add(`hair:${activeHair}`);
         for (const [key, object] of garmentCache) {
           const isHair = key.startsWith("hair:");
@@ -1726,18 +1757,39 @@ export default function VrmStage({
         // skin material under the new shoe mesh removes that texture cleanly.
         const keepOriginalShoes = useOriginalBoots || (activeShoes === "original" && !defaultShoes);
         const clearBodyTexture = !keepOriginalShoes && (hideBaseShoes || hideBaseTop || hideBaseBottom || showDress);
-        if (lastClearBodyTexture !== clearBodyTexture) {
-          for (const entry of bodyMaterials) {
-            if (clearBodyTexture) {
-              entry.material.map = null;
-              entry.material.color.set("#f2d6c8");
-            } else {
-              entry.material.map = entry.map;
-              entry.material.color.copy(entry.color);
+        if (clearBodyTexture) {
+          // Run every frame and find the materials now: the VRM loader can
+          // replace or re-texture them after the scene is added.
+          vrm.scene.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            const materials = Array.isArray(object.material) ? object.material : [object.material];
+            for (const material of materials) {
+              const name = material.name ?? "";
+              if (!/body|sock|stocking/i.test(name) || /face|outline/i.test(name)) continue;
+              const skin = material as THREE.MeshStandardMaterial;
+              if (!bodyMaterialMaps.has(skin)) {
+                bodyMaterialMaps.set(skin, { map: skin.map ?? null, color: skin.color?.clone() ?? new THREE.Color("#f2d6c8") });
+              }
+              skin.map = null;
+              skin.color.set("#f2d6c8");
+              skin.needsUpdate = true;
             }
-            entry.material.needsUpdate = true;
+          });
+        } else if (lastClearBodyTexture !== false) {
+          for (const [material, entry] of bodyMaterialMaps) {
+            material.map = entry.map;
+            material.color.copy(entry.color);
+            material.needsUpdate = true;
           }
-          lastClearBodyTexture = clearBodyTexture;
+          bodyMaterialMaps.clear();
+        }
+        lastClearBodyTexture = clearBodyTexture;
+        if (typeof window !== "undefined") {
+          (window as unknown as { __miraveilClearInfo?: unknown }).__miraveilClearInfo = {
+            clear: clearBodyTexture,
+            matched: bodyMaterialMaps.size,
+            shoes: activeShoes,
+          };
         }
         if (lastHideBaseShoes !== hideBaseShoes) {
           for (const [mesh, entry] of shoeGroups) {
@@ -1933,13 +1985,26 @@ export default function VrmStage({
           const baseScale = bone.userData.miraveilBaseScale as THREE.Vector3 | undefined;
           if (baseScale) bone.scale.copy(baseScale).multiplyScalar(hideBaseSkirt ? 0.001 : 1);
         }
-        procedural?.jeans.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "jeans"; });
-        procedural?.cargo.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "cargo"; });
+        // The trousers now come from the continuous GLB meshes, fitted to the
+        // body. The old rigid bone segments stay hidden so they cannot tear.
+        // The legacy switch is only for the before/after QA measurement.
+        procedural?.jeans.forEach((mesh) => { mesh.visible = legacy && !sleeping && showBottom && activeBottom === "jeans"; });
+        procedural?.cargo.forEach((mesh) => { mesh.visible = legacy && !sleeping && showBottom && activeBottom === "cargo"; });
         procedural?.slip.forEach((mesh) => { mesh.visible = !sleeping && showDress && activeDress === "slip"; });
         procedural?.jacket.forEach((mesh) => { mesh.visible = !sleeping && showTop && activeTop === "jacket"; });
         procedural?.cardigan.forEach((mesh) => { mesh.visible = !sleeping && showTop && activeTop === "cardigan"; });
-        procedural?.tee.forEach((mesh) => { mesh.visible = !sleeping && showBottom && !showTop && !showDress; });
+        procedural?.tee.forEach((mesh) => { mesh.visible = legacy && !sleeping && showBottom && !showTop && !showDress; });
         procedural?.shoes.forEach((mesh) => { mesh.visible = !sleeping && defaultShoes; });
+        const bodyGarments = bodyGarmentsRef.current;
+        if (bodyGarments) {
+          if (bodyGarments.tee) bodyGarments.tee.visible = !legacy && !sleeping && ((showTop && activeTop === "tee") || needsTee);
+          if (bodyGarments.jeans) bodyGarments.jeans.visible = !legacy && !sleeping && showBottom && activeBottom === "jeans";
+          if (bodyGarments.cargo) bodyGarments.cargo.visible = !legacy && !sleeping && showBottom && activeBottom === "cargo";
+          if (bodyGarments.sneakers) bodyGarments.sneakers.visible = !legacy && !sleeping && activeShoes === "sneakers";
+          if (bodyGarments.teeTube) bodyGarments.teeTube.visible = bodyGarments.tee?.visible ?? false;
+          if (bodyGarments.crotchPatch) bodyGarments.crotchPatch.visible = bodyGarments.jeans?.visible ?? false;
+          if (bodyGarments.cargoPatch) bodyGarments.cargoPatch.visible = bodyGarments.cargo?.visible ?? false;
+        }
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
@@ -2132,6 +2197,8 @@ export default function VrmStage({
         disposeProceduralGarments(procedural);
         procedural = null;
       }
+      bodyGarmentsRef.current?.dispose();
+      bodyGarmentsRef.current = null;
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry?.dispose();
@@ -2148,6 +2215,78 @@ export default function VrmStage({
       renderer.domElement.remove();
     };
   }, [url, onError, roomTheme]);
+
+  // QA hook: reports how many garment vertices sit inside the skin or float
+  // off it. It is read-only and does not change the room.
+  useEffect(() => {
+    const report = () => {
+      const scene = sceneRef.current;
+      const cloud = bodyCloudRef.current;
+      const avatar = vrmRef.current?.scene;
+      if (!scene || !cloud || !avatar) return [];
+      const groups = new Map<string, THREE.Mesh[]>();
+      scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh) || !object.visible) return;
+        const key = object.userData.miraveilGarmentKey as string | undefined;
+        if (!key) return;
+        const list = groups.get(key) ?? [];
+        list.push(object);
+        groups.set(key, list);
+      });
+      const out: {
+        key: string;
+        vertices: number;
+        penetrating: number;
+        floating: number;
+        maxPenetration: number;
+        maxGap: number;
+      }[] = [];
+      for (const [key, meshes] of groups) {
+        let vertices = 0;
+        let penetrating = 0;
+        let floating = 0;
+        let maxPenetration = 0;
+        let maxGap = 0;
+        for (const mesh of meshes) {
+          const result = measureGarmentFit(mesh, cloud, avatar);
+          vertices += result.vertices;
+          penetrating += result.penetrating;
+          floating += result.floating;
+          maxPenetration = Math.max(maxPenetration, result.maxPenetration);
+          maxGap = Math.max(maxGap, result.maxGap);
+        }
+        out.push({ key, vertices, penetrating, floating, maxPenetration, maxGap });
+      }
+      return out;
+    };
+    (window as unknown as { __miraveilFitReport?: () => unknown }).__miraveilFitReport = report;
+    (window as unknown as { __miraveilFitDebug?: () => unknown }).__miraveilFitDebug = () => {
+      const cloud = bodyCloudRef.current;
+      const scene = sceneRef.current;
+      if (!cloud || !scene) return null;
+      let first: unknown = null;
+      scene.traverse((object) => {
+        if (first || !(object instanceof THREE.Mesh) || !object.visible || !object.userData.miraveilGarmentKey) return;
+        const attribute = object.geometry.attributes.position;
+        if (!attribute) return;
+        const point = new THREE.Vector3();
+        if (object instanceof THREE.SkinnedMesh) object.getVertexPosition(0, point);
+        else point.fromBufferAttribute(attribute, 0);
+        object.localToWorld(point);
+        first = {
+          key: object.userData.miraveilGarmentKey,
+          vertex: point.toArray(),
+          count: attribute.count,
+          position: object.matrixWorld.elements.slice(12, 15),
+        };
+      });
+      return { cloudPoints: cloud.positions.length / 3, cell: cloud.cell, first };
+    };
+    return () => {
+      delete (window as unknown as { __miraveilFitReport?: () => unknown }).__miraveilFitReport;
+      delete (window as unknown as { __miraveilFitDebug?: () => unknown }).__miraveilFitDebug;
+    };
+  }, []);
 
   useEffect(() => {
     const group = shopFurnitureRef.current;

@@ -1,0 +1,358 @@
+{
+  "before": [
+    {
+      "mode": "before",
+      "companion": "vivi",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 3654,
+      "penetrating": 178,
+      "floating": 1389,
+      "maxPenetration": 0.025868727259377586,
+      "maxGap": 0.13465671427743053
+    },
+    {
+      "mode": "before",
+      "companion": "vivi",
+      "garment": "jeans",
+      "key": "jeans",
+      "vertices": 4173,
+      "penetrating": 1563,
+      "floating": 767,
+      "maxPenetration": 0.07864520800277468,
+      "maxGap": 0.08124091148381574
+    },
+    {
+      "mode": "before",
+      "companion": "vivi",
+      "garment": "cargo",
+      "key": null,
+      "vertices": 0,
+      "penetrating": 0,
+      "floating": 0,
+      "maxPenetration": 0,
+      "maxGap": 0
+    },
+    {
+      "mode": "before",
+      "companion": "vivi",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 7983,
+      "penetrating": 213,
+      "floating": 6310,
+      "maxPenetration": 0.03311886317066513,
+      "maxGap": 0.23456501870292226
+    },
+    {
+      "mode": "before",
+      "companion": "shibu",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 3654,
+      "penetrating": 964,
+      "floating": 1030,
+      "maxPenetration": 0.07399172225756656,
+      "maxGap": 0.1407487409786868
+    },
+    {
+      "mode": "before",
+      "companion": "shibu",
+      "garment": "jeans",
+      "key": "jeans",
+      "vertices": 4173,
+      "penetrating": 1654,
+      "floating": 782,
+      "maxPenetration": 0.07891267901856808,
+      "maxGap": 0.0985185075683025
+    },
+    {
+      "mode": "before",
+      "companion": "shibu",
+      "garment": "cargo",
+      "key": "cargo",
+      "vertices": 4221,
+      "penetrating": 1611,
+      "floating": 822,
+      "maxPenetration": 0.07608970159298312,
+      "maxGap": 0.09256621961001754
+    },
+    {
+      "mode": "before",
+      "companion": "shibu",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 7983,
+      "penetrating": 364,
+      "floating": 6056,
+      "maxPenetration": 0.031194319922810493,
+      "maxGap": 0.24120536399527898
+    },
+    {
+      "mode": "before",
+      "companion": "shino",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 3654,
+      "penetrating": 966,
+      "floating": 1044,
+      "maxPenetration": 0.08474346610755663,
+      "maxGap": 0.15532751846987197
+    },
+    {
+      "mode": "before",
+      "companion": "shino",
+      "garment": "jeans",
+      "key": "jeans",
+      "vertices": 4173,
+      "penetrating": 1659,
+      "floating": 819,
+      "maxPenetration": 0.07644368196305873,
+      "maxGap": 0.09970828258617505
+    },
+    {
+      "mode": "before",
+      "companion": "shino",
+      "garment": "cargo",
+      "key": "cargo",
+      "vertices": 4221,
+      "penetrating": 1630,
+      "floating": 822,
+      "maxPenetration": 0.07791794479689614,
+      "maxGap": 0.09787021854035535
+    },
+    {
+      "mode": "before",
+      "companion": "shino",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 7983,
+      "penetrating": 342,
+      "floating": 6039,
+      "maxPenetration": 0.036035710208603224,
+      "maxGap": 0.21482777746629478
+    },
+    {
+      "mode": "before",
+      "companion": "vita",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 3654,
+      "penetrating": 800,
+      "floating": 1345,
+      "maxPenetration": 0.04163809879328647,
+      "maxGap": 0.15875297664968716
+    },
+    {
+      "mode": "before",
+      "companion": "vita",
+      "garment": "jeans",
+      "key": "jeans",
+      "vertices": 4173,
+      "penetrating": 1488,
+      "floating": 1190,
+      "maxPenetration": 0.07884980643903336,
+      "maxGap": 0.10397681983265653
+    },
+    {
+      "mode": "before",
+      "companion": "vita",
+      "garment": "cargo",
+      "key": "cargo",
+      "vertices": 4221,
+      "penetrating": 1531,
+      "floating": 1170,
+      "maxPenetration": 0.07907662042128766,
+      "maxGap": 0.10564547808602597
+    },
+    {
+      "mode": "before",
+      "companion": "vita",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 7751,
+      "penetrating": 273,
+      "floating": 5905,
+      "maxPenetration": 0.036739516964046925,
+      "maxGap": 0.26989027956446865
+    }
+  ],
+  "after": [
+    {
+      "mode": "after",
+      "companion": "vivi",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 2666,
+      "penetrating": 298,
+      "floating": 688,
+      "maxPenetration": 0.03409632346107383,
+      "maxGap": 0.09794367013935426
+    },
+    {
+      "mode": "after",
+      "companion": "vivi",
+      "garment": "jeans",
+      "key": "bottom:jeans",
+      "vertices": 1442,
+      "penetrating": 106,
+      "floating": 208,
+      "maxPenetration": 0.030032365542367784,
+      "maxGap": 0.10403375606947804
+    },
+    {
+      "mode": "after",
+      "companion": "vivi",
+      "garment": "cargo",
+      "key": "bottom:cargo",
+      "vertices": 1442,
+      "penetrating": 156,
+      "floating": 171,
+      "maxPenetration": 0.03324382189467401,
+      "maxGap": 0.07819457076122856
+    },
+    {
+      "mode": "after",
+      "companion": "vivi",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 842,
+      "penetrating": 118,
+      "floating": 232,
+      "maxPenetration": 0.0299389188827434,
+      "maxGap": 0.06277439710437843
+    },
+    {
+      "mode": "after",
+      "companion": "shibu",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 2666,
+      "penetrating": 387,
+      "floating": 720,
+      "maxPenetration": 0.04451510118695413,
+      "maxGap": 0.14182579096238668
+    },
+    {
+      "mode": "after",
+      "companion": "shibu",
+      "garment": "jeans",
+      "key": "bottom:jeans",
+      "vertices": 1454,
+      "penetrating": 150,
+      "floating": 214,
+      "maxPenetration": 0.025694375270755486,
+      "maxGap": 0.10032886397157303
+    },
+    {
+      "mode": "after",
+      "companion": "shibu",
+      "garment": "cargo",
+      "key": "bottom:cargo",
+      "vertices": 1454,
+      "penetrating": 204,
+      "floating": 242,
+      "maxPenetration": 0.02443129707396139,
+      "maxGap": 0.09869133152588538
+    },
+    {
+      "mode": "after",
+      "companion": "shibu",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 798,
+      "penetrating": 153,
+      "floating": 209,
+      "maxPenetration": 0.02999645145449021,
+      "maxGap": 0.06847242173920394
+    },
+    {
+      "mode": "after",
+      "companion": "shino",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 2666,
+      "penetrating": 380,
+      "floating": 725,
+      "maxPenetration": 0.034306262121579896,
+      "maxGap": 0.13368025607964915
+    },
+    {
+      "mode": "after",
+      "companion": "shino",
+      "garment": "jeans",
+      "key": "bottom:jeans",
+      "vertices": 1468,
+      "penetrating": 157,
+      "floating": 210,
+      "maxPenetration": 0.032399991309902204,
+      "maxGap": 0.11132509471780452
+    },
+    {
+      "mode": "after",
+      "companion": "shino",
+      "garment": "cargo",
+      "key": "bottom:cargo",
+      "vertices": 1468,
+      "penetrating": 202,
+      "floating": 251,
+      "maxPenetration": 0.03191026886018762,
+      "maxGap": 0.11009515640753129
+    },
+    {
+      "mode": "after",
+      "companion": "shino",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 794,
+      "penetrating": 127,
+      "floating": 159,
+      "maxPenetration": 0.02551804292919778,
+      "maxGap": 0.10430306353237237
+    },
+    {
+      "mode": "after",
+      "companion": "vita",
+      "garment": "tee",
+      "key": "top:tee",
+      "vertices": 2666,
+      "penetrating": 330,
+      "floating": 789,
+      "maxPenetration": 0.03717192786056884,
+      "maxGap": 0.12789492005397446
+    },
+    {
+      "mode": "after",
+      "companion": "vita",
+      "garment": "jeans",
+      "key": "bottom:jeans",
+      "vertices": 1468,
+      "penetrating": 156,
+      "floating": 256,
+      "maxPenetration": 0.027299422289799962,
+      "maxGap": 0.10189940446161073
+    },
+    {
+      "mode": "after",
+      "companion": "vita",
+      "garment": "cargo",
+      "key": "bottom:cargo",
+      "vertices": 1468,
+      "penetrating": 150,
+      "floating": 254,
+      "maxPenetration": 0.02401452037093185,
+      "maxGap": 0.08921549484352552
+    },
+    {
+      "mode": "after",
+      "companion": "vita",
+      "garment": "sneakers",
+      "key": "shoes:sneakers",
+      "vertices": 824,
+      "penetrating": 113,
+      "floating": 301,
+      "maxPenetration": 0.024102737446494285,
+      "maxGap": 0.11040752483813983
+    }
+  ]
+}
