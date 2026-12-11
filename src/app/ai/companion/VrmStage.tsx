@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { buildProceduralGarments, disposeProceduralGarments, type ProceduralGarments } from "./proceduralGarments";
 import { roomItem, type RoomPlacement } from "@/lib/companionCatalog";
 
 export type VrmExpression =
@@ -75,6 +76,15 @@ export const MOTION_LABEL: Record<VrmMotion, string> = {
   window: "at the window",
   phone: "on the phone",
   wave: "waving",
+};
+
+// The hour changes what she does, not only the light. Morning is breakfast,
+// day is a walk, evening is the window, and night is sleep.
+const TIME_MOTION: Record<TimeOfDay, VrmMotion> = {
+  morning: "eat",
+  day: "walk",
+  evening: "window",
+  night: "sleep",
 };
 
 export type VrmAppearance = {
@@ -459,6 +469,9 @@ export default function VrmStage({
     const garmentCache = new Map<string, THREE.Group>();
     const garmentSkins = new Map<string, THREE.Bone[]>();
     const garmentPending = new Set<string>();
+    const garmentRestPositions = new Map<string, Map<string, THREE.Vector3>>();
+    const garmentBoneMaps = new Map<string, Map<string, THREE.Object3D>>();
+    let avatarRestPositions: Map<string, THREE.Vector3> | null = null;
     let sleepBlanket: THREE.Group | null = null;
     new GLTFLoader().load("/models/garments/sleep-blanket.glb", (gltf) => {
       if (disposed) return;
@@ -484,6 +497,16 @@ export default function VrmStage({
             }
           });
           object.visible = false;
+          object.updateMatrixWorld(true);
+          const restPositions = new Map<string, THREE.Vector3>();
+          object.traverse((child) => {
+            if (child instanceof THREE.Bone) {
+              const point = new THREE.Vector3();
+              child.getWorldPosition(point);
+              restPositions.set(child.name, point);
+            }
+          });
+          garmentRestPositions.set(key, restPositions);
           const skinned = object.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh | undefined;
           if (skinned) {
             scene.add(object);
@@ -1128,6 +1151,8 @@ export default function VrmStage({
     let rightHandNode: THREE.Object3D | null = null;
     let leftFootNode: THREE.Object3D | null = null;
     let rightFootNode: THREE.Object3D | null = null;
+    let defaultShorts: THREE.Mesh | null = null;
+    let procedural: ProceduralGarments | null = null;
     let leftArmBase: { x: number; y: number; z: number } | null = null;
     let rightArmBase: { x: number; y: number; z: number } | null = null;
     let leftLowerBase: { x: number; y: number; z: number } | null = null;
@@ -1253,11 +1278,33 @@ export default function VrmStage({
         // the bone world matrices can still hold the pre-load values.
         vrm.update(0);
         vrm.scene.updateMatrixWorld(true);
+        avatarRestPositions = new Map();
+        vrm.scene.traverse((object) => {
+          if (object instanceof THREE.Bone) {
+            const point = new THREE.Vector3();
+            object.getWorldPosition(point);
+            avatarRestPositions?.set(object.name, point);
+          }
+        });
+        procedural = buildProceduralGarments(vrm, scene);
         leftArmNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm") ?? null;
         rightArmNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm") ?? null;
         leftLowerNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm") ?? null;
         rightLowerNode = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm") ?? null;
         hipsNode = vrm.humanoid?.getNormalizedBoneNode("hips") ?? null;
+        if (hipsNode) {
+          // A dark underlayer closes the white crotch gap in the bundled Vivi
+          // body. It follows the hips bone, so it stays fitted in every pose.
+          defaultShorts = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 24, 16),
+            new THREE.MeshStandardMaterial({ color: 0x17121f, roughness: 0.92 }),
+          );
+          defaultShorts.scale.set(1, 0.6, 0.9);
+          defaultShorts.position.set(0, -0.015, 0.015);
+          defaultShorts.visible = false;
+          defaultShorts.castShadow = false;
+          hipsNode.add(defaultShorts);
+        }
         leftLegNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperLeg") ?? null;
         rightLegNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperLeg") ?? null;
         leftKneeNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerLeg") ?? null;
@@ -1323,7 +1370,6 @@ export default function VrmStage({
     const headWorld = new THREE.Vector3();
     const headQuaternion = new THREE.Quaternion();
     const bodyWorld = new THREE.Vector3();
-    let motionIndex = 0;
     let motionStarted = performance.now();
     let motionState: VrmMotion = "idle";
     // The query hook is also used by the 390 px visual tests. It never changes
@@ -1381,7 +1427,6 @@ export default function VrmStage({
       }
       const greeting = now < greetingUntil;
       const reacting = now < reactionUntil;
-      const nightSleep = timeState === "night" && now - lastActivity > 24_000 && now > greetingUntil + 4500;
 
       if (vrm) {
         if (!baseCaptured) {
@@ -1397,14 +1442,20 @@ export default function VrmStage({
           motionCallbackRef.current?.(forcedMotion);
         }
         const forcedStep = forcedMotion ? MOTION_CYCLE.find((item) => item.state === forcedMotion) : undefined;
-        const step = forcedMotion ? (forcedStep ?? MOTION_CYCLE[0]) : MOTION_CYCLE[motionIndex];
-        if (!forcedMotion && !nightSleep && !greeting && !reacting && (now - motionStarted) / 1000 >= step.duration) {
-          motionIndex = (motionIndex + 1) % MOTION_CYCLE.length;
+        const timeMotion = TIME_MOTION[timeState];
+        if (!forcedMotion && motionState !== timeMotion) {
+          motionState = timeMotion;
           motionStarted = now;
-          motionState = MOTION_CYCLE[motionIndex].state;
           motionCallbackRef.current?.(motionState);
         }
-        const activeMotion: VrmMotion = nightSleep ? "sleep" : greeting ? "wave" : motionState;
+        const step = forcedMotion
+          ? (forcedStep ?? MOTION_CYCLE[0])
+          : (MOTION_CYCLE.find((item) => item.state === timeMotion) ?? MOTION_CYCLE[0]);
+        const activeMotion: VrmMotion = forcedMotion
+          ? (forcedStep?.state ?? motionState)
+          : greeting || reacting
+            ? "wave"
+            : timeMotion;
         const walking = activeMotion === "walk";
         const sitting = activeMotion === "sit" || activeMotion === "eat";
         const sleeping = activeMotion === "sleep";
@@ -1412,6 +1463,7 @@ export default function VrmStage({
         const phoning = activeMotion === "phone";
         const waving = activeMotion === "wave" || reacting;
         const atWindow = activeMotion === "window";
+        const nightSleep = sleeping;
         const effectiveExpression: VrmExpression = reacting
           ? "surprised"
           : greeting
@@ -1488,22 +1540,23 @@ export default function VrmStage({
         const showTop = activeTop !== "original" && activeDress === "original";
         const showBottom = activeBottom !== "original" && activeDress === "original";
         const showDress = activeDress !== "original";
+        const defaultShoes = activeShoes === "original";
         const useOriginalBoots = activeShoes === "boots";
-        const showShoes = activeShoes === "sneakers" || activeShoes === "loafers";
+        const showShoes = activeShoes === "sneakers" || activeShoes === "loafers" || defaultShoes;
         const load = (type: keyof typeof GARMENT_URLS, value: string) => {
           const url = (GARMENT_URLS[type] as Record<string, string>)[value];
           if (url) loadGarment(`${type}:${value}`, url);
         };
-        if (showTop) load("top", activeTop);
-        if (showBottom) load("bottom", activeBottom);
-        if (showDress) load("dress", activeDress);
-        if (showShoes) load("shoes", activeShoes);
+        if (showTop && (activeTop === "tee" || activeTop === "hoodie")) load("top", activeTop);
+        if (showBottom && activeBottom === "skirt") load("bottom", activeBottom);
+        if (showDress && activeDress === "dress") load("dress", activeDress);
+        if (showShoes && !defaultShoes) load("shoes", activeShoes);
         if (activeHair !== "original") load("hair", activeHair);
         const wanted = new Set<string>();
-        if (showTop) wanted.add(`top:${activeTop}`);
-        if (showBottom) wanted.add(`bottom:${activeBottom}`);
-        if (showDress) wanted.add(`dress:${activeDress}`);
-        if (showShoes) wanted.add(`shoes:${activeShoes}`);
+        if (showTop && (activeTop === "tee" || activeTop === "hoodie")) wanted.add(`top:${activeTop}`);
+        if (showBottom && activeBottom === "skirt") wanted.add(`bottom:${activeBottom}`);
+        if (showDress && activeDress === "dress") wanted.add(`dress:${activeDress}`);
+        if (showShoes && !defaultShoes) wanted.add(`shoes:${activeShoes}`);
         if (activeHair !== "original") wanted.add(`hair:${activeHair}`);
         for (const [key, object] of garmentCache) {
           const isHair = key.startsWith("hair:");
@@ -1529,13 +1582,13 @@ export default function VrmStage({
         // A top alone can sit over the avatar's own skirt. A bottom alone can
         // sit under the avatar's own bodice. When both are chosen, the GLB set
         // replaces the base layer completely.
-        const hideBaseTop = showDress || showTop;
+        const hideBaseTop = showDress || showTop || showBottom;
         const hideBaseBottom = showDress || showBottom;
         const hideBaseHair = activeHair !== "original";
-        const hideBaseShoes = activeShoes === "none" || activeShoes === "sneakers" || activeShoes === "loafers";
+        const hideBaseShoes = activeShoes === "none" || activeShoes === "sneakers" || activeShoes === "loafers" || defaultShoes;
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
-        const keepOriginalShoes = useOriginalBoots || activeShoes === "original";
+        const keepOriginalShoes = useOriginalBoots || (activeShoes === "original" && !defaultShoes);
         const clearBodyTexture = !keepOriginalShoes && (hideBaseShoes || hideBaseTop || hideBaseBottom || showDress);
         for (const entry of bodyMaterials) {
           if (clearBodyTexture) {
@@ -1560,11 +1613,12 @@ export default function VrmStage({
           });
         }
         for (const entry of baseWardrobe) {
-          const natural =
-            (entry.part === "hair" && !hideBaseHair) ||
-            (entry.part === "tops" && !hideBaseTop) ||
-            (entry.part === "bottoms" && !hideBaseBottom) ||
-            (entry.part === "shoes" && !hideBaseShoes);
+          const natural = showDress || showBottom
+            ? true
+            : (entry.part === "hair" && !hideBaseHair) ||
+              (entry.part === "tops" && !hideBaseTop) ||
+              (entry.part === "bottoms" && !hideBaseBottom) ||
+              (entry.part === "shoes" && !hideBaseShoes);
           entry.mesh.visible = sleeping || natural;
         }
         for (const entry of baseHairMaterials) {
@@ -1581,7 +1635,7 @@ export default function VrmStage({
         }
         for (const entry of baseMaterials) {
           const bodyMaterial = /body|skin|face|eye|hair|brow|lash|mouth|teeth|tongue|ear|nose|head/i.test(entry.material.name || "");
-          const natural = showDress
+          const natural = showDress || showBottom
             ? bodyMaterial
             : (entry.part === "hair" && !hideBaseHair) ||
               (entry.part === "tops" && !hideBaseTop) ||
@@ -1718,6 +1772,14 @@ export default function VrmStage({
 
 
         if (sleepBlanket) sleepBlanket.visible = sleeping;
+        if (defaultShorts) defaultShorts.visible = !sleeping && !showDress && (!showBottom || activeBottom === "jeans" || activeBottom === "cargo");
+        procedural?.jeans.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "jeans"; });
+        procedural?.cargo.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "cargo"; });
+        procedural?.slip.forEach((mesh) => { mesh.visible = !sleeping && showDress && activeDress === "slip"; });
+        procedural?.jacket.forEach((mesh) => { mesh.visible = !sleeping && showTop && activeTop === "jacket"; });
+        procedural?.cardigan.forEach((mesh) => { mesh.visible = !sleeping && showTop && activeTop === "cardigan"; });
+        procedural?.tee.forEach((mesh) => { mesh.visible = !sleeping && showBottom && !showTop && !showDress; });
+        procedural?.shoes.forEach((mesh) => { mesh.visible = !sleeping && defaultShoes; });
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
@@ -1782,8 +1844,34 @@ export default function VrmStage({
         // also scales it from Vivi's native height to the normalised avatar.
         for (const [key, bones] of garmentSkins) {
           if (!garmentCache.get(key)?.visible) continue;
+          let boneMap = garmentBoneMaps.get(key);
+          if (!boneMap) {
+            boneMap = new Map();
+            const rest = garmentRestPositions.get(key);
+            for (const bone of bones) {
+              const exact = vrm.scene.getObjectByName(bone.name);
+              if (exact) {
+                boneMap.set(bone.name, exact);
+                continue;
+              }
+              const point = rest?.get(bone.name);
+              if (!point || !avatarRestPositions) continue;
+              let nearest: string | null = null;
+              let nearestDistance = Number.POSITIVE_INFINITY;
+              for (const [name, position] of avatarRestPositions) {
+                const distance = point.distanceToSquared(position);
+                if (distance < nearestDistance) {
+                  nearestDistance = distance;
+                  nearest = name;
+                }
+              }
+              const source = nearest ? vrm.scene.getObjectByName(nearest) : null;
+              if (source) boneMap.set(bone.name, source);
+            }
+            garmentBoneMaps.set(key, boneMap);
+          }
           for (const bone of bones) {
-            const source = vrm.scene.getObjectByName(bone.name);
+            const source = boneMap.get(bone.name);
             if (!source || !bone.parent) continue;
             source.updateWorldMatrix(true, false);
             bone.parent.updateWorldMatrix(true, false);
@@ -1880,6 +1968,10 @@ export default function VrmStage({
       shopFurnitureRef.current = null;
       blushMaterial.dispose();
       blushTexture.dispose();
+      if (procedural) {
+        disposeProceduralGarments(procedural);
+        procedural = null;
+      }
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry?.dispose();

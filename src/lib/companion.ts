@@ -185,8 +185,11 @@ export async function deleteCompanion(userId: string) {
 /* routine and needs                                                   */
 /* ------------------------------------------------------------------ */
 
-export function routineFor(now = new Date()): Routine {
-  const hour = now.getHours();
+export function routineFor(now = new Date(), hourOverride?: number): Routine {
+  const hour =
+    hourOverride !== undefined && Number.isInteger(hourOverride) && hourOverride >= 0 && hourOverride <= 23
+      ? hourOverride
+      : now.getHours();
   if (hour < 6) return { activity: "Asleep", detail: "Curled up in the window light. Her phone is face down.", icon: "sleep" };
   if (hour < 8) return { activity: "Waking up", detail: "Slow start, tea first, then the day.", icon: "wake" };
   if (hour < 10) return { activity: "Breakfast", detail: "Something warm and a playlist at low volume.", icon: "eat" };

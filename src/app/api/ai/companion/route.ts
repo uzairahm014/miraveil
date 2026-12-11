@@ -37,7 +37,7 @@ async function payload(userId: string, userPlan: string, points = 0) {
   return { plan: userPlan, imageQuotaPerDay: await imageLimitFor(userId), points };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to meet your companion." }, { status: 401 });
   const existing = await getCompanion(user.id);
@@ -50,13 +50,15 @@ export async function GET() {
     });
   }
   const now = new Date();
+  const hourParam = Number(new URL(request.url).searchParams.get("hour"));
+  const hour = Number.isInteger(hourParam) && hourParam >= 0 && hourParam <= 23 ? hourParam : undefined;
   const synced = syncNeeds(existing.state, now);
   await saveCompanion(user.id, existing.config, synced.state);
   return Response.json({
     companion: {
       config: existing.config,
       state: synced.state,
-      routine: routineFor(now),
+      routine: routineFor(now, hour),
       awaySummary: synced.awaySummary,
     },
     hasModel: Boolean(await resolveActiveConnection(user.id)),

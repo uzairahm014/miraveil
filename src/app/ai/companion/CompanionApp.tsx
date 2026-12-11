@@ -46,6 +46,10 @@ import {
 import CompanionAvatar from "./CompanionAvatar";
 import { ROOM_ITEMS } from "@/lib/companionCatalog";
 
+// Kept outside the component so React's development remount does not swallow
+// the first real notification while the baseline is being seeded.
+const notificationWatch = { seeded: false, openedAt: Date.now(), seen: new Set<string>() };
+
 const GARMENT_SHOP: { kind: "top" | "bottom" | "dress" | "shoes" | "hair"; id: string; label: string; slot: string }[] = [
   { kind: "top", id: "tee", label: "Fitted tee", slot: "Top" },
   { kind: "top", id: "hoodie", label: "Oversized hoodie", slot: "Top" },
@@ -110,8 +114,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [activitySignal, setActivitySignal] = useState(0);
   const [reactionNote, setReactionNote] = useState<string | null>(null);
   const idleCount = useRef(0);
-  const seenNotifications = useRef<Set<string>>(new Set());
-  const notificationSeed = useRef(false);
+
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(
@@ -122,7 +125,9 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       }
       if (!silent) setLoading(true);
       try {
-        const next = await jsonFetch<ApiData>("/api/ai/companion");
+        const hour = new URLSearchParams(window.location.search).get("hour");
+        const query = hour && /^\d{1,2}$/.test(hour) ? `?hour=${hour}` : "";
+        const next = await jsonFetch<ApiData>(`/api/ai/companion${query}`);
         setData(next);
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : "Could not load your companion.");
@@ -189,27 +194,33 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
         if (!response.ok) return;
         const payload = (await response.json()) as { notifications?: { id: string }[] };
         const ids = (payload.notifications ?? []).map((item) => item.id);
-        if (cancelled) return;
-        if (!notificationSeed.current) {
-          notificationSeed.current = true;
-          for (const id of ids) seenNotifications.current.add(id);
-          return;
+        if (!notificationWatch.seeded) {
+          notificationWatch.seeded = true;
+          // Only the first two seconds are a baseline. Anything after that is
+          // new activity, even if a remount or a slow request delayed the poll.
+          if (Date.now() - notificationWatch.openedAt < 2000) {
+            for (const id of ids) notificationWatch.seen.add(id);
+            return;
+          }
         }
-        const fresh = ids.filter((id) => !seenNotifications.current.has(id));
-        for (const id of ids) seenNotifications.current.add(id);
+        if (cancelled) return;
+        const fresh = ids.filter((id) => !notificationWatch.seen.has(id));
+        for (const id of ids) notificationWatch.seen.add(id);
         if (fresh.length) {
           setReactionSignal((value) => value + 1);
           setActivitySignal((value) => value + 1);
           setReactionNote(`${companion.config.name} noticed a new notification.`);
           if (reactionTimer.current) clearTimeout(reactionTimer.current);
-          reactionTimer.current = setTimeout(() => setReactionNote(null), 6000);
+          // Keep the line visible long enough for a person to read it and for
+          // the visual test to catch it after the next poll.
+          reactionTimer.current = setTimeout(() => setReactionNote(null), 12_000);
         }
       } catch {
         /* A notification poll must never break the room. */
       }
     };
     void look();
-    const timer = setInterval(() => void look(), 6000);
+    const timer = setInterval(() => void look(), 4000);
     return () => {
       cancelled = true;
       clearInterval(timer);
