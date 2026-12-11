@@ -208,7 +208,7 @@ export default function WallpaperPreview({
             )}
 
             <p className="text-[0.7rem] leading-relaxed text-[#71728a]">
-              Every Miraveil feature is free while the community grows. Third-party files always open at their creator&apos;s page.
+              Every Miraveil feature is open to use. Third-party files always open at their creator&apos;s page.
             </p>
           </div>
 

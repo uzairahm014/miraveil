@@ -9,6 +9,7 @@ import { ICONS } from "@/lib/nav-icons";
 import type { PublicUser } from "@/lib/types";
 import SearchDialog from "./SearchDialog";
 import NotificationBell from "./NotificationBell";
+import MemberCounter from "./MemberCounter";
 
 function ActiveLink({
   href,
@@ -32,7 +33,17 @@ function ActiveLink({
   );
 }
 
-export default function Shell({ user, serverless = false, children }: { user: PublicUser | null; serverless?: boolean; children: React.ReactNode }) {
+export default function Shell({
+  user,
+  initialMembers,
+  serverless = false,
+  children,
+}: {
+  user: PublicUser | null;
+  initialMembers: number;
+  serverless?: boolean;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname() || "/";
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
@@ -150,7 +161,6 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
                     {avatar}
                     <span className="max-w-[110px] truncate">{user.displayName}</span>
                   </Link>
-                  <span className="chip chip-accent">Free</span>
                 </>
               ) : (
                 <>
@@ -166,6 +176,14 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
           </header>
 
           <main className="page">{children}</main>
+          {pathname !== "/" && !pathname.startsWith("/admin") ? (
+            <footer className="site-footer" data-testid="site-footer">
+              <div className="site-footer-inner">
+                <span>© {new Date().getFullYear()} Miraveil · Your world after dark.</span>
+                <MemberCounter initial={initialMembers} />
+              </div>
+            </footer>
+          ) : null}
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import Shell from "@/components/Shell";
 import MiniPlayer from "@/components/MiniPlayer";
 import ViewportFit from "@/components/ViewportFit";
 import { getSessionUser, publicUser } from "@/lib/auth";
+import { memberCount } from "@/lib/members";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const sora = Sora({ subsets: ["latin"], variable: "--font-sora", display: "swap" });
@@ -39,7 +40,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Miraveil — Your world after dark.",
-    description: "Anime, editing, wallpapers, community, music and an original game. Free while we grow.",
+    description: "Anime, editing, wallpapers, community, music and an original game. After dark, it is all yours.",
   },
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:4310"),
   openGraph: {
@@ -59,7 +60,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
+  const [user, initialMembers] = await Promise.all([getSessionUser(), memberCount()]);
   return (
     <html lang="en" className={`${inter.variable} ${sora.variable} ${instrument.variable}`} suppressHydrationWarning>
       <body>
@@ -70,7 +71,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="aurora a3" />
         </div>
         <Providers>
-          <Shell user={user ? publicUser(user) : null} serverless={Boolean(process.env.VERCEL)}>{children}</Shell>
+          <Shell user={user ? publicUser(user) : null} initialMembers={initialMembers} serverless={Boolean(process.env.VERCEL)}>
+            {children}
+          </Shell>
           <MiniPlayer />
         </Providers>
       </body>

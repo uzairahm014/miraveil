@@ -4,7 +4,7 @@ export const CONNECTION_PRESETS = [
     label: "Ollama",
     baseUrl: "http://127.0.0.1:11434/v1",
     model: "llama3.2:3b",
-    hint: "Free and local. Install Ollama, then run: ollama pull llama3.2:3b",
+    hint: "Local and open. Install Ollama, then run: ollama pull llama3.2:3b",
     keyNeeded: false,
   },
   {

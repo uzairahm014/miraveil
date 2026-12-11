@@ -82,7 +82,7 @@ export default function ImageStudio({ signedIn }: { signedIn: boolean }) {
         <div className="flex items-center gap-2">
           <Wand2 size={16} style={{ color: "var(--t-accent-2)" }} />
           <h2 className="text-sm font-medium">Generate an image</h2>
-          <span className="chip">Free · 1536px max</span>
+          <span className="chip">1536px max</span>
         </div>
 
         <form className="mt-4 space-y-4" onSubmit={generate}>
@@ -191,7 +191,7 @@ export default function ImageStudio({ signedIn }: { signedIn: boolean }) {
                 </button>
                 <span className="text-[0.65rem] text-[#6f7083]">
                   {image.width > 0 ? `${image.width} × ${image.height} · ` : ""}
-                  generated with the free service
+                  generated with the image service
                 </span>
               </div>
               <p className="mt-2 text-[0.7rem] leading-relaxed text-[#8b8b9e]">{image.prompt}</p>
@@ -201,7 +201,7 @@ export default function ImageStudio({ signedIn }: { signedIn: boolean }) {
               <ImageIcon size={22} className="text-[#5f6074]" />
               <p className="mt-3 text-[0.82rem] text-[#8b8b9e]">Your image appears here.</p>
               <p className="mt-1 max-w-sm text-[0.7rem] leading-relaxed text-[#5f6074]">
-                Generation runs through Pollinations, a free third-party service. It can be busy or slow. A failure is
+                Generation runs through Pollinations, a third-party service. It can be busy or slow. A failure is
                 shown as a failure, never as a finished image.
               </p>
             </div>
@@ -212,8 +212,8 @@ export default function ImageStudio({ signedIn }: { signedIn: boolean }) {
       <aside className="space-y-4">
         <section className="panel p-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Daily allowance</h3>
-            <span className="chip chip-accent">Free</span>
+            <h3 className="text-sm font-medium">Daily images</h3>
+            <span className="chip chip-accent">Open</span>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
             <div
@@ -225,8 +225,7 @@ export default function ImageStudio({ signedIn }: { signedIn: boolean }) {
             {quota ? `${quota.used} used · ${quota.remaining} left · resets 00:00 UTC` : "Sign in to see your quota."}
           </p>
           <p className="mt-3 text-[0.66rem] leading-relaxed text-[#6f7083]">
-            Image generation is free during the beta and uses a shared public inference service. The daily cap keeps the
-            free service usable for everyone. No payment is taken.
+            Image generation uses a shared public inference service. The daily quota keeps it usable for everyone.
           </p>
         </section>
 

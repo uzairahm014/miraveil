@@ -19,7 +19,9 @@ import { all, get } from "@/lib/db";
 import { rowToAnime } from "@/lib/media";
 import type { Anime } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
+import { memberCount } from "@/lib/members";
 import AnimeCard from "@/components/AnimeCard";
+import MemberCounter from "@/components/MemberCounter";
 import Rail from "@/components/Rail";
 import tracks from "@/data/music.json";
 
@@ -48,7 +50,7 @@ type PostRow = {
 };
 
 export default async function HomePage() {
-  const user = await getSessionUser();
+  const [user, initialMembers] = await Promise.all([getSessionUser(), memberCount()]);
 
   const [spotlightRow, trendingRows, airingRows, filmRows, staticWalls, liveWall, posts, countRows] =
     await Promise.all([
@@ -130,10 +132,10 @@ export default async function HomePage() {
 
         <div className="relative mx-auto flex min-h-[78vh] max-w-[1560px] flex-col justify-between gap-10 px-[clamp(1rem,3vw,2.5rem)] pb-8 pt-[10vh]">
           <div className="max-w-3xl">
+            <div className="mb-2">
+              <MemberCounter initial={initialMembers} variant="hero" />
+            </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="chip chip-accent">
-                <span className="h-1.5 w-1.5 rounded-full bg-current" /> All features free
-              </span>
               <span className="chip">Manga Studio · open</span>
               <span className="chip">Original platform · build 0.1</span>
             </div>
@@ -173,7 +175,7 @@ export default async function HomePage() {
               <p className="eyebrow flex items-center gap-1.5"><Sparkles size={11} /> Create</p>
               <p className="display mt-2 text-2xl">Your studio.</p>
               <p className="mt-1 text-[0.7rem] leading-relaxed text-[#8b8b9e]">
-                Make your own manga, cut a video, upload a wallpaper or post to the community. Free for everyone.
+                Make your own manga, cut a video, upload a wallpaper or post to the community. Open to everyone.
               </p>
               <Link href="/studio/manga" className="btn btn-primary btn-sm mt-3">Open Manga Studio</Link>
             </div>
@@ -258,7 +260,7 @@ export default async function HomePage() {
             </h2>
             <p className="mt-4 max-w-lg text-[0.85rem] leading-relaxed text-[#a6a6b8]">
               A multi-track timeline, keyframes, speed curves, canvas effects and a real WebM export. Your project
-              autosaves and reopens in the browser. No watermarks. No paywall.
+              autosaves and reopens in the browser. No watermarks. No gate.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Link href="/editor" className="btn btn-primary">
@@ -338,7 +340,7 @@ export default async function HomePage() {
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
                 <div>
                   <p className="text-[0.78rem] font-medium">{wall.title}</p>
-                  <p className="text-[0.62rem] text-[#9a9ab0]">Miraveil original · free download</p>
+                  <p className="text-[0.62rem] text-[#9a9ab0]">Miraveil original · download</p>
                 </div>
                 <Download size={13} className="text-[#b9b9c9]" />
               </div>
@@ -482,7 +484,7 @@ export default async function HomePage() {
       <section className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
-          { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Free image generation with safe mode.", href: "/ai" },
+          { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Image generation with safe mode.", href: "/ai" },
           { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
           { icon: Sparkles, title: "Creator Studio", body: "Make manga, cut video, upload wallpapers and publish to the community.", href: "/studio" },
         ].map((item) => {
@@ -508,7 +510,7 @@ export default async function HomePage() {
             <span className="wordmark text-[0.62rem] text-[#9a9ab0]">Miraveil</span>
             <span>© {new Date().getFullYear()} · Your world after dark.</span>
           </div>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link href="/studio" className="hover:text-white">Creator Studio</Link>
             <Link href="/settings" className="hover:text-white">Settings</Link>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" className="hover:text-white">Metadata: AniList</a>

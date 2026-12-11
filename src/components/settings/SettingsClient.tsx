@@ -540,7 +540,7 @@ export default function SettingsClient({
           <section className="panel p-5">
             <p className="eyebrow">What Miraveil stores</p>
             <ul className="mt-3 space-y-2 text-[0.76rem] leading-relaxed text-[#a6a6b8]">
-              <li>· Account: email, handle, display name, scrypt password hash, plan, points.</li>
+              <li>· Account: email, handle, display name, scrypt password hash, points.</li>
               <li>· Activity you create: list, scores, watch progress, reading progress, posts, comments, messages, projects, themes.</li>
               <li>· Uploads and generated images stored on this server.</li>
               <li>· AI connection settings and an encrypted API key. The key is never returned to the browser.</li>

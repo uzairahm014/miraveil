@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { get } from "@/lib/db";
 
 export const config = {
-  // Every page is private. API routes, Next assets, brand files and the two
-  // account pages stay reachable so a signed-out visitor can sign in. Uploaded
-  // files stay behind the gate too; a signed-in browser sends its session cookie.
+  // The landing page, pricing redirect and account pages are public. API routes,
+  // Next assets and brand files stay reachable so a signed-out visitor can sign
+  // in. Uploaded files stay behind the gate; a signed-in browser sends its cookie.
   matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
 };
 
@@ -114,19 +114,21 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // A signed-out visitor can only see the account pages and public files.
-  // A signed-in visitor who opens an account page goes back to the room.
-  // This is the first gate; /admin still adds its owner check below.
+  // A signed-out visitor can see the public landing page, the pricing redirect
+  // and the account pages. A signed-in visitor who opens an account page goes
+  // back to the room. This is the first gate; /admin adds its owner check below.
   let user: { id: string; role: string } | undefined;
   try {
     user = await sessionUser(request);
   } catch (error) {
     console.error("Session check failed", error);
   }
+  if (pathname === "/pricing") return NextResponse.redirect(new URL("/", request.url), 308);
   if (pathname === "/login" || pathname === "/signup") {
     return user ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
   if (!user) {
+    if (pathname === "/") return NextResponse.next();
     const login = new URL("/login", request.url);
     login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);

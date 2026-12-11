@@ -109,7 +109,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
         <div className="panel flex items-center gap-3 p-4">
           <Download size={15} className="text-[#f9a8d4]" />
           <div>
-            <p className="text-[0.78rem] font-medium">Free while we grow</p>
+            <p className="text-[0.78rem] font-medium">Open to everyone</p>
             <p className="mt-0.5 text-[0.68rem] text-[#8b8b9e]">Live previews, uploads and exports are open to everyone.</p>
           </div>
         </div>
@@ -132,7 +132,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
           <div>
             <h2>The live library</h2>
             <p className="mt-1 text-[0.75rem] text-[#8b8b9e]">
-              {counts.live.toLocaleString()} records in the hosted database · {list.total.toLocaleString()} match this view · preview free
+              {counts.live.toLocaleString()} records in the hosted database · {list.total.toLocaleString()} match this view · preview open
             </p>
           </div>
         </div>

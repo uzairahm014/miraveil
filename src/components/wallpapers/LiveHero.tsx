@@ -41,7 +41,7 @@ export default function LiveHero({ item }: { item: WallpaperCardData }) {
             <Link href="#library" className="btn btn-primary">
               Browse the live library <ArrowRight size={14} />
             </Link>
-            <span className="chip chip-accent">Free · previews and exports unlocked</span>
+            <span className="chip chip-accent">Previews and exports open</span>
             {item.source && (
               <a href={item.source} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
                 View source <ExternalLink size={13} />

@@ -1,5 +1,6 @@
-import { get, getMeta } from "./db";
-import { MEMBER_COUNT_SQL, MILESTONE, launchPhase, premiumFeatureList } from "./premium";
+import { getMeta } from "./db";
+import { memberCount } from "./members";
+import { MILESTONE, launchPhase, premiumFeatureList } from "./premium";
 
 export { MILESTONE };
 
@@ -16,12 +17,6 @@ export type Growth = {
   reachedAt: string | null;
   checkedAt: string;
 };
-
-/** Real members only. The official team account is excluded. */
-export async function memberCount(): Promise<number> {
-  const row = await get<{ c: number }>(MEMBER_COUNT_SQL);
-  return Number(row?.c ?? 0);
-}
 
 export async function getGrowth(): Promise<Growth> {
   const count = await memberCount();

@@ -1,4 +1,5 @@
 import { get, getMeta, run, setMeta } from "./db";
+import { MEMBER_COUNT_SQL } from "./members";
 
 /**
  * The free launch phase ends automatically when the real member count reaches
@@ -9,9 +10,6 @@ import { get, getMeta, run, setMeta } from "./db";
  * checkout exists. Nothing is charged without an explicit payment.
  */
 export const MILESTONE = 800_000;
-
-/** The official team account is not a member, so it does not count. */
-export const MEMBER_COUNT_SQL = "SELECT COUNT(*) AS c FROM users WHERE handle <> 'miraveil'";
 
 export const PREMIUM_FEATURES = [
   {

@@ -78,7 +78,7 @@ export default async function StudioPage() {
         </div>
         <p className="mt-3 max-w-2xl text-[0.8rem] leading-relaxed text-[#8b8b9e]">
           Your editing projects, wallpaper uploads, community posts and the points you earned from real engagement. Everything
-          here is free while Miraveil grows.
+          here is open to use.
         </p>
       </header>
 
@@ -116,7 +116,7 @@ export default async function StudioPage() {
         {[
           { icon: Scissors, title: "Open the editor", body: "Multi-track timeline, keyframes and real export.", href: "/editor", cta: "Edit" },
           { icon: Upload, title: "Upload a wallpaper", body: "Your own MP4, MOV, JPEG, PNG or WebP.", href: "/wallpapers#upload", cta: "Upload" },
-          { icon: Film, title: "Grab a clip", body: "Original transitions and overlays, free to download.", href: "/clips", cta: "Browse" },
+          { icon: Film, title: "Grab a clip", body: "Original transitions and overlays, available to download.", href: "/clips", cta: "Browse" },
           { icon: Sparkles, title: "Make a manga", body: "Create a series, upload or draw pages, then publish to the manga list.", href: "/studio/manga", cta: "Open" },
         ].map((item) => {
           const Icon = item.icon;

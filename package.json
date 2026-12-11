@@ -17,6 +17,7 @@
     "clean:tests": "node scripts/clean-tests.mjs",
     "test:launch": "node scripts/test-launch-switch.mjs",
     "test:hidden": "node scripts/test-hidden-milestone.mjs",
+    "test:members": "node scripts/test-member-counter.mjs",
     "import:wallpapers": "node scripts/import-wallpapers.mjs",
     "validate:media": "node scripts/validate-media.mjs",
     "smoke": "node scripts/smoke.mjs",

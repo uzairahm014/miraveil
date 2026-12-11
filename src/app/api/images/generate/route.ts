@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const used = await countImagesToday(user.id);
     if (used >= limit) {
       throw new AiError(
-        `You have used all ${limit} free images for today. The allowance resets at 00:00 UTC.`,
+        `You have used all ${limit} images for today. The count resets at 00:00 UTC.`,
         429,
       );
     }
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     const url = saveGenerated(buffer, contentType);
     await recordImageJob(user.id, prompt, "complete", url, null);
     const nextUsed = used + 1;
-    // Report the real pixel size. The free service may return a different size.
+    // Report the real pixel size. The image service may return a different size.
     const actual = imageDimensions(buffer);
     return Response.json({
       image: {

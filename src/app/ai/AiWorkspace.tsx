@@ -83,7 +83,7 @@ export default function AiWorkspace({
             <ShieldCheck size={12} /> Keys encrypted server-side
           </span>
           <span className="chip chip-accent">
-            <Sparkles size={12} /> Free during beta · 120 images/day
+            <Sparkles size={12} /> 120 images/day
           </span>
         </div>
       </header>
@@ -149,7 +149,7 @@ export default function AiWorkspace({
       </div>
 
       <p className="mt-8 text-center text-[0.68rem] leading-relaxed text-[#5f6074]">
-        Miraveil does not run a model for you and does not mark paid APIs as free. Web browsing, file writes and computer
+        Miraveil does not run a model for you and does not present external APIs as included. Web browsing, file writes and computer
         control are not available from this page. Safe mode is always on for images.
       </p>
     </div>

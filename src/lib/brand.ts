@@ -6,8 +6,6 @@ export const BRAND = {
   short: "The night-side entertainment platform.",
   description:
     "Miraveil brings anime, manga, a professional editor, wallpapers, community, music, an original game and AI into one dark, cinematic place.",
-  price: "£3",
-  pricePeriod: "month",
   supportEmail: "hello@miraveil.app",
   colours: {
     ink: "#05050a",

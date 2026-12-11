@@ -215,7 +215,7 @@ export default function ConnectionsPanel({
         <div className="mt-6 space-y-3 border-t border-white/[0.07] pt-4 text-[0.73rem] leading-relaxed text-[#8b8b9e]">
           <p className="eyebrow">Quick start</p>
           <div>
-            <p className="text-white">Ollama — free, local</p>
+            <p className="text-white">Ollama — local, no key</p>
             <code className="mt-1 block rounded-lg bg-black/40 px-2.5 py-2 font-mono text-[0.68rem] text-[#cfcfe0]">
               ollama pull llama3.2:3b
               <br />
@@ -251,7 +251,7 @@ export default function ConnectionsPanel({
             </span>
             <p className="mt-4 text-sm">No model connected yet.</p>
             <p className="mt-1 max-w-sm text-[0.75rem] leading-relaxed text-[#8b8b9e]">
-              Add a local Ollama endpoint for free, or any OpenAI-compatible cloud endpoint with your own key. Until
+              Add a local Ollama endpoint with no key, or any OpenAI-compatible cloud endpoint with your own key. Until
               then, chat will show a setup state — it will not invent answers.
             </p>
           </div>
