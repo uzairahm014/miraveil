@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     if ("pending" in resolved) {
       return NextResponse.json(resolved, { status: 202, headers: { "cache-control": "no-store" } });
     }
+    if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
     const saved = await storeFile(resolved, user.id);
     return NextResponse.json(
       {

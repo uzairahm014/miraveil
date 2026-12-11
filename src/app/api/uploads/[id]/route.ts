@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
 import { readLocalUpload } from "@/lib/uploads";
+import { getUploadObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,7 +55,25 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 
   const local = row.storage_key ? await readLocalUpload(row.storage_key) : null;
-  if (row.storage_key && !local) return NextResponse.json({ error: "File not found." }, { status: 404 });
+  if (row.storage_key && !local) {
+    try {
+      const object = await getUploadObject(row.storage_key, request.headers.get("range"));
+      const body = object.Body?.transformToWebStream();
+      if (!body) return NextResponse.json({ error: "File not found." }, { status: 404 });
+      const headers = new Headers({
+        "content-type": object.ContentType ?? row.mime_type,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "accept-ranges": "bytes",
+        "content-disposition": "inline",
+      });
+      if (object.ContentLength) headers.set("content-length", String(object.ContentLength));
+      if (object.ContentRange) headers.set("content-range", object.ContentRange);
+      return new NextResponse(body, { status: object.ContentRange ? 206 : 200, headers });
+    } catch {
+      return NextResponse.json({ error: "File not found." }, { status: 404 });
+    }
+  }
   const bytes = local ?? Buffer.from(row.file_bytes);
   const total = bytes.byteLength;
   const headers = new Headers({

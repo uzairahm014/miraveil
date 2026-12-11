@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { all, get, run, uid } from "./db";
-import { isStorageConfigured, putUpload } from "./storage";
+import { completeMultipart, createMultipart, isStorageConfigured, putMultipartPart, putUpload } from "./storage";
 
 export type UploadKind = "image" | "audio" | "video" | "archive";
 
@@ -162,6 +162,7 @@ function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
 }
 
 export type PendingFile = { pending: true; uploadId: string; received: number; chunkCount: number };
+export type StoredUpload = StoredFile & { stored: true };
 
 const CHUNK_MAX = 4 * 1024 * 1024;
 const MAX_CHUNKS = 50;
@@ -215,7 +216,7 @@ export async function resolveFormFile(
   form: FormData,
   ownerId: string,
   allowed: UploadKind[] = ["image", "audio", "video"],
-): Promise<File | PendingFile> {
+): Promise<File | PendingFile | StoredUpload> {
   if (form.get("chunked") !== "1") {
     const direct = form.get("file");
     if (!(direct instanceof File)) throw new UploadError("Choose a file first.");
@@ -243,8 +244,10 @@ export async function resolveFormFile(
     total_bytes: number;
     mime_type: string;
     file_name: string;
+    s3_upload_id: string | null;
+    s3_key: string | null;
   }>(
-    "SELECT owner_id, chunk_count, total_bytes, mime_type, file_name FROM upload_chunks WHERE upload_id = ? LIMIT 1",
+    "SELECT owner_id, chunk_count, total_bytes, mime_type, file_name, s3_upload_id, s3_key FROM upload_chunks WHERE upload_id = ? LIMIT 1",
     uploadId,
   );
   if (existing && existing.owner_id !== ownerId) throw new UploadError("Upload not found.", 404);
@@ -263,6 +266,50 @@ export async function resolveFormFile(
   }
 
   const chunkBytes = Buffer.from(await chunk.arrayBuffer());
+  if (isStorageConfigured()) {
+    if (chunkIndex === 0 && !sniff(chunkBytes, meta.ext)) {
+      throw new UploadError("The file contents do not match its type.", 415);
+    }
+    const key = existing?.s3_key ?? `${ownerId}/${uploadId}.${meta.ext}`;
+    const s3UploadId = existing?.s3_upload_id ?? (await createMultipart(key, meta.mime));
+    const etag = await putMultipartPart(key, s3UploadId, chunkIndex + 1, chunkBytes);
+    await run(
+      `INSERT INTO upload_chunks
+         (upload_id, owner_id, chunk_index, chunk_count, mime_type, file_name, total_bytes, created_at, data, s3_upload_id, s3_key, etag)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (upload_id, chunk_index) DO UPDATE SET data = excluded.data, etag = excluded.etag`,
+      uploadId, ownerId, chunkIndex, expectedChunks, meta.mime, declaredName, expectedTotal,
+      new Date().toISOString(), Buffer.alloc(0), s3UploadId, key, etag,
+    );
+    const state = await get<{ c: number }>(
+      "SELECT COUNT(*) AS c FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
+      uploadId, ownerId,
+    );
+    if (Number(state?.c ?? 0) < expectedChunks) return { pending: true, uploadId, received: Number(state?.c ?? 0), chunkCount: expectedChunks };
+    const parts = await all<{ chunk_index: number; etag: string | null }>(
+      "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? ORDER BY chunk_index",
+      uploadId, ownerId,
+    );
+    const contiguous = parts.length === expectedChunks && parts.every((part, index) => Number(part.chunk_index) === index && part.etag);
+    if (!contiguous) throw new UploadError("The upload parts were incomplete. Try again.");
+    await completeMultipart(key, s3UploadId, parts.map((part) => ({ partNumber: Number(part.chunk_index) + 1, etag: part.etag as string })));
+    await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+    await run(
+      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes, storage_key)
+       VALUES (?, ?, ?, ?, ?, 'private', ?, ?, ?)`,
+      uploadId, ownerId, meta.kind, meta.mime, expectedTotal, new Date().toISOString(), Buffer.alloc(0), key,
+    );
+    return {
+      stored: true,
+      id: uploadId,
+      url: `/api/uploads/${uploadId}?kind=${meta.kind}&ext=${meta.ext}`,
+      mime: meta.mime,
+      kind: meta.kind,
+      bytes: expectedTotal,
+      storage: "s3",
+      visibility: "private",
+    };
+  }
   if (LOCAL_UPLOADS) {
     const partPath = localChunkPath(uploadId, chunkIndex);
     await fs.mkdir(path.dirname(partPath), { recursive: true });

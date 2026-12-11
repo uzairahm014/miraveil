@@ -505,8 +505,15 @@ CREATE TABLE IF NOT EXISTS upload_chunks (
   total_bytes INTEGER NOT NULL,
   created_at TEXT NOT NULL,
   data BYTEA NOT NULL,
+  s3_upload_id TEXT,
+  s3_key TEXT,
+  etag TEXT,
   PRIMARY KEY (upload_id, chunk_index)
 );
+
+ALTER TABLE upload_chunks ADD COLUMN IF NOT EXISTS s3_upload_id TEXT;
+ALTER TABLE upload_chunks ADD COLUMN IF NOT EXISTS s3_key TEXT;
+ALTER TABLE upload_chunks ADD COLUMN IF NOT EXISTS etag TEXT;
 
 CREATE INDEX IF NOT EXISTS upload_chunks_owner_idx ON upload_chunks (owner_id, created_at);
 

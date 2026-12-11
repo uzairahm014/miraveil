@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     const scope = SCOPES.has(scopeRaw) ? (scopeRaw as "post" | "avatar" | "banner") : "post";
     const resolved = await resolveFormFile(form, user.id, scope === "avatar" || scope === "banner" ? ["image"] : ["image", "video"]);
     if ("pending" in resolved) return Response.json(resolved, { status: 202 });
+    if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
     const saved = await saveUpload(resolved, scope, user.id);
     await awardPoints(user.id, "first_upload", 20, "First upload bonus", user.id);
     return Response.json(saved, { status: 201 });

@@ -33,6 +33,7 @@ export async function POST(request: Request) {
   try {
     const resolved = await resolveFormFile(form, user.id, ["image", "video"]);
     if ("pending" in resolved) return NextResponse.json(resolved, { status: 202 });
+    if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
     const saved = await storeFile(resolved, user.id, ["image", "video"]);
     await markUploadsShared(user.id, [saved.url]);
     const title = String(form.get("title") ?? "").trim().slice(0, 90) || resolved.name.replace(/\.[^.]+$/, "").slice(0, 90);

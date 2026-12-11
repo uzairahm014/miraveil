@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     if (!form) return NextResponse.json({ error: "No file received." }, { status: 400 });
     const resolved = await resolveFormFile(form, user.id, ["image", "video"]);
     if ("pending" in resolved) return NextResponse.json(resolved, { status: 202 });
+    if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
     const saved = await storeFile(resolved, user.id, ["image", "video"]);
     return NextResponse.json({ url: saved.url, kind: saved.kind, bytes: saved.bytes, mime: saved.mime });
   } catch (error) {

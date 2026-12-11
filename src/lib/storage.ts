@@ -1,6 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  UploadPartCommand,
+} from "@aws-sdk/client-s3";
 
 export class StorageNotConfiguredError extends Error {
   constructor() {
@@ -50,6 +57,71 @@ export async function putUpload(buffer: Buffer, key: string, contentType: string
   }
 
   throw new StorageNotConfiguredError();
+}
+
+function storageClient(): S3Client {
+  return new S3Client({
+    region: process.env.AWS_REGION ?? "auto",
+    endpoint: process.env.AWS_ENDPOINT_URL_S3,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
+    },
+  });
+}
+
+/** Starts a server-side multipart upload. No file bytes are held in memory. */
+export async function createMultipart(key: string, contentType: string): Promise<string> {
+  if (!isStorageConfigured()) throw new StorageNotConfiguredError();
+  const result = await storageClient().send(
+    new CreateMultipartUploadCommand({
+      Bucket: process.env.S3_BUCKET,
+      Key: key,
+      ContentType: contentType,
+      ACL: "private",
+      CacheControl: "private, max-age=0, no-store",
+    }),
+  );
+  if (!result.UploadId) throw new Error("Storage did not return a multipart id.");
+  return result.UploadId;
+}
+
+/** Sends one part. Returns the ETag that the storage service needs at the end. */
+export async function putMultipartPart(key: string, uploadId: string, partNumber: number, body: Buffer): Promise<string> {
+  const result = await storageClient().send(
+    new UploadPartCommand({
+      Bucket: process.env.S3_BUCKET,
+      Key: key,
+      UploadId: uploadId,
+      PartNumber: partNumber,
+      Body: body,
+    }),
+  );
+  if (!result.ETag) throw new Error("Storage did not return a part ETag.");
+  return result.ETag;
+}
+
+/** Completes the upload on the storage side. */
+export async function completeMultipart(key: string, uploadId: string, parts: { partNumber: number; etag: string }[]): Promise<void> {
+  await storageClient().send(
+    new CompleteMultipartUploadCommand({
+      Bucket: process.env.S3_BUCKET,
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: {
+        Parts: parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })),
+      },
+    }),
+  );
+}
+
+export async function getUploadObject(key: string, range?: string | null) {
+  if (!isStorageConfigured()) throw new StorageNotConfiguredError();
+  const result = await storageClient().send(
+    new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Range: range ?? undefined }),
+  );
+  return result;
 }
 
 export function isStorageConfigured(): boolean {

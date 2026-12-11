@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const resolved = await resolveFormFile(form, user.id);
     if ("pending" in resolved) return Response.json(resolved, { status: 202 });
+    if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
     const saved = await saveUpload(resolved, "message", user.id);
     return Response.json(saved, { status: 201 });
   } catch (error) {
