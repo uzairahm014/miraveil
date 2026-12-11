@@ -1153,6 +1153,7 @@ export default function VrmStage({
     let rightFootNode: THREE.Object3D | null = null;
     let defaultShorts: THREE.Mesh | null = null;
     let procedural: ProceduralGarments | null = null;
+    const skirtBones: THREE.Bone[] = [];
     let leftArmBase: { x: number; y: number; z: number } | null = null;
     let rightArmBase: { x: number; y: number; z: number } | null = null;
     let leftLowerBase: { x: number; y: number; z: number } | null = null;
@@ -1284,6 +1285,10 @@ export default function VrmStage({
             const point = new THREE.Vector3();
             object.getWorldPosition(point);
             avatarRestPositions?.set(object.name, point);
+            if (/skirt/i.test(object.name)) {
+              object.userData.miraveilBaseScale = object.scale.clone();
+              skirtBones.push(object);
+            }
           }
         });
         procedural = buildProceduralGarments(vrm, scene);
@@ -1773,6 +1778,11 @@ export default function VrmStage({
 
         if (sleepBlanket) sleepBlanket.visible = sleeping;
         if (defaultShorts) defaultShorts.visible = !sleeping && !showDress && (!showBottom || activeBottom === "jeans" || activeBottom === "cargo");
+        const hideBaseSkirt = showBottom || showDress;
+        for (const bone of skirtBones) {
+          const baseScale = bone.userData.miraveilBaseScale as THREE.Vector3 | undefined;
+          if (baseScale) bone.scale.copy(baseScale).multiplyScalar(hideBaseSkirt ? 0.001 : 1);
+        }
         procedural?.jeans.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "jeans"; });
         procedural?.cargo.forEach((mesh) => { mesh.visible = !sleeping && showBottom && activeBottom === "cargo"; });
         procedural?.slip.forEach((mesh) => { mesh.visible = !sleeping && showDress && activeDress === "slip"; });
