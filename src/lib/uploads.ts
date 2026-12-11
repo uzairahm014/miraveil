@@ -272,27 +272,44 @@ export async function resolveFormFile(
     }
     const key = existing?.s3_key ?? `${ownerId}/${uploadId}.${meta.ext}`;
     const s3UploadId = existing?.s3_upload_id ?? (await createMultipart(key, meta.mime));
-    const etag = await putMultipartPart(key, s3UploadId, chunkIndex + 1, chunkBytes);
+    const isLast = chunkIndex === expectedChunks - 1;
+    const pairReady = chunkIndex % 2 === 1 || isLast;
     await run(
       `INSERT INTO upload_chunks
          (upload_id, owner_id, chunk_index, chunk_count, mime_type, file_name, total_bytes, created_at, data, s3_upload_id, s3_key, etag)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (upload_id, chunk_index) DO UPDATE SET data = excluded.data, etag = excluded.etag`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+       ON CONFLICT (upload_id, chunk_index) DO UPDATE SET data = excluded.data`,
       uploadId, ownerId, chunkIndex, expectedChunks, meta.mime, declaredName, expectedTotal,
-      new Date().toISOString(), Buffer.alloc(0), s3UploadId, key, etag,
+      new Date().toISOString(), chunkBytes, s3UploadId, key,
     );
-    const state = await get<{ c: number }>(
-      "SELECT COUNT(*) AS c FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
-      uploadId, ownerId,
-    );
-    if (Number(state?.c ?? 0) < expectedChunks) return { pending: true, uploadId, received: Number(state?.c ?? 0), chunkCount: expectedChunks };
+    if (pairReady) {
+      const base = chunkIndex - (chunkIndex % 2);
+      const pair = await all<{ chunk_index: number; data: Buffer }>(
+        "SELECT chunk_index, data FROM upload_chunks WHERE upload_id = ? AND owner_id = ? AND chunk_index IN (?, ?) ORDER BY chunk_index",
+        uploadId, ownerId, base, chunkIndex,
+      );
+      const joined = Buffer.concat(pair.map((row) => Buffer.from(row.data)));
+      const etag = await putMultipartPart(key, s3UploadId, Math.floor(chunkIndex / 2) + 1, joined);
+      await run(
+        "UPDATE upload_chunks SET data = ?, etag = ? WHERE upload_id = ? AND owner_id = ? AND chunk_index IN (?, ?)",
+        Buffer.alloc(0), etag, uploadId, ownerId, base, chunkIndex,
+      );
+    }
+    if (!isLast) {
+      const state = await get<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
+        uploadId, ownerId,
+      );
+      return { pending: true, uploadId, received: Number(state?.c ?? 0), chunkCount: expectedChunks };
+    }
     const parts = await all<{ chunk_index: number; etag: string | null }>(
-      "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? ORDER BY chunk_index",
+      "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? AND etag IS NOT NULL ORDER BY chunk_index",
       uploadId, ownerId,
     );
-    const contiguous = parts.length === expectedChunks && parts.every((part, index) => Number(part.chunk_index) === index && part.etag);
+    const expectedParts = Math.ceil(expectedChunks / 2);
+    const contiguous = parts.length === expectedParts && parts.every((part, index) => Number(part.chunk_index) === index * 2 + 1);
     if (!contiguous) throw new UploadError("The upload parts were incomplete. Try again.");
-    await completeMultipart(key, s3UploadId, parts.map((part) => ({ partNumber: Number(part.chunk_index) + 1, etag: part.etag as string })));
+    await completeMultipart(key, s3UploadId, parts.map((part, index) => ({ partNumber: index + 1, etag: part.etag as string })));
     await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
     await run(
       `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes, storage_key)
