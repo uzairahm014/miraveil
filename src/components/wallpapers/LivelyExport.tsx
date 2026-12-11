@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Download, Loader2, TriangleAlert } from "lucide-react";
 import type { WallpaperCardData } from "./types";
 
-export default function LivelyExport({ signedIn }: { isPremium?: boolean; signedIn: boolean }) {
+export default function LivelyExport({ signedIn }: { signedIn: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

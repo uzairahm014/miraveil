@@ -2,15 +2,13 @@ import type { Metadata } from "next";
 import { getSessionUser, publicUser } from "@/lib/auth";
 import { all } from "@/lib/db";
 import SettingsClient from "@/components/settings/SettingsClient";
-import { getGrowth } from "@/lib/growth";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Settings", description: "Theme your Miraveil home screen and PC, manage your account and your data." };
 
 export default async function SettingsPage() {
   const user = await getSessionUser();
-  const [growth, stills, live, own] = await Promise.all([
-    getGrowth(),
+  const [stills, live, own] = await Promise.all([
     all<{ id: string; title: string; thumb_url: string | null }>(
       "SELECT id, title, thumb_url FROM wallpapers WHERE kind = 'static' AND thumb_url IS NOT NULL ORDER BY featured DESC LIMIT 12",
     ),
@@ -38,7 +36,6 @@ export default async function SettingsPage() {
       stills={stills}
       live={[builtInLive, ...playableLive.filter((item) => item.id !== builtInLive.id)]}
       own={own}
-      growth={growth}
     />
   );
 }

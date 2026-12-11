@@ -59,7 +59,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <p className="mt-3 text-[0.82rem] leading-relaxed text-[#8b8b9e]">
           {mode === "login"
             ? "Your library, watch progress, editor projects and messages are waiting."
-            : "Every feature is free while Miraveil grows to 800,000 members."}
+            : "Every feature is free. No card, no timer, no locked tabs."}
         </p>
       </div>
 

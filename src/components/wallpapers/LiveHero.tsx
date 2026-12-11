@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ExternalLink, Play } from "lucide-react";
 import type { WallpaperCardData } from "./types";
 
-export default function LiveHero({ item }: { item: WallpaperCardData; isPremium?: boolean }) {
+export default function LiveHero({ item }: { item: WallpaperCardData }) {
   return (
     <section className="relative mt-2 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0a0b11]">
       <div className="relative aspect-[16/10] w-full sm:aspect-[21/9]">

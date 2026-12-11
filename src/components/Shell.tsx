@@ -100,14 +100,14 @@ export default function Shell({ user, serverless = false, children }: { user: Pu
           <div className="mt-8 px-1">
             <div className="panel p-3.5">
               <div className="flex items-center justify-between">
-                <span className="tag">Free while we grow</span>
-                <span className="text-[0.7rem] text-[#c9c9d8]">800k</span>
+                <span className="tag">Creator Studio</span>
+                <span className="text-[0.7rem] text-[#c9c9d8]">Open</span>
               </div>
               <p className="mt-2 text-[0.73rem] leading-relaxed text-[#9292a6]">
-                Every feature is open now. The plan starts only after 800,000 members.
+                Make your own manga, edits and wallpapers. Your work saves to your account.
               </p>
-              <Link href="/pricing" className="btn btn-sm mt-3 w-full">
-                See the milestone <ArrowUpRight size={13} />
+              <Link href="/studio/manga" className="btn btn-sm mt-3 w-full">
+                Open Manga Studio <ArrowUpRight size={13} />
               </Link>
             </div>
             <div className="mt-4 flex items-center justify-between px-2 text-[0.65rem] text-[#55566a]">

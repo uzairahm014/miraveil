@@ -21,8 +21,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/community",
     "/ai",
     "/ai/companion",
-    "/pricing",
     "/studio",
+    "/studio/manga",
     "/studio/anime",
   ].map((path) => ({
     url: `${BASE}${path}`,

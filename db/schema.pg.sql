@@ -381,11 +381,24 @@ CREATE TABLE IF NOT EXISTS manga_chapters (
   upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL,
   archive_url TEXT NOT NULL,
   page_count INTEGER NOT NULL DEFAULT 0,
+  pages TEXT NOT NULL DEFAULT '[]',
+  summary TEXT,
   published INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   UNIQUE (manga_id, number)
 );
+ALTER TABLE manga_chapters ADD COLUMN IF NOT EXISTS pages TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE manga_chapters ADD COLUMN IF NOT EXISTS summary TEXT;
 CREATE INDEX IF NOT EXISTS manga_chapters_manga_idx ON manga_chapters(manga_id, number);
+
+CREATE TABLE IF NOT EXISTS activity_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('play', 'page_read')),
+  ref TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_events_kind_idx ON activity_events(kind, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS progress (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -27,7 +27,6 @@ import type { PublicUser } from "@/lib/types";
 
 type Still = { id: string; title: string; thumb_url: string | null };
 type Live = { id: string; title: string; thumb_url: string | null; video_url: string | null };
-type Growth = { count: number; milestone: number; phase: string };
 
 const TABS = [
   { key: "appearance", label: "Appearance", icon: Palette },
@@ -70,13 +69,11 @@ export default function SettingsClient({
   stills,
   live,
   own,
-  growth,
 }: {
   user: PublicUser | null;
   stills: Still[];
   live: Live[];
   own: { id: string; title: string; kind: string; thumb_url: string | null }[];
-  growth: Growth;
 }) {
   const router = useRouter();
   const { theme, setTheme, setPreset, reset } = useTheme();
@@ -237,8 +234,7 @@ export default function SettingsClient({
           <span className="serif text-gradient"> yours.</span>
         </h1>
         <p className="mt-3 max-w-xl text-[0.8rem] leading-relaxed text-[#8b8b9e]">
-          Change the Miraveil home screen theme and build a matching Windows PC pack. Every feature is free while the
-          platform grows to {growth.milestone.toLocaleString("en-GB")} members.
+          Change the Miraveil home screen theme and build a matching Windows PC pack. Every feature is free.
         </p>
       </header>
 
@@ -474,7 +470,7 @@ export default function SettingsClient({
                   </div>
                   <div>
                     <p className="text-[0.95rem] font-medium">{user.displayName}</p>
-                    <p className="text-[0.7rem] text-[#8b8b9e]">@{user.handle} · {user.plan === "premium" ? "Premium" : "Free during growth"}</p>
+                    <p className="text-[0.7rem] text-[#8b8b9e]">@{user.handle}</p>
                   </div>
                   <Link href={`/u/${user.handle}`} className="btn btn-sm ml-auto">Profile</Link>
                 </div>
@@ -484,14 +480,13 @@ export default function SettingsClient({
                     <p className="display mt-1 text-2xl">{user.points}</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.07] p-3">
-                    <p className="text-[0.62rem] text-[#71728a]">Members</p>
-                    <p className="display mt-1 text-2xl">{growth.count.toLocaleString("en-GB")}</p>
+                    <p className="text-[0.62rem] text-[#71728a]">Member since</p>
+                    <p className="display mt-1 text-lg">{new Date(user.createdAt).toLocaleDateString("en-GB")}</p>
                   </div>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button className="btn" onClick={signOut}><LogOut size={13} /> Sign out</button>
                   <a className="btn" href="/api/account/export"><Download size={13} /> Export my data</a>
-                  <Link href="/pricing" className="btn btn-ghost">Plan details</Link>
                 </div>
               </section>
 

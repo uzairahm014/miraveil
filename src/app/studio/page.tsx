@@ -117,7 +117,7 @@ export default async function StudioPage() {
           { icon: Scissors, title: "Open the editor", body: "Multi-track timeline, keyframes and real export.", href: "/editor", cta: "Edit" },
           { icon: Upload, title: "Upload a wallpaper", body: "Your own MP4, MOV, JPEG, PNG or WebP.", href: "/wallpapers#upload", cta: "Upload" },
           { icon: Film, title: "Grab a clip", body: "Original transitions and overlays, free to download.", href: "/clips", cta: "Browse" },
-          { icon: Sparkles, title: "Create an anime", body: "The character and episode pipeline. Coming soon.", href: "/studio/anime", cta: "Preview" },
+          { icon: Sparkles, title: "Make a manga", body: "Create a series, upload or draw pages, then publish to the manga list.", href: "/studio/manga", cta: "Open" },
         ].map((item) => {
           const Icon = item.icon;
           return (

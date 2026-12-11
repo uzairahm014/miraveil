@@ -129,14 +129,12 @@ function Card({
 export default function WallpaperGrid({
   initial,
   baseQuery,
-  isPremium,
   signedIn,
   emptyTitle = "Nothing matches these filters yet.",
   emptyBody = "Try a different collection, orientation or search.",
 }: {
   initial: WallpaperListResponse;
   baseQuery: string;
-  isPremium: boolean;
   signedIn: boolean;
   emptyTitle?: string;
   emptyBody?: string;
@@ -257,7 +255,7 @@ export default function WallpaperGrid({
         </div>
       )}
 
-      <WallpaperPreview item={active} isPremium={isPremium} signedIn={signedIn} onClose={() => setActive(null)} onLike={like} />
+      <WallpaperPreview item={active} signedIn={signedIn} onClose={() => setActive(null)} onLike={like} />
     </div>
   );
 }

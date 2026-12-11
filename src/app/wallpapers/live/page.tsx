@@ -45,7 +45,6 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
   const user = await getSessionUser();
-  const premium = true;
   const [counts, facets, rails, featured, list] = await Promise.all([
     kindCounts(),
     getFacets("live"),
@@ -90,7 +89,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
         </div>
       </div>
 
-      {heroItem ? <LiveHero item={heroItem} isPremium={premium} /> : null}
+      {heroItem ? <LiveHero item={heroItem} /> : null}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
         <div className="panel flex items-center gap-3 p-4">
@@ -151,7 +150,6 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
         <WallpaperGrid
           initial={list}
           baseQuery={baseQuery}
-          isPremium={premium}
           signedIn={Boolean(user)}
           emptyTitle="No live wallpapers match that view."
           emptyBody="Clear the search or pick another collection. The full live index is only one reset away."
@@ -185,7 +183,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
               <span>Export a Lively playlist from your own live uploads. Use the export button below.</span>
             </li>
           </ol>
-          <LivelyExport isPremium={premium} signedIn={Boolean(user)} />
+          <LivelyExport signedIn={Boolean(user)} />
           <div className="mt-4 flex flex-wrap gap-2">
             <a
               href="https://github.com/rocksdanister/lively"

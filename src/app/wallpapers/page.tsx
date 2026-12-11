@@ -200,7 +200,6 @@ export default async function WallpapersPage({ searchParams }: { searchParams: S
       <WallpaperGrid
         initial={list}
         baseQuery={baseQuery}
-        isPremium={true}
         signedIn={Boolean(user)}
         emptyTitle={kind === "static" ? "No still wallpapers match this view." : "No wallpapers match these filters yet."}
         emptyBody={

@@ -19,10 +19,8 @@ import { all, get } from "@/lib/db";
 import { rowToAnime } from "@/lib/media";
 import type { Anime } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
-import { getGrowth } from "@/lib/growth";
 import AnimeCard from "@/components/AnimeCard";
 import Rail from "@/components/Rail";
-import MemberCounter from "@/components/MemberCounter";
 import tracks from "@/data/music.json";
 
 export const dynamic = "force-dynamic";
@@ -52,9 +50,8 @@ type PostRow = {
 export default async function HomePage() {
   const user = await getSessionUser();
 
-  const [growth, spotlightRow, trendingRows, airingRows, filmRows, staticWalls, liveWall, posts, countRows] =
+  const [spotlightRow, trendingRows, airingRows, filmRows, staticWalls, liveWall, posts, countRows] =
     await Promise.all([
-      getGrowth(),
       get(
         "SELECT * FROM anime WHERE published = 1 AND banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
       ),
@@ -135,11 +132,9 @@ export default async function HomePage() {
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="chip chip-accent">
-                <span className="h-1.5 w-1.5 rounded-full bg-current" /> Free while we grow
+                <span className="h-1.5 w-1.5 rounded-full bg-current" /> All features free
               </span>
-              <span className="chip">
-                <Users size={11} /> {growth.count.toLocaleString("en-GB")} members
-              </span>
+              <span className="chip">Manga Studio · open</span>
               <span className="chip">Original platform · build 0.1</span>
             </div>
 
@@ -174,7 +169,14 @@ export default async function HomePage() {
           </div>
 
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <MemberCounter initial={growth} />
+            <div className="panel w-full max-w-sm p-4">
+              <p className="eyebrow flex items-center gap-1.5"><Sparkles size={11} /> Create</p>
+              <p className="display mt-2 text-2xl">Your studio.</p>
+              <p className="mt-1 text-[0.7rem] leading-relaxed text-[#8b8b9e]">
+                Make your own manga, cut a video, upload a wallpaper or post to the community. Free for everyone.
+              </p>
+              <Link href="/studio/manga" className="btn btn-primary btn-sm mt-3">Open Manga Studio</Link>
+            </div>
 
             {spotlight && (
               <Link
@@ -482,7 +484,7 @@ export default async function HomePage() {
           { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
           { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Free image generation with safe mode.", href: "/ai" },
           { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
-          { icon: Users, title: "Free until 800k", body: "Every feature is open now. At 800,000 members the launch phase changes. Nothing is charged automatically.", href: "/pricing" },
+          { icon: Sparkles, title: "Creator Studio", body: "Make manga, cut video, upload wallpapers and publish to the community.", href: "/studio" },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -507,7 +509,7 @@ export default async function HomePage() {
             <span>© {new Date().getFullYear()} · Your world after dark.</span>
           </div>
           <div className="flex flex-wrap gap-4">
-            <Link href="/pricing" className="hover:text-white">Free-until-800k policy</Link>
+            <Link href="/studio" className="hover:text-white">Creator Studio</Link>
             <Link href="/settings" className="hover:text-white">Settings</Link>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" className="hover:text-white">Metadata: AniList</a>
           </div>

@@ -54,8 +54,9 @@ async function register(handle) {
 }
 
 async function growth() {
-  const res = await fetch(`${BASE}/api/growth`, { cache: "no-store" });
-  return res.json();
+  const res = await fetch(`${BASE}/api/auth/me`, { cache: "no-store" });
+  const body = await res.json();
+  return body.growth;
 }
 
 async function quota(cookie) {
@@ -152,13 +153,13 @@ async function main() {
   const counts = await db.query(
     `SELECT (SELECT COUNT(*)::int FROM users) AS users,
             (SELECT COUNT(*)::int FROM users WHERE handle <> 'miraveil') AS real_members,
-            (SELECT COUNT(*)::int FROM sessions) AS sessions,
-            (SELECT COUNT(*)::int FROM companions) AS companions,
+            (SELECT COUNT(*)::int FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.handle <> 'miraveil') AS test_sessions,
+            (SELECT COUNT(*)::int FROM companions c JOIN users u ON u.id = c.user_id WHERE u.handle <> 'miraveil') AS test_companions,
             (SELECT COUNT(*)::int FROM posts) AS posts`,
   );
   console.log("Final hosted counts:", counts.rows[0]);
   check("only the official team account remains", counts.rows[0].real_members === 0 && counts.rows[0].users <= 1);
-  check("no test sessions or companions remain", counts.rows[0].sessions === 0 && counts.rows[0].companions === 0);
+  check("no test sessions or companions remain", counts.rows[0].test_sessions === 0 && counts.rows[0].test_companions === 0);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   await db.end();

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Hls from "hls.js";
+import { recordActivity } from "@/lib/activity-client";
 import {
   Captions,
   Download,
@@ -71,6 +72,7 @@ export default function Player({
   const sourceRef = useRef<Source | null>(null);
   const localUrls = useRef<string[]>([]);
   const lastSave = useRef(0);
+  const countedPlay = useRef(false);
 
   const [source, setSource] = useState<Source | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -198,7 +200,13 @@ export default function Player({
         video.currentTime = saved;
       }
     };
-    const onPlay = () => setPlaying(true);
+    const onPlay = () => {
+      setPlaying(true);
+      if (!countedPlay.current) {
+        countedPlay.current = true;
+        recordActivity("play", `anime:${animeId}:episode:${episodeIndex}`);
+      }
+    };
     const onPause = () => {
       setPlaying(false);
       saveProgress(true);
@@ -232,7 +240,7 @@ export default function Player({
       video.removeEventListener("error", onError);
       video.removeEventListener("volumechange", onVolume);
     };
-  }, [resume, nextHref, saveProgress]);
+  }, [resume, nextHref, saveProgress, animeId, episodeIndex]);
 
   useEffect(() => {
     if (nextIn === null) return;

@@ -2,7 +2,7 @@ import { get, getMeta, run, setMeta } from "./db";
 
 /**
  * The free launch phase ends automatically when the real member count reaches
- * 800,000. The switch is visible in /pricing and on the live counter.
+ * the milestone. The switch is server-only and the UI does not mention it.
  *
  * Accounts created before the switch are founding members and keep the full
  * allowance. Accounts created after it get the free allowance until a real
@@ -77,7 +77,7 @@ export async function premiumAccess(userId: string | null): Promise<PremiumAcces
       allowed: false,
       phase,
       founding: false,
-      reason: "Sign in to use this feature in the post-launch phase.",
+      reason: "Sign in to use this feature.",
     };
   }
   if (await isFoundingMember(userId)) {
@@ -87,7 +87,7 @@ export async function premiumAccess(userId: string | null): Promise<PremiumAcces
     allowed: false,
     phase,
     founding: false,
-    reason: "This feature moves to the post-launch plan after 800,000 members. No charge can happen without checkout.",
+    reason: "This feature is not available for this account in the current phase.",
   };
 }
 

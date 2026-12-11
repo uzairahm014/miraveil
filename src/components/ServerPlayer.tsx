@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { Gauge, Maximize2, Minimize2, Play, RotateCcw, TriangleAlert } from "lucide-react";
+import { recordActivity } from "@/lib/activity-client";
 
 export type PlayerSource = {
   id: string;
@@ -51,6 +52,7 @@ export default function ServerPlayer({
   const lastSave = useRef(0);
   const didResume = useRef(false);
   const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
+  const countedPlay = useRef(false);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [dub, setDub] = useState(false);
@@ -61,6 +63,10 @@ export default function ServerPlayer({
   const [duration, setDuration] = useState(0);
   const source = sources[sourceIndex] ?? null;
   const ref = `${animeId}:${episodeNumber}`;
+
+  useEffect(() => {
+    countedPlay.current = false;
+  }, [ref, source?.url]);
 
   function save(force = false) {
     const video = videoRef.current;
@@ -295,7 +301,13 @@ export default function ServerPlayer({
         preload="metadata"
         poster=""
         data-testid="server-video"
-        onPlay={() => save(true)}
+        onPlay={() => {
+          save(true);
+          if (!countedPlay.current) {
+            countedPlay.current = true;
+            recordActivity("play", `episode:${ref}`);
+          }
+        }}
       >
         {subtitleUrl ? <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang="en" label="English subtitles" default /> : null}
       </video>

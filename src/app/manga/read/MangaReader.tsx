@@ -19,6 +19,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { recordActivity } from "@/lib/activity-client";
 import {
   deleteLocalBook,
   imagesToPages,
@@ -86,6 +87,7 @@ export default function MangaReader({
   const didOpenRemote = useRef(false);
   const suppressScroll = useRef(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countedPages = useRef(new Set<string>());
 
   const activeBook = useMemo(() => books.find((book) => book.id === activeId) ?? null, [books, activeId]);
 
@@ -308,6 +310,14 @@ export default function MangaReader({
     }, 700);
     return () => clearTimeout(timer);
   }, [page, urls.length, activeBook, signedIn]);
+
+  useEffect(() => {
+    if (!activeBook || !urls.length) return;
+    const key = `${activeBook.id}:${page}`;
+    if (countedPages.current.has(key)) return;
+    countedPages.current.add(key);
+    recordActivity("page_read", `manga:${activeBook.mangaId ?? "local"}:${activeBook.chapterId ?? activeBook.id}:${page + 1}`);
+  }, [activeBook, page, urls.length]);
 
   useEffect(() => {
     if (mode !== "vertical" || urls.length < 2) return;

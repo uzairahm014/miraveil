@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const { id } = await params;
   const manga = await getManga(Number(id));
   if (!manga) return { title: "Manga not found" };
-  if (manga.origin === "admin" && !manga.published) {
+  if (manga.origin !== "anilist" && !manga.published) {
     const user = await getSessionUser();
     const owner = user
       ? await get<{ owner_id: string | null }>("SELECT owner_id FROM manga WHERE id = ?", manga.id)
@@ -42,11 +42,19 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
     "SELECT origin, published, owner_id FROM manga WHERE id = ?",
     manga.id,
   );
-  const isOriginal = access?.origin === "admin";
-  const isOwner = Boolean(user && user.role === "owner" && access?.owner_id === user.id);
-  if (isOriginal && Number(access?.published ?? 1) !== 1 && !isOwner) notFound();
-  const chapters = isOriginal ? await mangaChapters(manga.id, isOwner) : [];
+  const isHosted = access?.origin === "admin" || access?.origin === "community";
+  const isCommunity = access?.origin === "community";
+  const isOwner = Boolean(user && access?.owner_id === user.id);
+  if (isHosted && Number(access?.published ?? 1) !== 1 && !isOwner) notFound();
+  const chapters = isHosted ? await mangaChapters(manga.id, isOwner) : [];
   const firstChapter = chapters.find((chapter) => chapter.published) ?? chapters[0] ?? null;
+  const author = isCommunity && access?.owner_id
+    ? await get<{ handle: string; display_name: string }>("SELECT handle, display_name FROM users WHERE id = ?", access.owner_id)
+    : null;
+  const chapterHref = (chapter: { id: string }) =>
+    isCommunity
+      ? `/manga/${manga.id}/chapter/${chapter.id}`
+      : `/manga/read?mangaId=${manga.id}&chapterId=${chapter.id}&title=${encodeURIComponent(mangaTitle(manga))}`;
 
   const followingChapters = user
     ? Boolean(
@@ -72,7 +80,7 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
     .slice(0, 6);
 
   const readerHref = firstChapter
-    ? `/manga/read?mangaId=${manga.id}&chapterId=${firstChapter.id}&title=${encodeURIComponent(mangaTitle(manga))}`
+    ? chapterHref(firstChapter)
     : `/manga/read?mangaId=${manga.id}&title=${encodeURIComponent(mangaTitle(manga))}`;
 
   return (
@@ -104,7 +112,10 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="eyebrow">{isOriginal ? "Miraveil original" : "Manga"} · {manga.format ?? "Series"}</p>
+            <p className="eyebrow">
+              {isCommunity ? "Community manga" : isHosted ? "Miraveil original" : "Manga"} · {manga.format ?? "Series"}
+              {author ? ` · by @${author.handle}` : ""}
+            </p>
             <h1 className="display mt-2 max-w-3xl text-[clamp(1.9rem,4.6vw,3.6rem)]">{mangaTitle(manga)}</h1>
             {manga.title_english && manga.title !== manga.title_english && (
               <p className="mt-1 text-sm text-[#8b8b9e]">{manga.title}</p>
@@ -132,7 +143,7 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
-              {isOriginal ? (
+              {isHosted ? (
                 firstChapter ? (
                   <Link href={readerHref} className="btn btn-primary"><BookOpen size={14} /> Read chapter 1</Link>
                 ) : (
@@ -181,18 +192,20 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
             </div>
           </section>
 
-          {isOriginal ? (
+          {isHosted ? (
             <section className="panel mt-4 p-5 sm:p-6" data-testid="manga-chapters">
               <h2 className="display text-lg">Chapters</h2>
               <p className="mt-2 text-[0.83rem] leading-relaxed text-[#8b8b9e]">
-                Published chapters open in the Miraveil reader. The owner uploaded each CBZ or ZIP archive and holds the rights to it.
+                {isCommunity
+                  ? "This series is made and owned by a Miraveil member. The creator controls the pages and can edit or remove them."
+                  : "Published chapters open in the Miraveil reader. The owner uploaded each CBZ or ZIP archive and holds the rights to it."}
               </p>
               {chapters.length > 0 ? (
                 <div className="mt-4 grid gap-2">
                   {chapters.map((chapter) => (
                     <Link
                       key={chapter.id}
-                      href={`/manga/read?mangaId=${manga.id}&chapterId=${chapter.id}&title=${encodeURIComponent(mangaTitle(manga))}`}
+                      href={chapterHref(chapter)}
                       className="flex items-center gap-3 rounded-lg border border-white/[0.07] px-3 py-2.5 text-[0.8rem] hover:border-white/25"
                     >
                       <BookOpen size={14} className="text-[#8b8b9e]" />
@@ -226,23 +239,33 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
           )}
 
           <section className="panel mt-4 p-5 sm:p-6">
-            <h2 className="display text-lg">Where to read officially</h2>
+            <h2 className="display text-lg">{isCommunity ? "About this creator" : "Where to read officially"}</h2>
             <p className="mt-2 text-[0.82rem] text-[#8b8b9e]">
-              Availability depends on your region and the publisher. These are official places to look, not direct
-              reading links from Miraveil.
+              {isCommunity
+                ? `This series belongs to @${author?.handle ?? "a Miraveil member"}. The pages are published by the creator, not by Miraveil.`
+                : "Availability depends on your region and the publisher. These are official places to look, not direct reading links from Miraveil."}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
+              {isCommunity && (
+                <Link href={`/u/${author?.handle ?? ""}`} className="btn btn-sm">
+                  Creator profile
+                </Link>
+              )}
               {manga.site_url && (
                 <a href={manga.site_url} target="_blank" rel="noreferrer noopener" className="btn btn-sm">
                   AniList <ExternalLink size={12} />
                 </a>
               )}
-              <a href="https://mangaplus.shueisha.co.jp/" target="_blank" rel="noreferrer noopener" className="btn btn-sm">
-                Manga Plus <ExternalLink size={12} />
-              </a>
-              <a href="https://www.viz.com/" target="_blank" rel="noreferrer noopener" className="btn btn-sm">
-                Viz Media <ExternalLink size={12} />
-              </a>
+              {!isCommunity && (
+                <>
+                  <a href="https://mangaplus.shueisha.co.jp/" target="_blank" rel="noreferrer noopener" className="btn btn-sm">
+                    Manga Plus <ExternalLink size={12} />
+                  </a>
+                  <a href="https://www.viz.com/" target="_blank" rel="noreferrer noopener" className="btn btn-sm">
+                    Viz Media <ExternalLink size={12} />
+                  </a>
+                </>
+              )}
             </div>
           </section>
         </div>
@@ -268,18 +291,26 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
           </section>
 
           <section className="panel p-5">
-            <h2 className="eyebrow">Metadata</h2>
-            <p className="mt-2 text-[0.75rem] leading-relaxed text-[#8b8b9e]">
-              Title, synopsis, score and art come from AniList. All rights stay with the creators and publishers.
+            <h2 className="eyebrow">{isCommunity ? "Creator" : "Metadata"}</h2>
+            <p className="mt-2 text-[0.75rem] leading-relaxed text-[#8b8b9e">
+              {isCommunity
+                ? `${author?.display_name ?? "A Miraveil member"} writes and owns this series. Only the creator can edit it.`
+                : "Title, synopsis, score and art come from AniList. All rights stay with the creators and publishers."}
             </p>
-            <a
-              href={`https://anilist.co/manga/${manga.id}`}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="mt-3 inline-flex items-center gap-1 text-[0.73rem] text-[#22d3ee] hover:underline"
-            >
-              Source on AniList <ExternalLink size={11} />
-            </a>
+            {isCommunity ? (
+              <Link href={`/u/${author?.handle ?? ""}`} className="mt-3 inline-flex items-center gap-1 text-[0.73rem] text-[#22d3ee] hover:underline">
+                View @{author?.handle ?? "creator"}
+              </Link>
+            ) : (
+              <a
+                href={`https://anilist.co/manga/${manga.id}`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="mt-3 inline-flex items-center gap-1 text-[0.73rem] text-[#22d3ee] hover:underline"
+              >
+                Source on AniList <ExternalLink size={11} />
+              </a>
+            )}
           </section>
         </aside>
       </div>

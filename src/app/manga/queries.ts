@@ -120,6 +120,14 @@ export async function getGenres(): Promise<{ name: string; count: number }[]> {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+export async function communityManga(limit = 8): Promise<MangaSummary[]> {
+  const rows = await all(
+    "SELECT * FROM manga WHERE published = 1 AND origin = 'community' ORDER BY id DESC LIMIT ?",
+    limit,
+  );
+  return rows.map(map);
+}
+
 export async function featuredManga(): Promise<MangaSummary | null> {
   const row = await get("SELECT * FROM manga WHERE banner IS NOT NULL AND published = 1 ORDER BY popularity DESC LIMIT 1");
   return row ? map(row) : null;

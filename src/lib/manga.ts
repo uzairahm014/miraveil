@@ -23,7 +23,7 @@ export type MangaSummary = {
   format: string | null;
   year: number | null;
   site_url: string | null;
-  origin: "anilist" | "admin";
+  origin: "anilist" | "admin" | "community";
   published: boolean;
 };
 

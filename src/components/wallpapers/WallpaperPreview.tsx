@@ -16,13 +16,11 @@ import type { WallpaperCardData } from "./types";
 
 export default function WallpaperPreview({
   item,
-  isPremium,
   signedIn,
   onClose,
   onLike,
 }: {
   item: WallpaperCardData | null;
-  isPremium: boolean;
   signedIn: boolean;
   onClose: () => void;
   onLike: (id: string) => void;
@@ -54,7 +52,6 @@ export default function WallpaperPreview({
 
   const source = item.source || item.external;
   const locked = false;
-  void isPremium;
 
   async function download() {
     if (!item) return;

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Star, BookOpen, ExternalLink } from "lucide-
 import MangaFilters from "./MangaFilters";
 import {
   catalogueCount,
+  communityManga,
   featuredManga,
   getGenres,
   listManga,
@@ -51,6 +52,11 @@ function MangaCard({ manga, index }: { manga: MangaSummary; index: number }) {
           <Star size={10} className="text-[#fbbf24]" fill="currentColor" />
           {manga.score ? (manga.score / 10).toFixed(1) : "—"}
         </div>
+        {manga.origin === "community" && (
+          <span className="absolute left-2 top-2 z-[2] rounded-full border border-cyan-300/35 bg-cyan-300/15 px-2 py-0.5 text-[0.56rem] uppercase tracking-[0.12em] text-cyan-100 backdrop-blur">
+            Community
+          </span>
+        )}
         <div className="poster-meta">
           <div className="flex items-center gap-1.5 text-[0.62rem] text-[#c9c9d8]">
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: manga.status === "RELEASING" ? "#34d399" : "#8b8b9e" }} />
@@ -76,11 +82,12 @@ export default async function MangaPage({
 }) {
   const params = await searchParams;
   const filters = normaliseFilters(params);
-  const [{ items, total, pages }, genres, featured, count] = await Promise.all([
+  const [{ items, total, pages }, genres, featured, count, community] = await Promise.all([
     listManga(filters),
     getGenres(),
     featuredManga(),
     catalogueCount(),
+    communityManga(8),
   ]);
   const currentPage = Math.min(filters.page, pages);
   const user = await getSessionUser();
@@ -145,6 +152,9 @@ export default async function MangaPage({
             <Link href="/manga/read" className="btn btn-sm">
               Open my reader
             </Link>
+            <Link href="/studio/manga" className="btn btn-sm">
+              Make your own manga
+            </Link>
             <a
               href="https://anilist.co"
               target="_blank"
@@ -187,6 +197,35 @@ export default async function MangaPage({
                 </Link>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {community.length > 0 && (
+        <section className="mb-6" data-testid="community-manga">
+          <div className="section-head">
+            <h2>From the community</h2>
+            <span className="text-[0.68rem] text-[#61627a]">Published by Miraveil members</span>
+          </div>
+          <div className="scroll-row">
+            {community.map((item) => (
+              <Link key={item.id} href={`/manga/${item.id}`} className="media-card">
+                <div className="poster glow-ring">
+                  {item.cover ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.cover} alt={`Cover of ${mangaTitle(item)}`} loading="lazy" />
+                  ) : (
+                    <div className="grid h-full place-items-center bg-[#12131b] text-[0.66rem] text-[#61627a]">Community</div>
+                  )}
+                  <span className="absolute left-2 top-2 z-[2] rounded-full border border-cyan-300/35 bg-cyan-300/15 px-2 py-0.5 text-[0.55rem] uppercase tracking-[0.12em] text-cyan-100 backdrop-blur">Community</span>
+                  <div className="poster-meta">
+                    <p className="line-clamp-2 text-[0.8rem] font-medium">{mangaTitle(item)}</p>
+                    <p className="mt-0.5 text-[0.62rem] text-[#8b8b9e]">{item.chapters ?? 0} chapters</p>
+                  </div>
+                </div>
+                <p className="mt-2 line-clamp-1 text-[0.66rem] text-[#61627a]">{item.genres.slice(0, 2).join(" · ") || "Community manga"}</p>
+              </Link>
+            ))}
           </div>
         </section>
       )}

@@ -2,12 +2,14 @@ import Link from "next/link";
 import { BookOpen, Clapperboard, FileVideo, ShieldCheck } from "lucide-react";
 import { requireOwner } from "@/lib/auth";
 import { listAdminManga, listAdminSeries } from "@/lib/admin";
+import { activityTotals } from "@/lib/activity";
+import LiveActivityPanel from "@/components/admin/LiveActivityPanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminHomePage() {
   const owner = await requireOwner();
-  const [series, manga] = await Promise.all([listAdminSeries(owner.id), listAdminManga(owner.id)]);
+  const [series, manga, totals] = await Promise.all([listAdminSeries(owner.id), listAdminManga(owner.id), activityTotals()]);
   const publishedSeries = series.filter((item) => Number(item.published) === 1).length;
   const publishedManga = manga.filter((item) => Number(item.published) === 1).length;
 
@@ -27,6 +29,7 @@ export default async function AdminHomePage() {
         <p className="mt-1 text-[0.68rem] text-[#71728a]">{publishedManga} published</p>
         <span className="mt-4 inline-flex text-[0.7rem] text-[color:var(--t-accent-2)]">Create or manage manga</span>
       </Link>
+      <LiveActivityPanel initial={totals} />
       <div className="panel p-5 sm:col-span-2">
         <p className="eyebrow flex items-center gap-1.5"><ShieldCheck size={11} /> Rights first</p>
         <p className="mt-2 text-[0.78rem] leading-relaxed text-[#8b8b9e]">
