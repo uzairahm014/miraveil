@@ -82,15 +82,16 @@ export default async function MangaPage({
 }) {
   const params = await searchParams;
   const filters = normaliseFilters(params);
+  const user = await getSessionUser();
+  const publicOnly = !user;
   const [{ items, total, pages }, genres, featured, count, community] = await Promise.all([
-    listManga(filters),
-    getGenres(),
-    featuredManga(),
-    catalogueCount(),
-    communityManga(8),
+    listManga({ ...filters, publicOnly }),
+    getGenres(publicOnly),
+    featuredManga(publicOnly),
+    catalogueCount(publicOnly),
+    communityManga(8, publicOnly),
   ]);
   const currentPage = Math.min(filters.page, pages);
-  const user = await getSessionUser();
   const continueReading = user
     ? await all<{
         manga_id: number;

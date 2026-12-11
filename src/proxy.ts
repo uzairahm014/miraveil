@@ -5,7 +5,7 @@ export const config = {
   // The landing page, pricing redirect and account pages are public. API routes,
   // Next assets and brand files stay reachable so a signed-out visitor can sign
   // in. Uploaded files stay behind the gate; a signed-in browser sends its cookie.
-  matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
+  matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|opengraph-image|sw.js|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
 };
 
 function hexBytes(hex: string): Uint8Array<ArrayBuffer> | null {
@@ -89,8 +89,17 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
     id,
   );
   if (!row) return notFound(request);
-  if (row.origin === "admin" && Number(row.published) !== 1) {
-    if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
+  if (row.origin !== "anilist") {
+    if (Number(row.published) !== 1) {
+      if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
+    } else {
+      const user = await sessionUser(request);
+      if (!user) {
+        const login = new URL("/login", request.url);
+        login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+        return NextResponse.redirect(login);
+      }
+    }
   }
 
   if (kind === "anime" && pathname.endsWith("/watch")) {

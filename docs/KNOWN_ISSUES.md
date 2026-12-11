@@ -1,6 +1,6 @@
 # Known issues
 
-1. **Object storage needs a bucket key.** Accounts, sessions, posts, messages, progress and the member counter are stored in Neon Postgres and survive cold starts. Uploads now use an S3-compatible adapter when `S3_BUCKET` and `S3_PUBLIC_URL` are set (with the existing AWS endpoint and keys). Without those two values, production uploads return 503 instead of writing to the Vercel filesystem. The bucket was not created in this pass.
+1. **Object storage is optional.** Accounts, sessions, posts, messages, progress and the member counter are stored in Neon Postgres and survive cold starts. Uploads use an S3-compatible adapter when `S3_BUCKET` and `S3_PUBLIC_URL` are set. Without those values, uploads use the Postgres upload table. The bucket is optional.
 2. **No anime streams are hosted.** Official provider links are used. There is no embeddable licensed API in this build, so in-page playback works only for files and HLS URLs the user has the rights to use.
 3. **No batch episode downloads.** Anime episodes and films cannot be redistributed. The downloads pipeline covers originals, clips, music, generated images and user uploads.
 4. **Static wallpaper CSV absent.** The older ~880-entry static dataset was not supplied. Four original stills were created for this build. The live CSV was imported in full (1,794 unique rows).
@@ -15,7 +15,7 @@
 13. **Desktop and iOS builds are web wrappers.** The Windows EXE, macOS DMG and unsigned IPA wrap the live site; they are not offline applications. The IPA needs an Apple certificate to install.
 14. **Payments.** No charge flow is enabled. The £3 plan opens automatically and visibly at 800,000 members; taking money requires Stripe keys and an explicit checkout action.
 15. **Moderation.** Reports and blocks exist. A full human moderation queue is not built.
-16. **Test coverage.** 41 route/API smoke checks and the 16-check 800k test pass on the hosted database. Theme upload, live-wallpaper playback, editor 1080p/120 fps export, 8K failure, phone width 390 and the companion states were tested in Chromium. Tablet width, Nightfall WebGL gameplay, audio playback, group DMs/attachments and every button on every page remain untested.
+16. **Test coverage.** The live 76-check streaming/admin suite, 39-check admin suite, 36-check notification suite, 25-page hidden-string test and 16-check counter test pass. Music playback, the editor at tablet width, the companion blanket drape and real-phone camera switch remain unverified. Nightfall WebGL gameplay and group DMs/attachments are not fully exercised.
 17. **Brand clearance.** Preliminary name checks only. Formal UKIPO/WIPO clearance and domain purchase are still required.
 18. **Companion movement.** A blended state machine now moves the avatar through idle, walk, sit, sleep, eat, window, phone and wave, with a state label and fitting expression. The poses are procedural bone rotations, not motion-capture clips. The wave raises the arm to the side rather than a full hand wave, and the sleep pose lies on the bed but the blanket is not deformed.
 19. **VRM library is small.** Four CC0 VRoid characters are bundled (Vivi, Shibu, Shino, Vita). A large licensed anime-character library cannot be redistributed. Users import their own `.vrm`, stored in that browser's IndexedDB.

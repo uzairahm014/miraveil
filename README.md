@@ -4,11 +4,11 @@
 
 - Product name: **Miraveil** (development folder: `afterhour/`).
 - Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, PostgreSQL via `pg` (Neon in production).
-- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media still uses the local filesystem and is not durable on Vercel.
+- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media uses Postgres by default and S3 when configured.
 - Default local URL: <http://127.0.0.1:4310>
 - Live preview: <https://miraveil.vercel.app> (Postgres-backed accounts and counter; uploads are not durable there)
 - Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
-- Everything is free while the platform grows. A public counter tracks real members. At 800,000 members a visible, automatic phase change opens the planned £3/month plan. Nobody is charged automatically.
+- Everything is free. A public counter tracks real members. The 800,000 switch remains an internal phase flag; no charge flow is enabled.
 
 ## Quick start
 
@@ -45,27 +45,27 @@ Environment variables (all optional for local use; see `.env.example`):
 | Brand, design system, 18-section navigation, global search | Complete and tested |
 | Anime catalogue (140 real AniList titles), filters, pagination | Complete and tested |
 | Anime detail: characters, cast, related, recommendations, official links | Complete and tested; live AniList request with disk cache and fallback |
-| Player: local files, HLS, subtitles, speed, PiP, fullscreen, resume, skip, keyboard | Implemented and typechecked; **browser playback was not exercised in this run** |
+| Player: local files, HLS, subtitles, speed, PiP, fullscreen, resume, skip, keyboard | Implemented and tested live: MP4, HLS, subtitles, quality, resume and fullscreen |
 | Anime streaming | Official provider links only. Miraveil does not host, proxy or download episodes. |
-| Manga catalogue (96 titles) and CBZ/ZIP reader | Implemented; reader not browser-tested. CBR and PDF are not supported. |
-| Editor: multi-track timeline, keyframes, effects, presets, export | Implemented and typechecked; **MediaRecorder export not exercised in this run** |
+| Manga catalogue (96 titles) and CBZ/ZIP reader | Implemented and tested live with uploaded chapters. CBR and PDF are not supported. |
+| Editor: multi-track timeline, keyframes, effects, presets, export | Implemented and tested live: 720p, 1080p, 1440p and 4K presets; 8K is gated honestly |
 | Wallpapers: 1,790 live records, 4 original stills, uploads, likes | Complete and tested at the API and SQL level; visual layout checked in preview |
 | Theme editor, own image/video uploads, live wallpapers as themes, PC PowerShell pack | Tested: upload 200, live video 206 and playing, theme persisted after reload. The Windows PowerShell pack was generated but not run on this machine* |
-| Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Feed, live like counts and persistence tested in the browser; group chat, attachments and moderation flows not fully exercised |
-| Messages | DM creation, send and read tested through the API and the signed-in messages page; polling, groups and attachments not fully exercised |
+| Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Feed, likes, comments, follows and persistence tested live; group chat, attachments and moderation flows are not fully exercised |
+| Messages | DMs, attachments, calls and notifications tested live; group chat and read receipts are not fully exercised |
 | AI Studio | Real OpenAI-compatible proxy and real Pollinations image generation; needs your endpoint for chat |
-| AI companion | 2D creation art, relationship and outfit editing, idle questions, needs and a routine. Scripted fallback is clearly labelled. |
+| AI companion | 3D VRM companion with four bundled characters, room, wardrobe, expressions, state machine and scripted fallback. |
 | 3D VRM avatars | The companion opens as a 3D character in a textured 3D room, never as 2D art. Four CC0 VRoid characters are bundled (Vivi, Shibu, Shino, Vita); import your own `.vrm` into the browser-local library. The room palette changes for the city loft, night garden and arcade settings. Glasses, headphones and a ribbon are real 3D accessories on the character. The companion walks, sits, sleeps, eats, looks out of the window, uses a phone and waves on its own timing, with a state label and blended poses.
 
 The editor offers 8K and 120 fps when the browser and device support them. A real 1080p MP4 and a 120 fps MP4 were encoded in Chromium; 8K failed on the test machine and the UI reports the failure. Uploads use an S3-compatible bucket when `S3_BUCKET` and `S3_PUBLIC_URL` are set; without them, production refuses the Vercel filesystem. Visually verified: upright full-body render, idle arm/shoulder/hip animation (implemented; not recorded as a video), pointer eye contact, six facial expressions, Happy and cheek blush. Licences are in `public/models/LICENSE.md`. |
 | Music and mini-player | 5 original tracks; playback not browser-tested in this run |
-| Nightfall game | Playable Three.js vertical slice; not browser-tested in this run |
+| Nightfall game | Playable Three.js vertical slice; not a AAA game. WebGL gameplay is not fully browser-tested. |
 | Downloads | Real server-built ZIP for originals, clips, music and user-owned files; tested (702 KB archive) |
 | Auth | Real scrypt passwords, HTTP-only session cookies; tested |
 | Member counter and 800k switch | Tested on the hosted database with 800,000 inserted members: counter 800,001, phase `premium`, timestamp and notice stored, founding accounts keep 120 images/day and ZIP, new accounts get 10/day and no ZIP. No charge. Cleanup returned the real count to 0. |
 | Windows EXE / macOS DMG | **Built** by GitHub Actions: portable EXE, setup EXE and arm64 DMG in `dist/` and the GitHub release |
 | iOS IPA | **Built** unsigned by GitHub Actions; an Apple certificate is needed to install it |
-| Vercel | **Live** at <https://miraveil.vercel.app>; the app reads and writes the Neon Postgres database, so accounts, sessions and the counter survive cold starts. Production register, session, theme writes and the 800k counter were verified, then the test account was removed. Uploaded media is still ephemeral there. |
+| Vercel | **Live** at <https://miraveil.vercel.app>; the app reads and writes the Neon Postgres database, so accounts, sessions and the counter survive cold starts. Production register, session, theme writes and the 800k counter were verified, then the test account was removed. Uploaded media uses Postgres/S3. |
 
 \* The PC pack script is generated by the browser. The user runs it. Miraveil does not change system settings by itself.
 

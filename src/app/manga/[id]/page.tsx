@@ -74,7 +74,7 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
     : undefined;
 
   const similar = (
-    await listManga({ q: "", genre: manga.genres[0] ?? "", status: "", sort: "popular", page: 1 })
+    await listManga({ q: "", genre: manga.genres[0] ?? "", status: "", sort: "popular", page: 1, publicOnly: !user })
   ).items
     .filter((item) => item.id !== manga.id)
     .slice(0, 6);

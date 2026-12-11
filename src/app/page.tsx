@@ -51,15 +51,17 @@ type PostRow = {
 
 export default async function HomePage() {
   const [user, initialMembers] = await Promise.all([getSessionUser(), memberCount()]);
+  const publicOnly = !user;
+  const animeScope = publicOnly ? " AND origin = 'anilist'" : "";
 
   const [spotlightRow, trendingRows, airingRows, filmRows, staticWalls, liveWall, posts, countRows] =
     await Promise.all([
       get(
-        "SELECT * FROM anime WHERE published = 1 AND banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1",
+        `SELECT * FROM anime WHERE published = 1${animeScope} AND banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1`,
       ),
-      all("SELECT * FROM anime WHERE published = 1 ORDER BY popularity DESC LIMIT 14"),
-      all("SELECT * FROM anime WHERE published = 1 AND status = 'RELEASING' ORDER BY popularity DESC LIMIT 14"),
-      all("SELECT * FROM anime WHERE published = 1 AND format = 'MOVIE' ORDER BY score DESC LIMIT 14"),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} ORDER BY popularity DESC LIMIT 14`),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND status = 'RELEASING' ORDER BY popularity DESC LIMIT 14`),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND format = 'MOVIE' ORDER BY score DESC LIMIT 14`),
       all<WallpaperRow>(
         "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
       ),
@@ -73,8 +75,8 @@ export default async function HomePage() {
          ORDER BY p.created_at DESC LIMIT 3`,
       ),
       Promise.all([
-        get<{ c: number }>("SELECT COUNT(*) AS c FROM anime WHERE published = 1"),
-        get<{ c: number }>("SELECT COUNT(*) AS c FROM manga WHERE published = 1"),
+        get<{ c: number }>(`SELECT COUNT(*) AS c FROM anime WHERE published = 1${animeScope}`),
+        get<{ c: number }>(`SELECT COUNT(*) AS c FROM manga WHERE published = 1${animeScope}`),
         get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers"),
         get<{ c: number }>("SELECT COUNT(*) AS c FROM wallpapers WHERE kind = 'live'"),
       ]),

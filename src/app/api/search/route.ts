@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { all } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +16,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ anime: [], manga: [], wallpapers: [], creators: [], posts: [] });
   }
   const term = `%${q}%`;
+  const user = await getSessionUser();
+  const scope = user ? "" : " AND origin = 'anilist'";
 
   const animeRows = await all<{ id: number; title: string; title_english: string | null; cover: string; format: string; year: number }>(
     `SELECT id, title, title_english, cover, format, year FROM anime
-     WHERE published = 1 AND (title ILIKE ? OR title_english ILIKE ? OR title_native ILIKE ?)
+     WHERE published = 1${scope} AND (title ILIKE ? OR title_english ILIKE ? OR title_native ILIKE ?)
      ORDER BY popularity DESC LIMIT 5`,
     term,
     term,
@@ -34,7 +37,7 @@ export async function GET(request: Request) {
 
   const mangaRows = await all<{ id: number; title: string; title_english: string | null; cover: string; chapters: number }>(
     `SELECT id, title, title_english, cover, chapters FROM manga
-     WHERE published = 1 AND (title ILIKE ? OR title_english ILIKE ?) ORDER BY popularity DESC LIMIT 4`,
+     WHERE published = 1${scope} AND (title ILIKE ? OR title_english ILIKE ?) ORDER BY popularity DESC LIMIT 4`,
     term,
     term,
   );

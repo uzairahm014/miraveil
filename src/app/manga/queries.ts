@@ -7,6 +7,7 @@ export type MangaFilters = {
   status: string;
   sort: string;
   page: number;
+  publicOnly?: boolean;
 };
 
 export const PAGE_SIZE = 24;
@@ -73,6 +74,7 @@ export function normaliseFilters(input: Record<string, string | string[] | undef
 
 export async function listManga(filters: MangaFilters): Promise<{ items: MangaSummary[]; total: number; pages: number }> {
   const where: string[] = ["published = 1"];
+  if (filters.publicOnly) where.push("origin = 'anilist'");
   const params: unknown[] = [];
 
   if (filters.q) {
@@ -107,8 +109,10 @@ export async function getManga(id: number): Promise<MangaSummary | null> {
   return row ? map(row) : null;
 }
 
-export async function getGenres(): Promise<{ name: string; count: number }[]> {
-  const rows = await all<{ genres: string }>("SELECT genres FROM manga WHERE published = 1");
+export async function getGenres(publicOnly = false): Promise<{ name: string; count: number }[]> {
+  const rows = await all<{ genres: string }>(
+    `SELECT genres FROM manga WHERE published = 1${publicOnly ? " AND origin = 'anilist'" : ""}`,
+  );
   const counts = new Map<string, number>();
   for (const row of rows) {
     for (const genre of json<string[]>(row.genres, [])) {
@@ -120,7 +124,8 @@ export async function getGenres(): Promise<{ name: string; count: number }[]> {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-export async function communityManga(limit = 8): Promise<MangaSummary[]> {
+export async function communityManga(limit = 8, publicOnly = false): Promise<MangaSummary[]> {
+  if (publicOnly) return [];
   const rows = await all(
     "SELECT * FROM manga WHERE published = 1 AND origin = 'community' ORDER BY id DESC LIMIT ?",
     limit,
@@ -128,11 +133,17 @@ export async function communityManga(limit = 8): Promise<MangaSummary[]> {
   return rows.map(map);
 }
 
-export async function featuredManga(): Promise<MangaSummary | null> {
-  const row = await get("SELECT * FROM manga WHERE banner IS NOT NULL AND published = 1 ORDER BY popularity DESC LIMIT 1");
+export async function featuredManga(publicOnly = false): Promise<MangaSummary | null> {
+  const row = await get(
+    `SELECT * FROM manga WHERE banner IS NOT NULL AND published = 1${publicOnly ? " AND origin = 'anilist'" : ""} ORDER BY popularity DESC LIMIT 1`,
+  );
   return row ? map(row) : null;
 }
 
-export async function catalogueCount(): Promise<number> {
-  return Number((await get<{ c: number }>("SELECT COUNT(*) AS c FROM manga WHERE published = 1"))?.c ?? 0);
+export async function catalogueCount(publicOnly = false): Promise<number> {
+  return Number(
+    (await get<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM manga WHERE published = 1${publicOnly ? " AND origin = 'anilist'" : ""}`,
+    ))?.c ?? 0,
+  );
 }

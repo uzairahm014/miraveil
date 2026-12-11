@@ -33,8 +33,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const [anime, manga] = await Promise.all([
-      all<{ id: number }>("SELECT id FROM anime WHERE published = 1 ORDER BY popularity DESC LIMIT 140"),
-      all<{ id: number }>("SELECT id FROM manga WHERE published = 1 ORDER BY popularity DESC LIMIT 96"),
+      all<{ id: number }>("SELECT id FROM anime WHERE published = 1 AND origin = 'anilist' ORDER BY popularity DESC LIMIT 140"),
+      all<{ id: number }>("SELECT id FROM manga WHERE published = 1 AND origin = 'anilist' ORDER BY popularity DESC LIMIT 96"),
     ]);
     for (const item of anime) {
       routes.push({
