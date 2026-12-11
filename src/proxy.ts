@@ -89,7 +89,9 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
     id,
   );
   if (!row) return notFound(request);
-  if (row.origin !== "anilist") {
+  // AniList-sourced catalogue rows are public. Only owner-made originals and
+  // community uploads need the published check below.
+  if (row.origin !== "anilist" && row.origin !== "catalogue") {
     if (Number(row.published) !== 1) {
       if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
     } else {
