@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -114,6 +115,13 @@ export async function completeMultipart(key: string, uploadId: string, parts: { 
       },
     }),
   );
+}
+
+export async function deleteUploadObject(key: string | null): Promise<void> {
+  if (!key || !isStorageConfigured()) return;
+  await storageClient().send(
+    new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }),
+  ).catch(() => undefined);
 }
 
 export async function getUploadObject(key: string, range?: string | null) {
