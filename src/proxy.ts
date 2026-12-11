@@ -131,10 +131,11 @@ export async function proxy(request: NextRequest) {
     // The landing page and the public catalogue/detail pages are readable
     // signed out. The content gate below still returns a real 404 for drafts.
     const publicContent = /^\/(anime|manga)(\/\d+)?$/.test(pathname.replace(/\/$/, ""));
-    if (pathname === "/" || publicContent) return NextResponse.next();
-    const login = new URL("/login", request.url);
-    login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
-    return NextResponse.redirect(login);
+    if (pathname !== "/" && !publicContent) {
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(login);
+    }
   }
 
   if (pathname.startsWith("/admin")) {
