@@ -30,6 +30,8 @@ export default function ServerPlayer({
   sources,
   resume,
   signedIn,
+  subtitleUrl,
+  dubAudioUrl,
 }: {
   animeId: number;
   animeTitle: string;
@@ -38,8 +40,11 @@ export default function ServerPlayer({
   sources: PlayerSource[];
   resume: number;
   signedIn: boolean;
+  subtitleUrl?: string | null;
+  dubAudioUrl?: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const lastSave = useRef(0);
@@ -47,6 +52,7 @@ export default function ServerPlayer({
   const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [dub, setDub] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
@@ -82,6 +88,53 @@ export default function ServerPlayer({
       }).catch(() => undefined);
     }
   }
+
+  useEffect(() => {
+    setDub(false);
+  }, [source?.url]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const audio = audioRef.current;
+    if (!video || !audio) return;
+    if (!dub || !dubAudioUrl) {
+      audio.pause();
+      video.muted = false;
+      return;
+    }
+    audio.src = dubAudioUrl;
+    audio.volume = 1;
+    audio.currentTime = video.currentTime;
+    video.muted = true;
+    const sync = () => {
+      if (Math.abs(audio.currentTime - video.currentTime) > 0.25) audio.currentTime = video.currentTime;
+      audio.playbackRate = video.playbackRate;
+    };
+    const onPlay = () => {
+      sync();
+      void audio.play().catch(() => undefined);
+    };
+    const onPause = () => audio.pause();
+    const onSeeking = () => {
+      audio.currentTime = video.currentTime;
+    };
+    const onRate = () => {
+      audio.playbackRate = video.playbackRate;
+    };
+    video.addEventListener("play", onPlay);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("seeking", onSeeking);
+    video.addEventListener("ratechange", onRate);
+    if (!video.paused) onPlay();
+    return () => {
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("seeking", onSeeking);
+      video.removeEventListener("ratechange", onRate);
+      audio.pause();
+      video.muted = false;
+    };
+  }, [dub, dubAudioUrl, source?.url]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -236,9 +289,27 @@ export default function ServerPlayer({
         poster=""
         data-testid="server-video"
         onPlay={() => save(true)}
-      />
+      >
+        {subtitleUrl ? <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang="en" label="English subtitles" default /> : null}
+      </video>
+      <audio ref={audioRef} className="hidden" preload="auto" />
       <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] bg-[#07080d] px-3 py-2">
         <span className="text-[0.66rem] text-[#8b8b9e]">{animeTitle} · EP {episodeNumber}</span>
+        {dubAudioUrl ? (
+          <label className="flex items-center gap-1.5 text-[0.66rem] text-[#b9b9c9]">
+            Audio
+            <select
+              className="select !py-1 text-[0.68rem]"
+              value={dub ? "dub" : "original"}
+              onChange={(event) => setDub(event.target.value === "dub")}
+              data-testid="audio-track"
+            >
+              <option value="original">Original</option>
+              <option value="dub">English dub</option>
+            </select>
+          </label>
+        ) : null}
+        {subtitleUrl ? <span className="chip !px-2 !py-0.5 text-[0.58rem]" data-testid="subtitle-track">CC · English</span> : null}
         {sources.length > 1 ? (
           <label className="ml-auto flex items-center gap-1.5 text-[0.66rem] text-[#b9b9c9]">
             <Gauge size={12} /> Quality

@@ -131,7 +131,46 @@ export default async function DownloadsPage() {
         <DownloadManager items={items} signedIn={Boolean(user)} />
       </div>
 
-      <section className="mt-10 grid gap-4 lg:grid-cols-2">
+      <section className="mt-10 panel p-5" data-testid="app-downloads">
+        <p className="eyebrow flex items-center gap-2"><Download size={12} /> Miraveil apps</p>
+        <h2 className="display mt-2 text-2xl">Take the night with you.</h2>
+        <p className="mt-1.5 max-w-2xl text-[0.74rem] leading-relaxed text-[#8b8b9e]">
+          Real installers from the public release. The Windows and macOS builds are unsigned; the iOS build is unsigned and
+          needs an Apple certificate and provisioning profile to install. The checksum file covers every asset.
+        </p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {[
+            ["Windows setup", "Miraveil-0.2.0-setup.exe", "102 MB"],
+            ["Windows portable", "Miraveil-0.2.0-portable.exe", "94 MB"],
+            ["macOS arm64 DMG", "Miraveil-0.2.0-arm64.dmg", "111 MB"],
+            ["iOS unsigned IPA", "Miraveil-0.2.0-unsigned.ipa", "177 KB"],
+          ].map(([label, asset, size]) => (
+            <a
+              key={asset}
+              href={`https://github.com/uzairahm014/miraveil/releases/download/v0.2.0/${asset}`}
+              className="flex items-center justify-between rounded-xl border border-white/[0.07] px-3 py-2.5 text-[0.76rem] hover:border-white/20"
+              data-testid="app-download"
+            >
+              <span>{label}</span>
+              <span className="flex items-center gap-2 text-[0.64rem] text-[#61627a]">{size} <ExternalLink size={11} /></span>
+            </a>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a
+            href="https://github.com/uzairahm014/miraveil/releases/download/v0.2.0/SHA256SUMS.txt"
+            className="chip"
+            data-testid="app-checksums"
+          >
+            <ShieldCheck size={11} /> SHA-256 checksums
+          </a>
+          <a href="https://github.com/uzairahm014/miraveil/releases/tag/v0.2.0" className="chip">
+            Release notes <ExternalLink size={11} />
+          </a>
+        </div>
+      </section>
+
+      <section className="mt-6 grid gap-4 lg:grid-cols-2">
         <div className="panel p-5">
           <p className="eyebrow flex items-center gap-2"><Film size={12} /> Anime and film downloads</p>
           <p className="mt-2 text-[0.78rem] leading-relaxed text-[#8b8b9e]">

@@ -24,6 +24,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
   const [quality, setQuality] = useState("Original");
   const [secondQuality, setSecondQuality] = useState("Low");
   const [externalUrl, setExternalUrl] = useState("");
+  const [subtitleUrl, setSubtitleUrl] = useState("");
+  const [dubAudioUrl, setDubAudioUrl] = useState("");
   const [sourceEditor, setSourceEditor] = useState("");
   const [editKind, setEditKind] = useState<"upload" | "url">("url");
   const [editVideo, setEditVideo] = useState<File | null>(null);
@@ -70,6 +72,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
         title: episodeTitle,
         description: episodeDescription,
         runtime,
+        subtitleUrl: subtitleUrl.trim(),
+        dubAudioUrl: dubAudioUrl.trim(),
         sources,
       });
       setNotice("Episode added as a draft.");
@@ -78,6 +82,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
       setVideo(null);
       setSecondVideo(null);
       setExternalUrl("");
+      setSubtitleUrl("");
+      setDubAudioUrl("");
       router.refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The episode could not be added.");
@@ -292,6 +298,30 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                 </label>}
               </div>
             )}
+            <div className="grid gap-3 rounded-xl bg-white/[0.025] p-3 sm:grid-cols-2" data-testid="episode-tracks">
+              <label className="text-[0.68rem] text-[#b9b9c9]">Subtitle track (optional)
+                <input
+                  className="input mt-1 w-full"
+                  type="url"
+                  value={subtitleUrl}
+                  onChange={(event) => setSubtitleUrl(event.target.value)}
+                  placeholder="https://example.com/episode.en.vtt"
+                  data-testid="episode-subtitles"
+                />
+                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">WebVTT file. The player shows it as real English subtitles.</span>
+              </label>
+              <label className="text-[0.68rem] text-[#b9b9c9]">Dub audio track (optional)
+                <input
+                  className="input mt-1 w-full"
+                  type="url"
+                  value={dubAudioUrl}
+                  onChange={(event) => setDubAudioUrl(event.target.value)}
+                  placeholder="https://example.com/episode.en-dub.m4a"
+                  data-testid="episode-dub"
+                />
+                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">A real English audio file. The player syncs it to the video and offers Original or English dub.</span>
+              </label>
+            </div>
             <p className="text-[0.64rem] leading-relaxed text-[#61627a]">
               Uploaded episodes stay private to the owner until published. A published video is readable by any signed-in user.
               Files over 200 MB are rejected; use the external URL path instead.

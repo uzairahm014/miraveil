@@ -8,6 +8,8 @@ export type SeriesEpisode = {
   title: string;
   description: string;
   runtime: number;
+  subtitleUrl: string | null;
+  dubAudioUrl: string | null;
   published: boolean;
   sources: { id: string; kind: "upload" | "url"; url: string; quality: string }[];
 };
@@ -21,9 +23,11 @@ export async function seriesEpisodes(animeId: number, includeDrafts = false): Pr
     title: string;
     description: string;
     runtime: number;
+    subtitle_url: string | null;
+    dub_audio_url: string | null;
     published: number;
   }>(
-    `SELECT e.id, e.season_id, s.number AS season_number, e.number, e.title, e.description, e.runtime, e.published
+    `SELECT e.id, e.season_id, s.number AS season_number, e.number, e.title, e.description, e.runtime, e.subtitle_url, e.dub_audio_url, e.published
      FROM series_episodes e JOIN series_seasons s ON s.id = e.season_id
      WHERE e.anime_id = ? ${includeDrafts ? "" : "AND e.published = 1"}
      ORDER BY s.number, e.number`,
@@ -49,6 +53,8 @@ export async function seriesEpisodes(animeId: number, includeDrafts = false): Pr
     title: episode.title,
     description: episode.description,
     runtime: Number(episode.runtime),
+    subtitleUrl: episode.subtitle_url ?? null,
+    dubAudioUrl: episode.dub_audio_url ?? null,
     published: Number(episode.published) === 1,
     sources: byEpisode.get(episode.id) ?? [],
   }));

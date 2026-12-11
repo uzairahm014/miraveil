@@ -73,6 +73,8 @@ export type AdminEpisode = {
   title: string;
   description: string;
   runtime: number;
+  subtitleUrl: string | null;
+  dubAudioUrl: string | null;
   published: boolean;
   sources: AdminEpisodeSource[];
 };
@@ -192,9 +194,11 @@ export async function getAdminSeries(ownerId: string, id: number): Promise<Admin
       title: string;
       description: string;
       runtime: number;
+      subtitle_url: string | null;
+      dub_audio_url: string | null;
       published: number;
     }>(
-      "SELECT id, season_id, number, title, description, runtime, published FROM series_episodes WHERE anime_id = ? ORDER BY number",
+      "SELECT id, season_id, number, title, description, runtime, subtitle_url, dub_audio_url, published FROM series_episodes WHERE anime_id = ? ORDER BY number",
       id,
     ),
     all<{ id: string; episode_id: string; kind: "upload" | "url"; upload_id: string | null; url: string; quality: string }>(
@@ -226,6 +230,8 @@ export async function getAdminSeries(ownerId: string, id: number): Promise<Admin
       title: episode.title,
       description: episode.description,
       runtime: Number(episode.runtime),
+      subtitleUrl: episode.subtitle_url ?? null,
+      dubAudioUrl: episode.dub_audio_url ?? null,
       published: Number(episode.published) === 1,
       sources: sourcesByEpisode.get(episode.id) ?? [],
     });
@@ -388,6 +394,8 @@ export async function createEpisode(
     title: unknown;
     description: unknown;
     runtime: unknown;
+    subtitleUrl?: unknown;
+    dubAudioUrl?: unknown;
     sources: EpisodeSourceInput[];
   },
 ): Promise<AdminEpisode> {
@@ -404,14 +412,21 @@ export async function createEpisode(
   if (!title) throw new AdminError("Add an episode title.");
   const description = clean(input.description, 3000);
   const runtime = integer(input.runtime, 0, 600, "Runtime");
+  const subtitleUrl = clean(input.subtitleUrl, 600);
+  const dubAudioUrl = clean(input.dubAudioUrl, 600);
+  for (const [value, label] of [[subtitleUrl, "Subtitle"], [dubAudioUrl, "Dub audio"]] as const) {
+    if (value && !/^https:\/\//i.test(value) && !/^\/api\/uploads\/up_[a-zA-Z0-9]+\?/i.test(value)) {
+      throw new AdminError(`${label} must be an HTTPS URL or an uploaded file.`);
+    }
+  }
   const sources = await resolveSources(ownerId, input.sources);
   const id = uid("ep_");
   const createdAt = new Date().toISOString();
   try {
     await run(
       `INSERT INTO series_episodes
-        (id, anime_id, season_id, number, title, description, runtime, published, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        (id, anime_id, season_id, number, title, description, runtime, subtitle_url, dub_audio_url, published, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       id,
       seriesId,
       seasonId,
@@ -419,6 +434,8 @@ export async function createEpisode(
       title,
       description,
       runtime,
+      subtitleUrl || null,
+      dubAudioUrl || null,
       createdAt,
     );
   } catch {
@@ -445,6 +462,8 @@ export async function createEpisode(
     title,
     description,
     runtime,
+    subtitleUrl: subtitleUrl || null,
+    dubAudioUrl: dubAudioUrl || null,
     published: false,
     sources: sources.map((source, index) => ({
       id: `pending-${index}`,

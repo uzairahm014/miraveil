@@ -90,6 +90,8 @@ export default async function WatchPage({
               sources={selectedOriginal?.sources ?? []}
               resume={savedOriginal?.position ?? 0}
               signedIn={Boolean(user)}
+              subtitleUrl={selectedOriginal?.subtitleUrl ?? null}
+              dubAudioUrl={selectedOriginal?.dubAudioUrl ?? null}
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {previousOriginal && (

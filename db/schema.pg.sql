@@ -352,10 +352,14 @@ CREATE TABLE IF NOT EXISTS series_episodes (
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   runtime INTEGER NOT NULL DEFAULT 0 CHECK (runtime >= 0),
+  subtitle_url TEXT,
+  dub_audio_url TEXT,
   published INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   UNIQUE (anime_id, season_id, number)
 );
+ALTER TABLE series_episodes ADD COLUMN IF NOT EXISTS subtitle_url TEXT;
+ALTER TABLE series_episodes ADD COLUMN IF NOT EXISTS dub_audio_url TEXT;
 CREATE INDEX IF NOT EXISTS series_episodes_anime_idx ON series_episodes(anime_id, number);
 
 CREATE TABLE IF NOT EXISTS episode_sources (
