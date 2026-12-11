@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Bookmark, ChevronLeft, ChevronRight } from "lucide-react";
 import { recordActivity } from "@/lib/activity-client";
 
 export type CommunityPage = { url: string; description: string; dialogue: string };
@@ -28,6 +28,10 @@ export default function CommunityReader({
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const seen = useRef(new Set<number>());
   const [zoomed, setZoomed] = useState(false);
+  const [bookmarks, setBookmarks] = useState<{ chapter: string; page: number }[]>([]);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const chapterLabel = `Ch. ${chapterNumber} · ${chapterTitle}`;
+  const bookmarked = bookmarks.some((item) => item.chapter === chapterLabel && item.page === page);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -49,6 +53,36 @@ export default function CommunityReader({
     pageRefs.current.forEach((node) => node && observer.observe(node));
     return () => observer.disconnect();
   }, [chapterId, mangaId, pages.length]);
+
+  useEffect(() => {
+    fetch(`/api/manga/bookmarks?mangaId=${mangaId}`)
+      .then((response) => (response.ok ? response.json() : { bookmarks: [] }))
+      .then((data: { bookmarks?: { chapter: string; page: number }[] }) => setBookmarks(data.bookmarks ?? []))
+      .catch(() => setBookmarks([]));
+  }, [mangaId]);
+
+  async function toggleBookmark() {
+    if (bookmarkBusy) return;
+    setBookmarkBusy(true);
+    try {
+      const response = await fetch("/api/manga/bookmarks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mangaId, chapter: chapterLabel, page }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { saved?: boolean };
+      if (!response.ok) throw new Error("Could not save the bookmark.");
+      setBookmarks((items) =>
+        data.saved
+          ? [{ chapter: chapterLabel, page }, ...items]
+          : items.filter((item) => !(item.chapter === chapterLabel && item.page === page)),
+      );
+    } catch {
+      /* The reader keeps working if the bookmark request fails. */
+    } finally {
+      setBookmarkBusy(false);
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -79,6 +113,15 @@ export default function CommunityReader({
           <p className="truncate text-[0.62rem] text-[#8b8b9e]">Ch. {chapterNumber} · {chapterTitle}</p>
         </div>
         <span className="chip shrink-0">{page + 1} / {pages.length}</span>
+        <button
+          className="chip shrink-0"
+          data-testid="community-bookmark"
+          aria-pressed={bookmarked}
+          disabled={bookmarkBusy}
+          onClick={() => void toggleBookmark()}
+        >
+          <Bookmark size={12} fill={bookmarked ? "currentColor" : "none"} /> {bookmarked ? "Saved" : "Bookmark"}
+        </button>
         <button className="chip shrink-0" onClick={() => setZoomed((value) => !value)}>
           {zoomed ? "Fit" : "Zoom"}
         </button>

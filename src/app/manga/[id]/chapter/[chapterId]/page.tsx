@@ -33,7 +33,7 @@ function parsePages(value: string | null): CommunityPage[] {
         description: typeof item.description === "string" ? item.description : "",
         dialogue: typeof item.dialogue === "string" ? item.dialogue : "",
       }))
-      .filter((page) => page.url.startsWith("/api/uploads/up_"));
+      .filter((page) => page.url.startsWith("/api/uploads/up_") || /^\/(wallpapers|brand)\//.test(page.url));
   } catch {
     return [];
   }
