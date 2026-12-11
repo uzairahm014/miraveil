@@ -45,6 +45,7 @@ export default function ServerPlayer({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const videoWasMuted = useRef(false);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const lastSave = useRef(0);
@@ -99,12 +100,13 @@ export default function ServerPlayer({
     if (!video || !audio) return;
     if (!dub || !dubAudioUrl) {
       audio.pause();
-      video.muted = false;
+      if (videoWasMuted.current !== video.muted) video.muted = videoWasMuted.current;
       return;
     }
     audio.src = dubAudioUrl;
-    audio.volume = 1;
+    audio.volume = video.volume;
     audio.currentTime = video.currentTime;
+    videoWasMuted.current = video.muted;
     video.muted = true;
     const sync = () => {
       if (Math.abs(audio.currentTime - video.currentTime) > 0.25) audio.currentTime = video.currentTime;
@@ -121,18 +123,23 @@ export default function ServerPlayer({
     const onRate = () => {
       audio.playbackRate = video.playbackRate;
     };
+    const onVolume = () => {
+      audio.volume = video.volume;
+    };
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("seeking", onSeeking);
     video.addEventListener("ratechange", onRate);
+    video.addEventListener("volumechange", onVolume);
     if (!video.paused) onPlay();
     return () => {
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("seeking", onSeeking);
       video.removeEventListener("ratechange", onRate);
+      video.removeEventListener("volumechange", onVolume);
       audio.pause();
-      video.muted = false;
+      video.muted = videoWasMuted.current;
     };
   }, [dub, dubAudioUrl, source?.url]);
 

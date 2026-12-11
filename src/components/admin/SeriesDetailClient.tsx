@@ -302,7 +302,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
               <label className="text-[0.68rem] text-[#b9b9c9]">Subtitle track (optional)
                 <input
                   className="input mt-1 w-full"
-                  type="url"
+                  type="text"
                   value={subtitleUrl}
                   onChange={(event) => setSubtitleUrl(event.target.value)}
                   placeholder="https://example.com/episode.en.vtt"
@@ -313,7 +313,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
               <label className="text-[0.68rem] text-[#b9b9c9]">Dub audio track (optional)
                 <input
                   className="input mt-1 w-full"
-                  type="url"
+                  type="text"
                   value={dubAudioUrl}
                   onChange={(event) => setDubAudioUrl(event.target.value)}
                   placeholder="https://example.com/episode.en-dub.m4a"

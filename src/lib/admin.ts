@@ -487,7 +487,15 @@ async function markEpisodeUploadsShared(episodeId: string): Promise<void> {
     "SELECT upload_id FROM episode_sources WHERE episode_id = ?",
     episodeId,
   );
+  const tracks = await get<{ subtitle_url: string | null; dub_audio_url: string | null }>(
+    "SELECT subtitle_url, dub_audio_url FROM series_episodes WHERE id = ?",
+    episodeId,
+  );
   const ids = rows.map((row) => row.upload_id).filter((id): id is string => Boolean(id));
+  for (const url of [tracks?.subtitle_url, tracks?.dub_audio_url]) {
+    const match = url?.match(/\/api\/uploads\/(up_[a-zA-Z0-9]+)/);
+    if (match) ids.push(match[1]);
+  }
   for (const id of ids) await run("UPDATE uploads SET visibility = 'shared' WHERE id = ?", id);
 }
 
