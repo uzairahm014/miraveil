@@ -27,7 +27,7 @@ export const config = {
   // Only the auth pages, share cards and the matcher exceptions are public.
   // Every other page needs a session. API routes, Next assets and brand files
   // stay reachable so a signed-out visitor can sign in.
-  matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|opengraph-image|sw.js|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
+  matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|opengraph-image|sw.js|manifest.webmanifest|robots.txt|sitemap.xml|version.json).*)"]
 };
 
 function hexBytes(hex: string): Uint8Array<ArrayBuffer> | null {
