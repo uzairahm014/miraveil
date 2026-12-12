@@ -30,6 +30,15 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ ok: true, stored: false });
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid theme" }, { status: 400 });
+  const row = await get<{ config: string }>("SELECT config FROM themes WHERE user_id = ?", user.id);
+  let previous: { scene?: string | null; roomScene?: string | null } = {};
+  if (row) {
+    try {
+      previous = JSON.parse(row.config);
+    } catch {
+      /* ignore a corrupt saved theme */
+    }
+  }
   const theme = {
     id: String(body.id ?? "custom").slice(0, 40),
     name: String(body.name ?? "Custom").slice(0, 40),
@@ -39,6 +48,9 @@ export async function POST(request: Request) {
     wallpaper: safeWallpaper(body.wallpaper),
     wallpaperKind: body.wallpaperKind === "video" ? "video" : body.wallpaperKind === "image" ? "image" : null,
     opacity: Math.min(0.85, Math.max(0, Number(body.opacity ?? 0.28))),
+    // A theme save must not erase the animated background choice.
+    scene: previous.scene ?? null,
+    roomScene: previous.roomScene ?? null,
   };
   await run(
     `INSERT INTO themes (user_id, config, updated_at) VALUES (?, ?, ?)

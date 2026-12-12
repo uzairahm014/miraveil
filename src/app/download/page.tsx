@@ -50,6 +50,16 @@ function sizeLabel(size: number): string {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function compareVersions(a: string, b: string): number {
+  const left = a.split(".").map(Number);
+  const right = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
 function Checksum({ value }: { value: string }) {
   return (
     <code className="mt-2 block break-all rounded-lg border border-white/10 bg-black/30 px-2.5 py-2 font-mono text-[0.62rem] leading-relaxed text-[#b9b9ca]">
@@ -62,6 +72,8 @@ export default function DownloadPage() {
   const windows = data.downloads.windows;
   const macos = data.downloads.macos;
   const ios = data.downloads.ios;
+  const installed = "0.2.0";
+  const updateReady = compareVersions(data.version, installed) > 0;
 
   return (
     <div className="mx-auto max-w-5xl pb-16">
@@ -77,7 +89,8 @@ export default function DownloadPage() {
       <section className="panel mt-4 p-4" data-testid="update-check">
         <p className="eyebrow">Desktop update check · test</p>
         <p className="mt-2 text-[0.82rem] text-[#c9c9d8]">
-          Installed 0.2.0 → live manifest {data.version} → <span className="text-white">Version {data.version} is ready</span>.
+          Installed {installed} → live manifest {data.version} →{" "}
+          <span className="text-white">{updateReady ? `Version ${data.version} is ready` : "The app is current"}</span>.
         </p>
         <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">
           The packaged app runs <code>desktop/update.js</code> on start and shows this text in a dialog with a link here.
