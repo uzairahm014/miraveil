@@ -23,6 +23,7 @@ export default function ThemeCanvas({ variant, className = "" }: { variant: Scen
     let onScreen = true;
     let last = performance.now();
     let time = 0;
+    let frames = 0;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rand = (a: number, b: number) => a + Math.random() * (b - a);
     let items: Record<string, number>[] = [];
@@ -68,6 +69,8 @@ export default function ThemeCanvas({ variant, className = "" }: { variant: Scen
 
     const draw = (dt: number) => {
       time += dt;
+      frames += 1;
+      canvas.dataset.frames = String(frames);
       ctx.clearRect(0, 0, w, h);
       if (variant === "petals") {
         ctx.fillStyle = "#07060d";
@@ -189,5 +192,5 @@ export default function ThemeCanvas({ variant, className = "" }: { variant: Scen
     };
   }, [variant]);
 
-  return <canvas ref={ref} aria-hidden className={className} style={{ display: "block", width: "100%", height: "100%" }} />;
+  return <canvas ref={ref} data-scene={variant} aria-hidden className={className} style={{ display: "block", width: "100%", height: "100%" }} />;
 }
