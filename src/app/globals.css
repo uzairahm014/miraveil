@@ -709,3 +709,4 @@ a, button, .chip, .btn { min-height: 44px; }
 [class*="text-white/40"],
 [class*="text-white/50"],
 [class*="text-white/60"] { color: #c2c2d4 !important; }
+.nav-group-label { color: #c2c2d4 !important; }
