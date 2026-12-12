@@ -5,9 +5,9 @@ import { get } from "@/lib/db";
 const PUBLIC_OG = /^\/(?:anime|manga)\/\d+\/opengraph-image\/?$/;
 
 export const config = {
-  // The landing page, pricing redirect and account pages are public. API routes,
-  // Next assets and brand files stay reachable so a signed-out visitor can sign
-  // in. Uploaded files stay behind the gate; a signed-in browser sends its cookie.
+  // Only the auth pages, share cards and the matcher exceptions are public.
+  // Every other page needs a session. API routes, Next assets and brand files
+  // stay reachable so a signed-out visitor can sign in.
   matcher: ["/((?!api|_next|models|brand|favicon.ico|icon.svg|apple-icon|opengraph-image|sw.js|manifest.webmanifest|robots.txt|sitemap.xml).*)"]
 };
 
@@ -85,10 +85,10 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
   const id = Number(match[2]);
   if (!Number.isInteger(id) || id <= 0) return null;
 
-  const row = await get<{ origin: string; published: number; owner_id: string | null; cover: string | null }>(
+  const row = await get<{ origin: string; published: number; owner_id: string | null }>(
     kind === "anime"
-      ? "SELECT origin, published, owner_id, NULL AS cover FROM anime WHERE id = ?"
-      : "SELECT origin, published, owner_id, cover FROM manga WHERE id = ?",
+      ? "SELECT origin, published, owner_id FROM anime WHERE id = ?"
+      : "SELECT origin, published, owner_id FROM manga WHERE id = ?",
     id,
   );
   if (!row) return notFound(request);
@@ -121,9 +121,9 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // A signed-out visitor can see the public landing page, the pricing redirect
-  // and the account pages. A signed-in visitor who opens an account page goes
-  // back to the room. This is the first gate; /admin adds its owner check below.
+  // The auth pages are the only pages a signed-out visitor can open. A
+  // signed-in visitor who opens one goes back to the room. This is the first
+  // gate; /admin adds its owner check below.
   let user: { id: string; role: string } | undefined;
   try {
     user = await sessionUser(request);

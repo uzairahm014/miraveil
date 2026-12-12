@@ -39,8 +39,8 @@ export async function launchPhase(knownCount?: number): Promise<"free" | "premiu
   const stored = await getMeta("launch_phase");
   if (stored === "premium") return "premium";
 
-  // Count here as well as in /api/growth. A bulk import or a restored database
-  // must not leave the paid phase asleep until somebody opens the counter.
+  // Count here as well as in the /api/growth/tick scheduler. A bulk import or a
+  // restored database must not leave the paid phase asleep until a page loads.
   const count = knownCount ?? Number((await get<{ c: number }>(MEMBER_COUNT_SQL))?.c ?? 0);
   if (count < MILESTONE) return "free";
 
