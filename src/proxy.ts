@@ -1,27 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { get } from "@/lib/db";
+import { isPublicPage } from "@/lib/public-paths";
 
 /** Social crawlers fetch share cards without a session. */
 const PUBLIC_OG = /^\/(?:anime|manga)\/\d+\/opengraph-image\/?$/;
-
-/** Pages a signed-out visitor and a search crawler may read. */
-const PUBLIC_PAGES = new Set([
-  "/",
-  "/anime",
-  "/manga",
-  "/wallpapers",
-  "/community",
-  "/about",
-  "/terms",
-  "/privacy",
-  "/download",
-]);
-const PUBLIC_TITLES = [/^\/anime\/\d+$/, /^\/manga\/\d+$/];
-
-function isPublicPage(pathname: string): boolean {
-  const clean = pathname.replace(/\/$/, "") || "/";
-  return PUBLIC_PAGES.has(clean) || PUBLIC_TITLES.some((pattern) => pattern.test(clean));
-}
 
 export const config = {
   // Only the auth pages, share cards and the matcher exceptions are public.

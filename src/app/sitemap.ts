@@ -1,21 +1,10 @@
 import type { MetadataRoute } from "next";
 import { all } from "@/lib/db";
+import { PUBLIC_PAGES } from "@/lib/public-paths";
 
 export const dynamic = "force-dynamic";
 
 const BASE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://miraveil.vercel.app").replace(/\/+$/, "");
-
-const PUBLIC_PAGES = [
-  { path: "", priority: 1, changeFrequency: "daily" as const },
-  { path: "/anime", priority: 0.9, changeFrequency: "weekly" as const },
-  { path: "/manga", priority: 0.9, changeFrequency: "weekly" as const },
-  { path: "/wallpapers", priority: 0.8, changeFrequency: "weekly" as const },
-  { path: "/community", priority: 0.7, changeFrequency: "daily" as const },
-  { path: "/about", priority: 0.5, changeFrequency: "monthly" as const },
-  { path: "/terms", priority: 0.3, changeFrequency: "monthly" as const },
-  { path: "/privacy", priority: 0.3, changeFrequency: "monthly" as const },
-  { path: "/download", priority: 0.7, changeFrequency: "weekly" as const },
-];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();

@@ -186,6 +186,9 @@ export default function Shell({
             <footer className="site-footer" data-testid="site-footer">
               <div className="site-footer-inner">
                 <span>© {new Date().getFullYear()} Miraveil · Your world after dark.</span>
+                <Link href="/download" className="text-[0.7rem] text-[#8b8b9e] underline decoration-white/15 underline-offset-4 hover:text-white">
+                  Download
+                </Link>
                 <MemberCounter initial={initialMembers} />
               </div>
             </footer>
