@@ -21,7 +21,7 @@ import EpisodeList from "@/components/anime/EpisodeList";
 import AnimeCard from "@/components/AnimeCard";
 import OriginalSeriesView from "@/components/anime/OriginalSeriesView";
 import { seriesEpisodes } from "@/lib/series-content";
-import TitleComments from "@/components/TitleComments";
+import CommentsGate from "@/components/CommentsGate";
 
 export const dynamic = "force-dynamic";
 
@@ -372,7 +372,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
         </aside>
       </div>
 
-      <TitleComments kind="anime" titleId={animeId} signedIn={!!user} />
+      <CommentsGate kind="anime" titleId={animeId} signedIn={!!user} />
 
       <p className="mt-10 text-[0.63rem] text-[#4f5064]">
         Metadata, artwork and official streaming links from AniList and its providers. Miraveil does not host or proxy episodes.
