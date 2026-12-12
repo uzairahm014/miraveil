@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -129,7 +130,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
         <div className="absolute inset-0">
           {banner && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={banner} alt="" className="h-full w-full object-cover object-[center_25%] opacity-60" />
+            <Image src={banner} alt="" width={1600} height={900} sizes="100vw" priority className="h-full w-full object-cover object-[center_25%] opacity-60" />
           )}
           <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_2%,rgba(5,5,10,0.82)_38%,rgba(5,5,10,0.4)),linear-gradient(0deg,#05050a,transparent_60%)]" />
         </div>
@@ -143,7 +144,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
             <div className="poster w-[150px] shadow-[0_30px_70px_rgba(0,0,0,0.55)] sm:w-full">
               {anime.cover && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={anime.cover} alt={anime.title} />
+                <Image src={anime.cover} alt={anime.title} width={300} height={450} sizes="(max-width: 640px) 40vw, 220px" priority />
               )}
             </div>
 
@@ -225,7 +226,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                   <div key={character.id} className="panel flex items-center gap-2.5 p-2">
                     {character.image && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={character.image} alt="" loading="lazy" className="h-12 w-10 rounded-md object-cover" />
+                      <Image src={character.image} alt="" width={96} height={80} sizes="48px" className="h-12 w-10 rounded-md object-cover" />
                     )}
                     <div className="min-w-0">
                       <p className="truncate text-[0.75rem]">{character.name}</p>
@@ -249,7 +250,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                     <div className="poster">
                       {item.cover && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.cover} alt={item.title} loading="lazy" />
+                        <Image src={item.cover} alt={item.title} width={300} height={450} sizes="(max-width: 640px) 30vw, 150px" />
                       )}
                     </div>
                     <div className="title">{item.title}</div>
@@ -269,7 +270,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                     <div className="poster">
                       {item.cover && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.cover} alt={item.title} loading="lazy" />
+                        <Image src={item.cover} alt={item.title} width={300} height={450} sizes="(max-width: 640px) 30vw, 150px" />
                       )}
                     </div>
                     <div className="title">{item.title}</div>
