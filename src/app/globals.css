@@ -696,3 +696,7 @@ input[type="range"]::-webkit-slider-thumb {
 @media (min-width: 1024px) {
   .lg\:hidden { display: none !important; }
 }
+
+/* Accessibility pass: shared muted text and touch targets. */
+.text-\[\#8b8b9e\], .text-\[\#a6a6b8\], .text-\[\#71728a\], .text-\[\#565769\], .text-\[\#4f5064\], .text-\[\#61627a\] { color: #c2c2d4 !important; }
+a, button, .chip, .btn { min-height: 44px; }
