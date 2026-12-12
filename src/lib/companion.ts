@@ -190,7 +190,7 @@ export function routineFor(now = new Date(), hourOverride?: number): Routine {
     hourOverride !== undefined && Number.isInteger(hourOverride) && hourOverride >= 0 && hourOverride <= 23
       ? hourOverride
       : now.getHours();
-  if (hour < 6) return { activity: "Asleep", detail: "Curled up in the window light. Her phone is face down.", icon: "sleep" };
+  if (hour < 6) return { activity: "Quiet hours", detail: "Still up, sitting in the low light. She will not sleep yet.", icon: "relax" };
   if (hour < 8) return { activity: "Waking up", detail: "Slow start, tea first, then the day.", icon: "wake" };
   if (hour < 10) return { activity: "Breakfast", detail: "Something warm and a playlist at low volume.", icon: "eat" };
   if (hour < 12) return { activity: "Studying", detail: "Notes open, pen moving, one earphone out.", icon: "study" };

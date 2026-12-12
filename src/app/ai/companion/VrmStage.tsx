@@ -87,7 +87,10 @@ const TIME_MOTION: Record<TimeOfDay, VrmMotion> = {
   morning: "eat",
   day: "walk",
   evening: "window",
-  night: "sleep",
+  // She stands, idles and breathes at night. The old lying pose read as a
+  // blob over the mattress because the body only rotated flat without limb
+  // placement. Sleep motion stays available from the activity controls.
+  night: "idle",
 };
 
 export type VrmAppearance = {
@@ -634,9 +637,15 @@ export default function VrmStage({
     }
     legCovers.visible = false;
     scene.add(legCovers);
-    const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
-    camera.position.set(0, 1.15, 3.4);
-    camera.lookAt(0, 0.9, 0);
+    // Room shot: 1.5 m high, 2.6 m from her, aimed at her chest (1.15 m).
+    // A 40 degree vertical field of view shows 1.89 m at that distance, so a
+    // 1.66 m character fits with space above her head and below her feet.
+    const CAMERA_FOV = 40;
+    const CAMERA_POSITION = new THREE.Vector3(0, 1.5, 2.6);
+    const CAMERA_TARGET = new THREE.Vector3(0, 1.15, 0);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.01, 30);
+    camera.position.copy(CAMERA_POSITION);
+    camera.lookAt(CAMERA_TARGET);
 
     const lowPower = typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
     const initialHour = getLocalHour();
@@ -1387,6 +1396,35 @@ export default function VrmStage({
         });
         scene.add(vrm.scene);
         vrmRef.current = vrm;
+        // Check the imported height at runtime. VRM files are authored at
+        // different scales, and a wrong root scale is what put the camera
+        // inside the body. Normalise to 1.66 m only when it is outside the
+        // acceptable human range, and report the measured value.
+        vrm.scene.updateMatrixWorld(true);
+        const restHeight = new THREE.Box3()
+          .setFromObject(vrm.scene)
+          .getSize(new THREE.Vector3()).y;
+        if (restHeight > 0.05 && (restHeight < 1.55 || restHeight > 1.75)) {
+          vrm.scene.scale.multiplyScalar(1.66 / restHeight);
+          vrm.scene.updateMatrixWorld(true);
+        }
+        const avatarHeight = new THREE.Box3()
+          .setFromObject(vrm.scene)
+          .getSize(new THREE.Vector3()).y;
+        const roomQa = {
+          avatarHeight: Number(avatarHeight.toFixed(3)),
+          avatarScale: Number(vrm.scene.scale.x.toFixed(3)),
+          importedHeight: Number(restHeight.toFixed(3)),
+          camera: {
+            fov: camera.fov,
+            position: CAMERA_POSITION.toArray(),
+            target: CAMERA_TARGET.toArray(),
+          },
+        };
+        (window as unknown as { __miraveilRoom?: typeof roomQa }).__miraveilRoom = roomQa;
+        console.info(
+          `[miraveil] avatar height ${roomQa.avatarHeight} m (imported ${roomQa.importedHeight} m, scale ${roomQa.avatarScale}); camera ${roomQa.camera.fov}° at ${roomQa.camera.position.join(", ")} looking at ${roomQa.camera.target.join(", ")}`,
+        );
         // The base materials are collected during this load. Force the next
         // frame to re-apply the texture and wardrobe hiding to them.
         lastClearBodyTexture = null;
@@ -1493,7 +1531,11 @@ export default function VrmStage({
     let motionState: VrmMotion = "idle";
     // The query hook is also used by the 390 px visual tests. It never changes
     // the normal page, but it lets a test hold one pose for a clean screenshot.
-    const forcedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
+    const requestedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
+    // The old lying pose read as a shape over the mattress, so it is not
+    // shown. A sleep request falls back to the standing idle and breathing
+    // pose until a real bed pose with placed limbs exists.
+    const forcedMotion = requestedMotion === "sleep" ? "idle" : requestedMotion;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     // QA proof view of the feet: a low, close camera so the shoes fill the shot.
@@ -1636,13 +1678,16 @@ export default function VrmStage({
             : Math.max(blushRef.current, EXPRESSION_BLUSH[effectiveExpression]);
         // The fixed bed is always present. Her feet rest near its foot end, so
         // the head lands on the pillow after the body turns flat.
+        // Hips sit near the foot half of the bed, so the head lands on the
+        // pillow at z = -1.68 after the body turns flat. The old z of -0.05
+        // left the whole body off the pillow end.
         const sleepX = 1.55;
-        const sleepZ = -0.05;
+        const sleepZ = -0.9;
         const moveTargetX = sleeping ? sleepX : baseX + step.x;
         const moveTargetZ = sleeping ? sleepZ : baseZ + step.z;
         vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
         vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
-        const bodyY = sleeping ? 0.66 : sitting ? -0.48 : 0;
+        const bodyY = sleeping ? 0.52 : sitting ? -0.48 : 0;
         // QA sit proof: the seated pose puts the feet 0.27 m under the floor, so
         // their shoes are hidden. Lift the body for the shoe shot only. The live
         // pose is unchanged.
@@ -2014,8 +2059,11 @@ export default function VrmStage({
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
-        const followX = sleeping ? 1.55 : atWindow ? 0.35 : vrm.scene.position.x * 0.62;
-        const focusX = sleeping ? 1.55 : atWindow ? 0.45 : vrm.scene.position.x * 0.72;
+        // Keep the requested 2.6 m distance and chest-height aim as she moves.
+        // A fixed z made her small at the window and off-centre while walking.
+        const focusX = vrm.scene.position.x;
+        const focusZ = vrm.scene.position.z;
+        const cameraZ = THREE.MathUtils.clamp(focusZ + CAMERA_POSITION.z, 0.9, 3.6);
         if (proofView) {
           // Track the avatar in every pose, so the feet stay in the frame when
           // she sits and the body stays close when the walk cycle plays.
@@ -2025,10 +2073,14 @@ export default function VrmStage({
           camera.position.z = THREE.MathUtils.lerp(camera.position.z, at.z + (feetView ? 2.0 : 3.7), 0.08);
           camera.lookAt(at.x, feetView ? 0.24 : 0.83, at.z);
         } else {
-          camera.position.x = THREE.MathUtils.lerp(camera.position.x, followX, 0.05);
-          camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
-          camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
-          camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : 0);
+          // Fixed room shot: 1.5 m high, 2.6 m back, aimed at her chest.
+          // The old 1.15 m camera at 3.4 m sat below chest height and the
+          // sleeping pose moved the frame onto the bed, which put the body
+          // across the lens. Keep the same framing for every pose.
+          camera.position.x = THREE.MathUtils.lerp(camera.position.x, focusX, 0.06);
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, CAMERA_POSITION.y, 0.08);
+          camera.position.z = THREE.MathUtils.lerp(camera.position.z, cameraZ, 0.06);
+          camera.lookAt(focusX, CAMERA_TARGET.y, focusZ);
         }
 
         const manager = vrm.expressionManager;
@@ -2186,7 +2238,7 @@ export default function VrmStage({
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       camera.position.z = THREE.MathUtils.clamp(camera.position.z + event.deltaY * 0.0015, 1.4, 5.2);
-      camera.lookAt(0, 0.9, 0);
+      camera.lookAt(0, CAMERA_TARGET.y, 0);
     };
     host.addEventListener("pointerdown", down);
     host.addEventListener("pointermove", track);
