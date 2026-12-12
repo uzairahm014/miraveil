@@ -395,6 +395,27 @@ export default function Player({
 
   const progressPct = duration > 0 ? (current / duration) * 100 : 0;
   const hasSource = Boolean(source);
+  const [audioMode, setAudioMode] = useState<"sub" | "dub">("sub");
+  const [trackCount, setTrackCount] = useState(0);
+  useEffect(() => {
+    if (localStorage.getItem("miraveil.audio") === "dub") setAudioMode("dub");
+  }, []);
+  useEffect(() => {
+    const video = videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }) | null;
+    if (!video) return;
+    const onMeta = () => setTrackCount(video.audioTracks?.length ?? 1);
+    video.addEventListener("loadedmetadata", onMeta);
+    onMeta();
+    return () => video.removeEventListener("loadedmetadata", onMeta);
+  }, [source]);
+  function pickAudio(next: "sub" | "dub") {
+    setAudioMode(next);
+    localStorage.setItem("miraveil.audio", next);
+    const video = videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }) | null;
+    const tracks = video?.audioTracks;
+    if (!tracks) return;
+    for (let i = 0; i < tracks.length; i += 1) tracks[i].enabled = next === "dub" ? i === 1 : i === 0;
+  }
 
   return (
     <div ref={shellRef} className="group relative overflow-hidden rounded-2xl border border-white/[0.09] bg-black">
@@ -417,6 +438,23 @@ export default function Player({
           <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang="en" label={subtitleName ?? "Subtitles"} default />
         )}
       </video>
+
+      <div className="flex items-center gap-1.5 border-t border-white/10 bg-black/70 px-3 py-2" data-testid="audio-switch">
+        {(["sub", "dub"] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => pickAudio(mode)}
+            className={`rounded-full px-2.5 py-1 text-[0.66rem] font-medium ${audioMode === mode ? "bg-white text-black" : "text-[#a6a6b8] hover:text-white"}`}
+            aria-pressed={audioMode === mode || undefined}
+          >
+            {mode.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {audioMode === "dub" && trackCount < 2 && (
+        <p className="bg-black/70 px-3 pb-2 text-[0.68rem] text-[#fbbf24]" data-testid="no-dub">No dub for this title yet.</p>
+      )}
 
       {!hasSource && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_50%_35%,rgba(139,92,246,0.24),rgba(5,5,10,0.96)_62%)] p-5 text-center">
