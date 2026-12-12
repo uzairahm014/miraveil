@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 const TitleComments = dynamic(() => import("@/components/TitleComments"), { ssr: false });
 
-export default function CommentsGate(props: { kind: string; titleId: string; signedIn: boolean }) {
+export default function CommentsGate(props: { kind: "anime" | "manga"; titleId: number; signedIn: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [show, setShow] = useState(false);
   useEffect(() => {
