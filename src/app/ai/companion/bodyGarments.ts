@@ -21,9 +21,6 @@ export type BodyGarmentSet = {
   sneakers: THREE.SkinnedMesh | null;
   /** Closed fitted tube over the torso, so no skin shows at the chest. */
   teeTube: THREE.SkinnedMesh | null;
-  /** Cloth over the crotch, where the baked outfit leaves a gap. */
-  crotchPatch: THREE.Mesh | null;
-  cargoPatch: THREE.Mesh | null;
   dispose: () => void;
 };
 
@@ -538,8 +535,6 @@ export function buildBodyGarments(avatar: THREE.Object3D): BodyGarmentSet {
     cargo: null,
     sneakers: null,
     teeTube: null,
-    crotchPatch: null,
-    cargoPatch: null,
     dispose: () => undefined,
   };
   if (!meshes.length) return empty;
@@ -577,7 +572,10 @@ export function buildBodyGarments(avatar: THREE.Object3D): BodyGarmentSet {
     capBand: { minY: ankleY + 0.2, maxY: neckY - 0.35, maxX: 0.2 },
   });
   const sneakers = buildShell(avatar, meshes, {
-    region: { bones: /Foot|Toes|LowerLeg/, maxY: ankleY + 0.15 },
+    // Start at the floor, not at the ankle. The toes sit below the ankle, and
+    // a shell cut above them leaves the bare toe tips at the front of the shoe.
+    // The toe bone is J_Bip_L_ToeBase, so match "Toe", not "Toes".
+    region: { bones: /Foot|Toe|LowerLeg/, minY: 0.002, maxY: ankleY + 0.15 },
     offset: 0.014,
     color: 0x1a1720,
     roughness: 0.55,
@@ -600,17 +598,12 @@ export function buildBodyGarments(avatar: THREE.Object3D): BodyGarmentSet {
     teeTube.userData.miraveilGarmentKey = "top:tee";
     teeTube.visible = false;
   }
-  const crotchPatch = null;
-  const cargoPatch = null;
-
   return {
     tee,
     jeans,
     cargo,
     sneakers,
     teeTube,
-    crotchPatch,
-    cargoPatch,
     dispose: () => {
       for (const shell of [tee, jeans, cargo, sneakers, teeTube]) {
         if (!shell) continue;

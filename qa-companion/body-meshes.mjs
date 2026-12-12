@@ -20,7 +20,7 @@ const setCookie = login.headers()["set-cookie"] || "";
 const session = setCookie.match(/miraveil_session=([^;]+)/);
 if (session) await context.addCookies([{ name: "miraveil_session", value: session[1], domain: "127.0.0.1", path: "/" }]);
 const current = await (await context.request.get(`${BASE}/api/ai/companion`)).json();
-await context.request.post(`${BASE}/api/ai/companion`, { data: { action: "update", config: { ...current.companion.config, shoes: "sneakers", top: "original", bottom: "original", dress: "original" } } });
+await context.request.post(`${BASE}/api/ai/companion`, { data: { action: "update", config: { ...current.companion.config, shoes: "sneakers", top: "tee", bottom: "jeans", dress: "none" } } });
 await page.goto(`${BASE}/ai/companion?front=1&motion=idle&hour=19`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(18000);
 const meshes = await page.evaluate(() => window.__miraveilAllMeshes?.() ?? []);

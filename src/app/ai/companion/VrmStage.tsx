@@ -928,7 +928,18 @@ export default function VrmStage({
     };
     applyTimeOfDay(timeState);
 
+    // QA proof light: a soft front fill, so the cloth colours, skin and gaps are
+    // clear in the dark room. The live page never sets the flag.
+    if (new URLSearchParams(window.location.search).get("fill") === "1") {
+      const fillLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      fillLight.position.set(0, 1.6, 3.2);
+      scene.add(fillLight);
+    }
+
+    // QA proof view: hide the desk, bed, chair and table so the feet are clear.
+    const hideFurniture = new URLSearchParams(window.location.search).get("furniture") === "0";
     const fixedFurniture = new THREE.Group();
+    fixedFurniture.visible = !hideFurniture;
     room.add(fixedFurniture);
 
     const deskWood = new THREE.MeshStandardMaterial({ color: 0x2a1c33, roughness: 0.6, metalness: 0.1 });
@@ -1021,16 +1032,19 @@ export default function VrmStage({
     fixedSofa.position.set(-0.8, 0, 0.48);
     fixedSofa.rotation.y = 0.18;
     fixedFurniture.add(fixedSofa);
-    mergeStaticMeshes(room);
+    // The QA furniture view needs the props as separate meshes, so it can hide
+    // them. The live room always takes the merged fast path.
+    if (!hideFurniture) mergeStaticMeshes(room);
 
     const shopFurniture = new THREE.Group();
     shopFurniture.name = "shop-furniture";
     fillShopFurniture(shopFurniture, roomItemsRef.current ?? [], palette);
+    shopFurniture.visible = !hideFurniture;
     room.add(shopFurniture);
     shopFurnitureRef.current = shopFurniture;
     // Fixed furniture is the room. Shop items are additions, never a
     // replacement, so placing one item cannot hide the bed or the desk.
-    fixedFurniture.visible = true;
+    fixedFurniture.visible = !hideFurniture;
 
     // Small 3D accessories follow the head bone in world space. They are built
     // once and toggled by visibility, so changing an accessory never reloads the
@@ -1257,7 +1271,6 @@ export default function VrmStage({
     let rightHandNode: THREE.Object3D | null = null;
     let leftFootNode: THREE.Object3D | null = null;
     let rightFootNode: THREE.Object3D | null = null;
-    let defaultShorts: THREE.Mesh | null = null;
     let procedural: ProceduralGarments | null = null;
     const skirtBones: THREE.Bone[] = [];
     let leftArmBase: { x: number; y: number; z: number } | null = null;
@@ -1408,19 +1421,6 @@ export default function VrmStage({
         leftLowerNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm") ?? null;
         rightLowerNode = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm") ?? null;
         hipsNode = vrm.humanoid?.getNormalizedBoneNode("hips") ?? null;
-        if (hipsNode) {
-          // A dark underlayer closes the white crotch gap in the bundled Vivi
-          // body. It follows the hips bone, so it stays fitted in every pose.
-          defaultShorts = new THREE.Mesh(
-            new THREE.SphereGeometry(0.14, 24, 16),
-            new THREE.MeshStandardMaterial({ color: 0x17121f, roughness: 0.92 }),
-          );
-          defaultShorts.scale.set(1, 0.6, 0.9);
-          defaultShorts.position.set(0, -0.015, 0.015);
-          defaultShorts.visible = false;
-          defaultShorts.castShadow = false;
-          hipsNode.add(defaultShorts);
-        }
         leftLegNode = vrm.humanoid?.getNormalizedBoneNode("leftUpperLeg") ?? null;
         rightLegNode = vrm.humanoid?.getNormalizedBoneNode("rightUpperLeg") ?? null;
         leftKneeNode = vrm.humanoid?.getNormalizedBoneNode("leftLowerLeg") ?? null;
@@ -1496,6 +1496,11 @@ export default function VrmStage({
     const forcedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
+    // QA proof view of the feet: a low, close camera so the shoes fill the shot.
+    const feetView = new URLSearchParams(window.location.search).get("view") === "feet";
+    // The two proof views follow the avatar, so a walk cycle and a sit stay in
+    // the frame without changing where the motion puts her.
+    const proofView = frontView || feetView;
     let baseCaptured = false;
     let forcedSent = false;
     let lastClearBodyTexture: boolean | null = null;
@@ -1638,7 +1643,11 @@ export default function VrmStage({
         vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
         vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
         const bodyY = sleeping ? 0.66 : sitting ? -0.48 : 0;
-        vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY, 0.08);
+        // QA sit proof: the seated pose puts the feet 0.27 m under the floor, so
+        // their shoes are hidden. Lift the body for the shoe shot only. The live
+        // pose is unchanged.
+        const proofLift = feetView && sitting ? 0.27 : 0;
+        vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY + proofLift, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
         const facing = frontView ? Math.PI : baseRotationY + userRotationY + (atWindow ? 0.55 : 0);
         vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
@@ -1799,7 +1808,7 @@ export default function VrmStage({
             vrm.scene.traverse((object) => {
               if (!(object instanceof THREE.Mesh)) return;
               const materials = Array.isArray(object.material) ? object.material : [object.material];
-              if (object.name.includes("Bodybaked_5") || materials.some((material) => /shoes/i.test(material.name || ""))) {
+              if (materials.some((material) => /shoes/i.test(material.name || ""))) {
                 hiddenBaseShoeMeshes.add(object);
                 object.visible = false;
               }
@@ -1979,7 +1988,6 @@ export default function VrmStage({
 
 
         if (sleepBlanket) sleepBlanket.visible = sleeping;
-        if (defaultShorts) defaultShorts.visible = !sleeping && !showDress && (!showBottom || activeBottom === "jeans" || activeBottom === "cargo");
         const hideBaseSkirt = showBottom || showDress;
         for (const bone of skirtBones) {
           const baseScale = bone.userData.miraveilBaseScale as THREE.Vector3 | undefined;
@@ -2002,18 +2010,26 @@ export default function VrmStage({
           if (bodyGarments.cargo) bodyGarments.cargo.visible = !legacy && !sleeping && showBottom && activeBottom === "cargo";
           if (bodyGarments.sneakers) bodyGarments.sneakers.visible = !legacy && !sleeping && activeShoes === "sneakers";
           if (bodyGarments.teeTube) bodyGarments.teeTube.visible = bodyGarments.tee?.visible ?? false;
-          if (bodyGarments.crotchPatch) bodyGarments.crotchPatch.visible = bodyGarments.jeans?.visible ?? false;
-          if (bodyGarments.cargoPatch) bodyGarments.cargoPatch.visible = bodyGarments.cargo?.visible ?? false;
         }
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));
         // Move the frame to the bed while she sleeps. The fixed bed sits at the
         // right edge of the loft, so a fixed camera would hide her completely.
         const followX = sleeping ? 1.55 : atWindow ? 0.35 : vrm.scene.position.x * 0.62;
         const focusX = sleeping ? 1.55 : atWindow ? 0.45 : vrm.scene.position.x * 0.72;
-        camera.position.x = THREE.MathUtils.lerp(camera.position.x, followX, 0.05);
-        camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
-        camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : 0);
+        if (proofView) {
+          // Track the avatar in every pose, so the feet stay in the frame when
+          // she sits and the body stays close when the walk cycle plays.
+          const at = vrm.scene.position;
+          camera.position.x = THREE.MathUtils.lerp(camera.position.x, at.x, 0.08);
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, feetView ? 0.55 : 1.2, 0.08);
+          camera.position.z = THREE.MathUtils.lerp(camera.position.z, at.z + (feetView ? 2.0 : 3.7), 0.08);
+          camera.lookAt(at.x, feetView ? 0.24 : 0.83, at.z);
+        } else {
+          camera.position.x = THREE.MathUtils.lerp(camera.position.x, followX, 0.05);
+          camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? 4.05 : atWindow ? 3.0 : 3.4, 0.05);
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.0 : 1.15, 0.05);
+          camera.lookAt(focusX, sleeping ? 0.55 : 0.95, sleeping ? -1.0 : 0);
+        }
 
         const manager = vrm.expressionManager;
         if (manager) {
