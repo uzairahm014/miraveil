@@ -74,6 +74,17 @@ export default function DownloadPage() {
         </p>
       </div>
 
+      <section className="panel mt-4 p-4" data-testid="update-check">
+        <p className="eyebrow">Desktop update check · test</p>
+        <p className="mt-2 text-[0.82rem] text-[#c9c9d8]">
+          Installed 0.2.0 → live manifest {data.version} → <span className="text-white">Version {data.version} is ready</span>.
+        </p>
+        <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">
+          The packaged app runs <code>desktop/update.js</code> on start and shows this text in a dialog with a link here.
+          This page shows the same comparison. The Electron dialog itself needs the installed 0.2.0 app.
+        </p>
+      </section>
+
       <div className="mt-8 grid gap-3 md:grid-cols-3">
         <section className="panel flex flex-col p-5" data-testid="download-windows">
           <div className="flex items-center gap-2">

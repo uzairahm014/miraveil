@@ -11,7 +11,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import tracksData from "@/data/music.json";
+import ThemeCanvas from "@/components/themes/ThemeCanvas";
+import { isSceneId, type SceneId } from "@/lib/scene-themes";
 
 /* ---------------------------------- theme --------------------------------- */
 
@@ -24,6 +27,8 @@ export type ThemeConfig = {
   wallpaper?: string | null;
   wallpaperKind?: "image" | "video" | null;
   opacity?: number;
+  scene?: string | null;
+  roomScene?: string | null;
 };
 
 export const THEME_PRESETS: ThemeConfig[] = [
@@ -64,6 +69,9 @@ function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeConfig>(THEME_PRESETS[0]);
   const [videoBroken, setVideoBroken] = useState(false);
   const themeTouched = useRef(false);
+  const pathname = usePathname();
+  const wanted = pathname?.startsWith("/ai/companion") ? theme.roomScene : theme.scene;
+  const activeScene: SceneId | null = isSceneId(wanted) ? wanted : null;
 
   useEffect(() => {
     setVideoBroken(false);
@@ -150,7 +158,8 @@ function ThemeProvider({ children }: { children: ReactNode }) {
   return (
     <ThemeContext.Provider value={value}>
       <div className="wallpaper-layer" aria-hidden>
-        {theme.wallpaper && theme.wallpaperKind === "video" && !videoBroken ? (
+        {activeScene ? <ThemeCanvas variant={activeScene} className="absolute inset-0 h-full w-full" /> : null}
+        {!activeScene && theme.wallpaper && theme.wallpaperKind === "video" && !videoBroken ? (
           <video
             key={theme.wallpaper}
             src={theme.wallpaper}

@@ -14,6 +14,7 @@ import WallpaperGrid from "@/components/wallpapers/WallpaperGrid";
 import WallpaperFilters from "@/components/wallpapers/WallpaperFilters";
 import UploadPanel from "@/components/wallpapers/UploadPanel";
 import PcThemeCta from "@/components/wallpapers/PcThemeCta";
+import ThemeGallery from "@/components/wallpapers/ThemeGallery";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +157,8 @@ export default async function WallpapersPage({ searchParams }: { searchParams: S
           </span>
         </div>
       </header>
+
+      <ThemeGallery signedIn={!!user} />
 
       <div className="mt-8">
         <Suspense fallback={<div className="skeleton h-10 w-full max-w-3xl" />}>

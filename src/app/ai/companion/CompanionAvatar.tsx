@@ -1,8 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { COMPANION_MODELS } from "@/lib/companion-models";
 import {
   addVrmModel,
   getActiveVrmId,
@@ -27,13 +29,8 @@ const VrmStage = dynamic(() => import("./VrmStage"), {
 
 type BuiltinModel = { id: string; name: string; url: string };
 
-// CC0 VRoid sample characters. The licence is recorded in public/models/LICENSE.md.
-const BUILTINS: BuiltinModel[] = [
-  { id: "builtin:vivi", name: "Vivi", url: "/models/Vivi.vrm" },
-  { id: "builtin:shibu", name: "Shibu", url: "/models/Sendagaya_Shibu.vrm" },
-  { id: "builtin:shino", name: "Shino", url: "/models/Sendagaya_Shino.vrm" },
-  { id: "builtin:vita", name: "Vita", url: "/models/Vita.vrm" },
-];
+// CC0 characters. The licence is recorded in public/models/LICENSE.md.
+const BUILTINS: BuiltinModel[] = COMPANION_MODELS.map((model) => ({ id: model.id, name: model.name, url: model.file }));
 
 const EXPRESSIONS: { id: VrmExpression; label: string }[] = [
   { id: "neutral", label: "Neutral" },
@@ -96,7 +93,8 @@ export default function CompanionAvatar({
     let cancelled = false;
     (async () => {
       try {
-        await refresh();
+        const wanted = new URLSearchParams(window.location.search).get("model");
+        await refresh(wanted ?? undefined);
         if (!cancelled) setAvatarMode("3d");
       } catch {
         if (!cancelled) setMessage("The local VRM library is not available in this browser. The built-in characters still work.");
@@ -289,6 +287,9 @@ export default function CompanionAvatar({
         <span>
           {BUILTINS.length} built-in characters · {models.length} imported
         </span>
+        <Link href="/ai/companion/library" className="inline-flex items-center gap-1 hover:text-white">
+          Library
+        </Link>
         <button type="button" className="inline-flex items-center gap-1 hover:text-white" onClick={() => input.current?.click()}>
           <Plus size={11} /> Add another
         </button>
