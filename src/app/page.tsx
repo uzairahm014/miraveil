@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -145,19 +146,17 @@ export default async function HomePage() {
           {/* Original brand art. It matches the neon city and avoids borrowed
               anime key art in the largest surface on the site. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <link rel="preload" as="image" href="/brand/hero-800.webp" fetchPriority="high" />
-          <picture>
-            <source srcSet="/brand/hero-800.webp 1x, /brand/hero-1600.webp 2x" type="image/webp" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/hero-800.webp"
-              alt=""
-              width={800}
-              height={432}
-              fetchPriority="high"
-              className="h-full w-full object-cover object-center"
-            />
-          </picture>
+          <Image
+            src="/brand/hero-800.webp"
+            alt=""
+            width={800}
+            height={432}
+            priority
+            sizes="(max-width: 640px) 100vw, 50vw"
+            placeholder="blur"
+            blurDataURL="data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAAAQBACdASoUAAsAPu1iqk4ppaQiMAgBMB2JQBOmUABpxRiVaB36TCqQAAD+9CIumHIxMSNPYWmJ9IhAqQtZrA2P47GMijC2tybJQxi2J0JbUcmdK7hPE7jKkkrVOsRL5eL0l/l2niktXl+5+mDQBeIAboAAAA=="
+            className="h-full w-full object-cover object-center"
+          />
           <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.82)_42%,rgba(5,5,10,0.18)_78%),linear-gradient(0deg,#05050a_2%,rgba(5,5,10,0.3)_48%,transparent_72%)] sm:bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.85)_38%,rgba(5,5,10,0.2)_75%),linear-gradient(0deg,#05050a_2%,transparent_45%)]" />
         </div>
 
