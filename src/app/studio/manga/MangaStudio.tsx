@@ -364,6 +364,9 @@ export default function MangaStudio({ initial, handle }: { initial: StudioSeries
                 <div>
                   <p className="eyebrow">Series details</p>
                   <p className="mt-1 text-[0.68rem] text-[#71728a]">by @{handle} · {active.published ? "published" : "draft"}</p>
+                  {!active.published && (
+                    <p className="mt-1 text-[0.68rem] text-[#fbbf24]">Only you can see this until you publish.</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {active.published ? (
