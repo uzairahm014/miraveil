@@ -1,5 +1,6 @@
-const { app, BrowserWindow, shell, Menu } = require("electron");
+const { app, BrowserWindow, shell, Menu, dialog } = require("electron");
 const path = require("node:path");
+const { checkForUpdate } = require("./update");
 
 const TARGET = process.env.MIRAVEIL_URL || "https://miraveil.vercel.app";
 
@@ -20,6 +21,30 @@ function offlinePage(message) {
     <p><a href="${TARGET}">Try again</a></p>
   </div></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+let updateChecked = false;
+
+async function promptForUpdate(win) {
+  if (updateChecked) return;
+  updateChecked = true;
+  try {
+    const update = await checkForUpdate({ currentVersion: app.getVersion(), baseUrl: TARGET });
+    if (!update) return;
+    const result = await dialog.showMessageBox(win, {
+      type: "info",
+      title: "Miraveil update",
+      message: `Version ${update.version} is ready`,
+      detail: "Open the download page to get the new build.",
+      buttons: ["Download", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (result.response === 0) await shell.openExternal(update.url);
+  } catch {
+    // An offline start or a bad version file must never block the app.
+  }
 }
 
 function createWindow() {
@@ -48,6 +73,7 @@ function createWindow() {
   win.webContents.on("did-fail-load", () => {
     win.loadURL(offlinePage(`The address ${TARGET} did not respond.`));
   });
+  win.webContents.on("did-finish-load", () => void promptForUpdate(win));
 }
 
 app.whenReady().then(() => {

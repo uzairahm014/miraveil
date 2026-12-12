@@ -9,6 +9,12 @@ const PUBLIC_PAGES = [
   { path: "", priority: 1, changeFrequency: "daily" as const },
   { path: "/anime", priority: 0.9, changeFrequency: "weekly" as const },
   { path: "/manga", priority: 0.9, changeFrequency: "weekly" as const },
+  { path: "/wallpapers", priority: 0.8, changeFrequency: "weekly" as const },
+  { path: "/community", priority: 0.7, changeFrequency: "daily" as const },
+  { path: "/about", priority: 0.5, changeFrequency: "monthly" as const },
+  { path: "/terms", priority: 0.3, changeFrequency: "monthly" as const },
+  { path: "/privacy", priority: 0.3, changeFrequency: "monthly" as const },
+  { path: "/download", priority: 0.7, changeFrequency: "weekly" as const },
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -21,15 +27,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   try {
-    const [anime, manga, episodes] = await Promise.all([
+    const [anime, manga] = await Promise.all([
       all<{ id: number }>("SELECT id FROM anime WHERE published = 1 ORDER BY popularity DESC, id"),
       all<{ id: number }>("SELECT id FROM manga WHERE published = 1 ORDER BY popularity DESC, id"),
-      all<{ anime_id: number; number: number }>(
-        `SELECT e.anime_id, e.number
-         FROM series_episodes e JOIN anime a ON a.id = e.anime_id
-         WHERE e.published = 1 AND a.published = 1
-         ORDER BY e.anime_id, e.number`,
-      ),
     ]);
 
     for (const item of anime) {
@@ -48,14 +48,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.5,
       });
     }
-    for (const episode of episodes) {
-      routes.push({
-        url: `${BASE}/anime/${episode.anime_id}/watch?ep=${episode.number}`,
-        lastModified: now,
-        changeFrequency: "weekly",
-        priority: 0.4,
-      });
-    }
+    // Watch pages are private. Only title pages go in the sitemap.
   } catch {
     /* The public pages are still valid before the catalogue exists. */
   }

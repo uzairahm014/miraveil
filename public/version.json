@@ -1,0 +1,14 @@
+{
+  "version": "0.2.1",
+  "released": "2026-12-12",
+  "notes": "Public browse pages, a download page and the desktop update prompt.",
+  "downloads": {
+    "windows": {
+      "name": "Windows 10 and 11",
+      "installer": { "file": "Miraveil Setup 0.2.1.exe", "size": 0, "sha256": "" },
+      "portable": { "file": "Miraveil 0.2.1.exe", "size": 0, "sha256": "" }
+    },
+    "macos": { "name": "macOS (Apple silicon)", "file": "Miraveil-0.2.1-arm64.dmg", "size": 0, "sha256": "" },
+    "ios": { "name": "iOS (unsigned IPA)", "file": "Miraveil-unsigned.ipa", "size": 0, "sha256": "" }
+  }
+}

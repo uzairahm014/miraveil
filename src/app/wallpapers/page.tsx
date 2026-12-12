@@ -21,6 +21,21 @@ export const metadata: Metadata = {
   title: "Wallpapers",
   description:
     "A cinematic wallpaper library: original stills, your own uploads and a 1,790-item live wallpaper index with real previews.",
+  alternates: { canonical: "/wallpapers" },
+  openGraph: {
+    title: "Wallpapers · Miraveil",
+    description: "Original stills, community uploads and a live wallpaper index with real previews.",
+    type: "website",
+    siteName: "Miraveil",
+    url: "/wallpapers",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Miraveil wallpapers" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Wallpapers · Miraveil",
+    description: "Original stills, community uploads and a live wallpaper index with real previews.",
+    images: ["/opengraph-image"],
+  },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

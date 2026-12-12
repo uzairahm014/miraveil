@@ -1,8 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { get } from "@/lib/db";
 
-/** Social crawlers fetch share cards without a session. Nothing else is public. */
+/** Social crawlers fetch share cards without a session. */
 const PUBLIC_OG = /^\/(?:anime|manga)\/\d+\/opengraph-image\/?$/;
+
+/** Pages a signed-out visitor and a search crawler may read. */
+const PUBLIC_PAGES = new Set([
+  "/",
+  "/anime",
+  "/manga",
+  "/wallpapers",
+  "/community",
+  "/about",
+  "/terms",
+  "/privacy",
+  "/download",
+]);
+const PUBLIC_TITLES = [/^\/anime\/\d+$/, /^\/manga\/\d+$/];
+
+function isPublicPage(pathname: string): boolean {
+  const clean = pathname.replace(/\/$/, "") || "/";
+  return PUBLIC_PAGES.has(clean) || PUBLIC_TITLES.some((pattern) => pattern.test(clean));
+}
 
 export const config = {
   // Only the auth pages, share cards and the matcher exceptions are public.
@@ -135,10 +154,9 @@ export async function proxy(request: NextRequest) {
     return user ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
   if (!user) {
-    // The owner wants every page behind the account gate, so the member counter
-    // only counts real accounts. Only /login, /signup and the share images stay
-    // open (the card must render for a crawler that has no session).
-    if (PUBLIC_OG.test(pathname)) return NextResponse.next();
+    // The browse and legal pages are public so Google can index them. The app
+    // (library, player, editor, messages, profile, admin) stays behind the gate.
+    if (PUBLIC_OG.test(pathname) || isPublicPage(pathname)) return NextResponse.next();
     const login = new URL("/login", request.url);
     login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);
