@@ -35,7 +35,10 @@ await page.waitForFunction(() => Boolean(window.__miraveilRoom), null, { timeout
 const before = await page.evaluate(() => window.__miraveilRoom);
 console.log("before", JSON.stringify(before));
 
-await page.setInputFiles('input[type="file"]', `${OUT}/Vita-half-scale.vrm`);
+const baselineOk = Math.abs(before.avatarHeight - 1.66) < 0.02;
+console.log("builtin baseline", baselineOk ? "PASS" : "FAIL");
+
+await page.setInputFiles('input[accept*=".vrm"]', `${OUT}/Vita-half-scale.vrm`);
 await page.waitForFunction(() => window.__miraveilRoom?.importedHeight < 1.2, null, { timeout: 60000 });
 await page.waitForTimeout(2500);
 const after = await page.evaluate(() => window.__miraveilRoom);
@@ -45,6 +48,7 @@ await page.screenshot({ path: `${OUT}/half-scale-import.png` });
 const heightLine = logs.find((line) => line.includes("avatar height"));
 console.log("console", heightLine ?? "(none)");
 const ok =
+  baselineOk &&
   after.importedHeight > 0.6 &&
   after.importedHeight < 1.0 &&
   Math.abs(after.avatarHeight - 1.66) < 0.05 &&

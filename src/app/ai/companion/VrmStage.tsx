@@ -1344,11 +1344,12 @@ export default function VrmStage({
         vrm.scene.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(vrm.scene);
         const size = box.getSize(new THREE.Vector3());
-        // Keep the height the file was authored at. Only normalise when the
-        // file is outside the human range, so a wrong-scale import is fixed
-        // and a correct one keeps its own proportions.
+        // Keep the height the file was authored at for the QA report, then
+        // normalise every avatar to 1.66 m. The room, the garments, the blush
+        // sprites and the blanket are all authored at that height, so a file
+        // with a wrong root scale still fits them.
         const authoredHeight = size.y;
-        if (size.y > 0.01 && (size.y < 1.55 || size.y > 1.75)) {
+        if (size.y > 0.01) {
           const scale = 1.66 / size.y;
           vrm.scene.scale.setScalar(scale);
           vrm.scene.updateMatrixWorld(true);
@@ -1402,14 +1403,13 @@ export default function VrmStage({
         vrmRef.current = vrm;
         // Report the height the file was authored at, before normalisation.
         vrm.scene.updateMatrixWorld(true);
-        const restHeight = authoredHeight;
         const avatarHeight = new THREE.Box3()
           .setFromObject(vrm.scene)
           .getSize(new THREE.Vector3()).y;
         const roomQa = {
           avatarHeight: Number(avatarHeight.toFixed(3)),
           avatarScale: Number(vrm.scene.scale.x.toFixed(3)),
-          importedHeight: Number(restHeight.toFixed(3)),
+          importedHeight: Number(authoredHeight.toFixed(3)),
           camera: {
             fov: camera.fov,
             position: CAMERA_POSITION.toArray(),
