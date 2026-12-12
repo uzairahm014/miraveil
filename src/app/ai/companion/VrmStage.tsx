@@ -1344,7 +1344,11 @@ export default function VrmStage({
         vrm.scene.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(vrm.scene);
         const size = box.getSize(new THREE.Vector3());
-        if (size.y > 0.01) {
+        // Keep the height the file was authored at. Only normalise when the
+        // file is outside the human range, so a wrong-scale import is fixed
+        // and a correct one keeps its own proportions.
+        const authoredHeight = size.y;
+        if (size.y > 0.01 && (size.y < 1.55 || size.y > 1.75)) {
           const scale = 1.66 / size.y;
           vrm.scene.scale.setScalar(scale);
           vrm.scene.updateMatrixWorld(true);
@@ -1396,18 +1400,9 @@ export default function VrmStage({
         });
         scene.add(vrm.scene);
         vrmRef.current = vrm;
-        // Check the imported height at runtime. VRM files are authored at
-        // different scales, and a wrong root scale is what put the camera
-        // inside the body. Normalise to 1.66 m only when it is outside the
-        // acceptable human range, and report the measured value.
+        // Report the height the file was authored at, before normalisation.
         vrm.scene.updateMatrixWorld(true);
-        const restHeight = new THREE.Box3()
-          .setFromObject(vrm.scene)
-          .getSize(new THREE.Vector3()).y;
-        if (restHeight > 0.05 && (restHeight < 1.55 || restHeight > 1.75)) {
-          vrm.scene.scale.multiplyScalar(1.66 / restHeight);
-          vrm.scene.updateMatrixWorld(true);
-        }
+        const restHeight = authoredHeight;
         const avatarHeight = new THREE.Box3()
           .setFromObject(vrm.scene)
           .getSize(new THREE.Vector3()).y;
