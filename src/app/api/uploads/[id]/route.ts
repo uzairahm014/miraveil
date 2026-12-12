@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
 import { readLocalUpload } from "@/lib/uploads";
 import { getUploadObject } from "@/lib/storage";
+import { getNodeUpload, isStorageNodeConfigured } from "@/lib/storage-node";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,28 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (!inThread) {
       // Keep a private file indistinguishable from a missing file.
       return NextResponse.json({ error: "File not found." }, { status: 404 });
+    }
+  }
+
+  if (row.storage_key && isStorageNodeConfigured()) {
+    try {
+      const upstream = await getNodeUpload(row.storage_key, request.headers.get("range"));
+      if (upstream.ok && upstream.body) {
+        const headers = new Headers({
+          "content-type": upstream.headers.get("content-type") ?? row.mime_type,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "accept-ranges": "bytes",
+          "content-disposition": "inline",
+        });
+        for (const name of ["content-length", "content-range"]) {
+          const value = upstream.headers.get(name);
+          if (value) headers.set(name, value);
+        }
+        return new NextResponse(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
+      }
+    } catch {
+      // The PC may be off. Fall through to the local or database copy.
     }
   }
 

@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { all, get, run, uid } from "./db";
 import { completeMultipart, createMultipart, isStorageConfigured, putMultipartPart, putUpload } from "./storage";
+import { completeNodeUpload, isStorageNodeConfigured, putNodePart, putNodeUpload } from "./storage-node";
 
 export type UploadKind = "image" | "audio" | "video" | "archive";
 
@@ -172,7 +174,11 @@ const MAX_CHUNKS = 50;
 // cannot reach this machine. Set UPLOAD_DIR to use a different SSD folder.
 const LOCAL_ROOT = (
   process.env.UPLOAD_DIR?.trim() ||
-  (process.env.NODE_ENV !== "production" ? path.join(process.cwd(), ".data", "uploads") : "")
+  (isStorageNodeConfigured()
+    ? path.join(os.tmpdir(), "miraveil-uploads")
+    : process.env.NODE_ENV !== "production"
+      ? path.join(process.cwd(), ".data", "uploads")
+      : "")
 ).trim();
 const LOCAL_UPLOADS = Boolean(LOCAL_ROOT);
 
@@ -266,7 +272,9 @@ export async function resolveFormFile(
   }
 
   const chunkBytes = Buffer.from(await chunk.arrayBuffer());
-  if (isStorageConfigured()) {
+  // The PC storage node wins when it is configured; the owner asked for the
+  // SSD copy to be the live store while it runs.
+  if (isStorageConfigured() && !isStorageNodeConfigured()) {
     if (chunkIndex === 0 && !sniff(chunkBytes, meta.ext)) {
       throw new UploadError("The file contents do not match its type.", 415);
     }
@@ -327,6 +335,46 @@ export async function resolveFormFile(
       visibility: "private",
     };
   }
+  if (isStorageNodeConfigured()) {
+    if (chunkIndex === 0 && !sniff(chunkBytes, meta.ext)) {
+      throw new UploadError("The file contents do not match its type.", 415);
+    }
+    const key = existing?.s3_key ?? `${ownerId}/${uploadId}.${meta.ext}`;
+    await putNodePart(key, chunkIndex, chunkBytes);
+    await run(
+      `INSERT INTO upload_chunks
+         (upload_id, owner_id, chunk_index, chunk_count, mime_type, file_name, total_bytes, created_at, data, s3_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (upload_id, chunk_index) DO UPDATE SET data = excluded.data`,
+      uploadId, ownerId, chunkIndex, expectedChunks, meta.mime, declaredName, expectedTotal,
+      new Date().toISOString(), Buffer.alloc(0), key,
+    );
+    if (chunkIndex < expectedChunks - 1) {
+      const state = await get<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM upload_chunks WHERE upload_id = ? AND owner_id = ?",
+        uploadId, ownerId,
+      );
+      return { pending: true, uploadId, received: Number(state?.c ?? 0), chunkCount: expectedChunks };
+    }
+    await completeNodeUpload(key, expectedChunks);
+    await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+    await run(
+      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes, storage_key)
+       VALUES (?, ?, ?, ?, ?, 'private', ?, ?, ?)`,
+      uploadId, ownerId, meta.kind, meta.mime, expectedTotal, new Date().toISOString(), Buffer.alloc(0), key,
+    );
+    return {
+      stored: true,
+      id: uploadId,
+      url: `/api/uploads/${uploadId}?kind=${meta.kind}&ext=${meta.ext}`,
+      mime: meta.mime,
+      kind: meta.kind,
+      bytes: expectedTotal,
+      storage: "local",
+      visibility: "private",
+    };
+  }
+
   if (LOCAL_UPLOADS) {
     const partPath = localChunkPath(uploadId, chunkIndex);
     await fs.mkdir(path.dirname(partPath), { recursive: true });
@@ -426,7 +474,7 @@ export async function storeFile(
   // side door around the visibility rules.
   let storage: "database" | "s3" | "local" = "database";
   let storageKey: string | null = null;
-  if (isStorageConfigured()) {
+  if (isStorageConfigured() && !isStorageNodeConfigured()) {
     try {
       await putUpload(buffer, key, mime);
       storage = "s3";
@@ -435,7 +483,19 @@ export async function storeFile(
       storage = "database";
     }
   }
-  if (storage === "database" && LOCAL_UPLOADS) {
+  if (storage === "database" && isStorageNodeConfigured()) {
+    try {
+      await putNodeUpload(buffer, key, mime);
+      storage = "local";
+      storageKey = key;
+    } catch {
+      storage = "database";
+      storageKey = null;
+    }
+  }
+  // Never park a node-mode upload in os.tmpdir(). A cold start would delete
+  // it while the row still pointed at it. Keep it in Postgres instead.
+  if (storage === "database" && LOCAL_UPLOADS && !isStorageNodeConfigured()) {
     try {
       const target = localFilePath(key);
       await fs.mkdir(path.dirname(target), { recursive: true });
@@ -470,6 +530,30 @@ export async function storeFile(
     storage,
     visibility: "private",
   };
+}
+
+/** Where uploads are stored right now, for the owner panel. */
+export type StorageMode = "s3" | "ssd" | "database";
+
+export async function storageStatus(): Promise<{
+  mode: StorageMode;
+  folder: string | null;
+  files: number;
+  bytes: number;
+}> {
+  const row = await get<{ c: number; b: number }>(
+    "SELECT COUNT(*) AS c, COALESCE(SUM(byte_size), 0) AS b FROM uploads WHERE storage_key IS NOT NULL",
+  );
+  const files = Number(row?.c ?? 0);
+  const bytes = Number(row?.b ?? 0);
+  if (isStorageNodeConfigured()) {
+    return { mode: "ssd", folder: process.env.MEDIA_NODE_ROOT ?? "This PC (storage node)", files, bytes };
+  }
+  if (isStorageConfigured()) {
+    return { mode: "s3", folder: process.env.S3_BUCKET ?? null, files, bytes };
+  }
+  if (LOCAL_UPLOADS) return { mode: "ssd", folder: LOCAL_ROOT, files, bytes };
+  return { mode: "database", folder: null, files, bytes };
 }
 
 /** Reads the upload id from a stored file URL. External URLs return null. */

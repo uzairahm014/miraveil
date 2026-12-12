@@ -4,9 +4,9 @@
 
 - Product name: **Miraveil** (development folder: `afterhour/`).
 - Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, PostgreSQL via `pg` (Neon in production).
-- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media uses Postgres by default and S3 when configured.
+- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media uses Postgres by default, the PC's SSD through the storage node, or S3.
 - Default local URL: <http://127.0.0.1:4310>
-- Live preview: <https://miraveil.vercel.app> (Postgres-backed accounts and counter; uploads are not durable there)
+- Live preview: <https://miraveil.vercel.app>. Uploads stay on the PC's SSD while the storage node runs; without it they fall back to Postgres or S3.
 - Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
 - Everything is free. A public counter tracks real members. The 800,000 switch remains an internal phase flag; no charge flow is enabled.
 
@@ -37,6 +37,22 @@ Environment variables (all optional for local use; see `.env.example`):
 | `CRON_SECRET` | Protects `/api/growth/tick` on a public deployment. |
 | `NEXT_PUBLIC_SITE_URL` | Absolute site URL for metadata and Lively exports. |
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Only for the future paid plan. Billing is not implemented as a charge flow in this build. |
+| `UPLOAD_DIR` | Folder on this PC for uploads when the app runs on the PC. Defaults to `.data/uploads` in development. |
+| `MEDIA_NODE_URL` | Address of the storage node, for example `http://127.0.0.1:4510`. Set it on Vercel to the tunnel address to store live uploads on this PC. |
+| `MEDIA_NODE_TOKEN` | Shared secret for the storage node. Use the same value on the node and the app. |
+| `MEDIA_NODE_ROOT` | Node-side SSD folder, for example `C:/MiraVeilMedia/uploads`. |
+
+## Store uploads on this PC's SSD
+
+The storage node writes every upload to a folder on this PC. The app keeps the access rules and streams the file back through the signed-in route, so the SSD is not a public file server.
+
+```bash
+MEDIA_NODE_TOKEN=make-a-long-secret MEDIA_NODE_ROOT=C:/MiraVeilMedia/uploads node scripts/storage-node.mjs
+# in another terminal, start the app with the same token:
+MEDIA_NODE_URL=http://127.0.0.1:4510 MEDIA_NODE_TOKEN=make-a-long-secret npm start
+```
+
+The owner panel at `/admin` shows the active store, the folder and the stored size. The live site can use this PC only while the node is reachable: run a tunnel such as Cloudflare Tunnel, then set `MEDIA_NODE_URL` and `MEDIA_NODE_TOKEN` in Vercel. The PC must stay on. Uploads still cap at 200 MB each.
 
 ## What is real
 

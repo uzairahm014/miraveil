@@ -4,6 +4,7 @@ import { jsonError } from "@/lib/community";
 import { rateLimit } from "@/lib/community";
 import { deleteLocalUpload, resolveFormFile, storeFile, uploadErrorMessage } from "@/lib/uploads";
 import { deleteUploadObject } from "@/lib/storage";
+import { deleteNodeUpload } from "@/lib/storage-node";
 import { get, run } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -24,6 +25,7 @@ export async function DELETE(request: Request) {
     await run("DELETE FROM uploads WHERE id = ? AND owner_id = ?", id, user.id);
     await deleteUploadObject(row?.storage_key ?? null);
     await deleteLocalUpload(row?.storage_key ?? null);
+    await deleteNodeUpload(row?.storage_key ?? null);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Unauthorized) return NextResponse.json({ error: "Sign in as the owner." }, { status: 401 });
