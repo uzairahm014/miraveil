@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ChevronLeft, ChevronRight, Clapperboard, Play, Sparkles } from "lucide-react";
@@ -167,7 +168,7 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
             </span>
           </div>
           <div className="scroll-row" style={{ gridAutoColumns: "150px" }}>
-            {continueWatching.map((item) => {
+            {continueWatching.map((item, index) => {
               const percent = Math.max(2, Math.min(100, Math.round((item.position / item.duration) * 100)));
               return (
                 <Link
@@ -178,8 +179,14 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
                 >
                   <div className="poster glow-ring">
                     {item.cover ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.cover} alt={item.title} loading="eager" />
+                      <Image
+                        src={item.cover}
+                        alt={item.title}
+                        width={300}
+                        height={450}
+                        sizes="150px"
+                        priority={index === 0}
+                      />
                     ) : (
                       <div className="grid h-full place-items-center text-xs text-[#61627a]">No poster</div>
                     )}
