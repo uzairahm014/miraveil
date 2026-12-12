@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Link2, MessageCircle, Share2 } from "lucide-react";
 
 type Props = {
@@ -13,8 +13,15 @@ type Props = {
 /** Share buttons with a copy fallback. Nothing opens without a user click. */
 export default function ShareRow({ path, title, text, compact = false }: Props) {
   const [copied, setCopied] = useState(false);
+  // The server has no window. Start from the configured site URL and let the
+  // browser correct it after mount, so server rendering never throws.
+  const [origin, setOrigin] = useState(process.env.NEXT_PUBLIC_SITE_URL ?? "");
 
-  const url = () => `${window.location.origin}${path}`;
+  useEffect(() => {
+    if (typeof window !== "undefined") setOrigin(window.location.origin);
+  }, []);
+
+  const url = () => `${origin}${path}`;
   const blurb = text ?? `${title} on Miraveil`;
 
   async function nativeShare() {
