@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { forbidden, redirect } from "next/navigation";
-import { ArrowLeft, BookOpen, Clapperboard, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, Clapperboard, Megaphone, ShieldCheck } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Link href="/admin" className="btn btn-sm">Overview</Link>
         <Link href="/admin/series" className="btn btn-sm"><Clapperboard size={13} /> Series</Link>
         <Link href="/admin/manga" className="btn btn-sm"><BookOpen size={13} /> Manga</Link>
+        <Link href="/admin/growth" className="btn btn-sm"><BarChart3 size={13} /> Growth</Link>
+        <Link href="/admin/marketing" className="btn btn-sm"><Megaphone size={13} /> Marketing</Link>
       </nav>
       <div className="mt-6">{children}</div>
     </div>

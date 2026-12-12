@@ -27,10 +27,16 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setError(null);
     try {
       const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      let ref = "";
+      try {
+        ref = window.localStorage.getItem("miraveil_ref") ?? "";
+      } catch {
+        ref = "";
+      }
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ref }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {

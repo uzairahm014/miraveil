@@ -23,6 +23,8 @@ export default function robots(): MetadataRoute.Robots {
         "/music",
         "/games",
         "/u/",
+        "/invite",
+        "/community/feedback",
         "/pricing",
         "/login",
         "/signup",

@@ -3,6 +3,7 @@ import { createSession, hashPassword, publicUser, type User } from "@/lib/auth";
 import { get, transaction, uid } from "@/lib/db";
 import { clientKey, rateLimit } from "@/lib/rate";
 import { advanceLaunchPhase } from "@/lib/growth";
+import { creditReferral } from "@/lib/growth-analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   const handle = String(body.handle ?? "").trim().toLowerCase().replace(/^@/, "");
   const displayName = String(body.displayName ?? "").trim();
   const password = String(body.password ?? "");
+  const referral = String(body.ref ?? "").trim().replace(/[^a-zA-Z0-9]/g, "").slice(0, 12);
 
   if (!EMAIL.test(email)) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   if (!HANDLE.test(handle)) {
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
       [uid("pt_"), id, "Starter balance for the room shop", id, startedAt],
     );
   });
+  if (referral) await creditReferral(id, referral).catch(() => false);
   await createSession(id, "member");
   await advanceLaunchPhase();
 

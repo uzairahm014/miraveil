@@ -22,6 +22,7 @@ import AnimeCard from "@/components/AnimeCard";
 import OriginalSeriesView from "@/components/anime/OriginalSeriesView";
 import { seriesEpisodes } from "@/lib/series-content";
 import CommentsGate from "@/components/CommentsGate";
+import ShareRow from "@/components/growth/ShareRow";
 
 export const dynamic = "force-dynamic";
 
@@ -124,8 +125,25 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
   const banner = detail?.banner || anime.banner || anime.cover;
   const description = detail?.description || anime.description || "No synopsis is available yet.";
 
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://miraveil.vercel.app").replace(/\/+$/, "");
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "TVSeries",
+    name: anime.title_english || anime.title,
+    alternateName: anime.title_english && anime.title !== anime.title_english ? anime.title : undefined,
+    description,
+    image: banner || anime.cover || undefined,
+    genre: anime.genres.length ? anime.genres : undefined,
+    url: `${siteBase}/anime/${id}`,
+    inLanguage: "ja",
+  };
+
   return (
     <article className="pb-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] overflow-hidden border-b border-white/[0.06]">
         <div className="absolute inset-0">
           {banner && (
@@ -176,6 +194,10 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                     {new Date(detail.nextEpisode.airingAt * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                   </span>
                 )}
+              </div>
+
+              <div className="mt-4">
+                <ShareRow path={`/anime/${id}`} title={anime.title_english || anime.title} compact />
               </div>
 
               <div className="mt-5">

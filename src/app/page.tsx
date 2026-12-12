@@ -26,6 +26,7 @@ import AnimeCard from "@/components/AnimeCard";
 import MemberCounter from "@/components/MemberCounter";
 import Rail from "@/components/Rail";
 import tracks from "@/data/music.json";
+import ShareRow from "@/components/growth/ShareRow";
 
 export const dynamic = "force-dynamic";
 
@@ -138,8 +139,27 @@ export default async function HomePage() {
     ).filter((item): item is { anime: Anime; ref: string; position: number; duration: number } => Boolean(item));
   }
 
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://miraveil.vercel.app").replace(/\/+$/, "");
+  const websiteSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Miraveil",
+    url: siteBase,
+    description:
+      "Miraveil is a night-side entertainment platform for anime, manga, editing, wallpapers, community, music and AI.",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${siteBase}/anime?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <div className="pb-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+      />
       {/* hero */}
       <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] min-h-[78vh] overflow-hidden border-b border-white/[0.06]">
         <div className="absolute inset-0">
@@ -190,6 +210,10 @@ export default async function HomePage() {
               <Link href="/wallpapers/live" className="btn btn-ghost btn-lg">
                 Live wallpapers <ArrowRight size={14} />
               </Link>
+            </div>
+
+            <div className="mt-4">
+              <ShareRow path="/" title="Miraveil — your world after dark" text="Anime, manga, an editor and a companion room. Come and look." compact />
             </div>
 
             <div className="mt-8 hidden gap-6 text-[0.7rem] text-[#8b8b9e] sm:flex">
@@ -542,6 +566,8 @@ export default async function HomePage() {
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/studio" className="hover:text-white">Creator Studio</Link>
+            <Link href="/invite" className="hover:text-white">Invite friends</Link>
+            <Link href="/community/feedback" className="hover:text-white">Feedback</Link>
             <Link href="/settings" className="hover:text-white">Settings</Link>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" className="hover:text-white">Metadata: AniList</a>
           </div>

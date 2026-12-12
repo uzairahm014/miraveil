@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { MessageSquarePlus } from "lucide-react";
 import { getSessionUser, publicUser } from "@/lib/auth";
 import { ensureTeamAccount } from "@/lib/community";
 import CommunityClient from "./CommunityClient";
@@ -33,11 +35,24 @@ export default async function CommunityPage({
   const params = await searchParams;
   await ensureTeamAccount();
   const user = await getSessionUser();
+  const discord = process.env.NEXT_PUBLIC_DISCORD_URL?.trim();
   return (
-    <CommunityClient
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Link href="/community/feedback" className="btn btn-sm">
+          <MessageSquarePlus size={13} /> Feedback, bugs and beta
+        </Link>
+        {discord ? (
+          <a href={discord} target="_blank" rel="noreferrer noopener" className="btn btn-sm">
+            Official Discord
+          </a>
+        ) : null}
+      </div>
+      <CommunityClient
       viewer={user ? publicUser(user) : null}
       focusPost={typeof params.post === "string" ? params.post.slice(0, 40) : null}
       initialTag={typeof params.tag === "string" ? params.tag.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) : ""}
-    />
+      />
+    </>
   );
 }

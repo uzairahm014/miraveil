@@ -628,3 +628,46 @@ CREATE TABLE IF NOT EXISTS blocks (
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, blocked_id)
 );
+
+-- Organic growth. Visits are stored without cookies or full IP addresses.
+-- The visitor value is a salted hash of IP, user agent and day.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code_idx ON users (referral_code);
+
+CREATE TABLE IF NOT EXISTS growth_visits (
+  id TEXT PRIMARY KEY,
+  day TEXT NOT NULL,
+  path TEXT NOT NULL,
+  referrer TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'direct',
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS growth_visits_unique ON growth_visits (visitor, path, day);
+CREATE INDEX IF NOT EXISTS growth_visits_day_idx ON growth_visits (day);
+CREATE INDEX IF NOT EXISTS growth_visits_path_idx ON growth_visits (path);
+
+CREATE TABLE IF NOT EXISTS growth_referrals (
+  id TEXT PRIMARY KEY,
+  referrer_id TEXT NOT NULL,
+  visitor TEXT NOT NULL,
+  landing TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS growth_referrals_unique ON growth_referrals (referrer_id, visitor);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback (created_at);

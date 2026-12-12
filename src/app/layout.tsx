@@ -5,6 +5,7 @@ import Providers from "@/components/Providers";
 import Shell from "@/components/Shell";
 import MiniPlayer from "@/components/MiniPlayer";
 import ViewportFit from "@/components/ViewportFit";
+import AnalyticsBeacon from "@/components/growth/AnalyticsBeacon";
 import { getSessionUser, publicUser } from "@/lib/auth";
 import { memberCount } from "@/lib/members";
 
@@ -81,6 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Shell user={user ? publicUser(user) : null} initialMembers={initialMembers} serverless={Boolean(process.env.VERCEL)}>
             {children}
           </Shell>
+          <AnalyticsBeacon />
           <MiniPlayer />
         </Providers>
       </body>
