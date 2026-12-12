@@ -119,6 +119,10 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const idleCount = useRef(0);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => () => {
+    if (restTimer.current) clearTimeout(restTimer.current);
+  }, []);
+
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(

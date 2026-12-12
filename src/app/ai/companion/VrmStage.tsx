@@ -581,7 +581,7 @@ export default function VrmStage({
       sleepBlanket.visible = false;
       // The blanket is authored as a flat slab above its own origin. Place it
       // over the body on the mattress, from the chest to the feet.
-      sleepBlanket.position.set(1.55, 0.36, -1.32);
+      sleepBlanket.position.set(1.55, 0.36, -1.18);
       sleepBlanket.scale.set(1.5, 1.5, 0.72);
       scene.add(sleepBlanket);
     });
@@ -1534,8 +1534,7 @@ export default function VrmStage({
     // The query hook is also used by the 390 px visual tests. It never changes
     // the normal page, but it lets a test hold one pose for a clean screenshot.
     const requestedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
-    // The Rest button holds the sleep pose in the bed for a short time.
-    const forcedMotion = requestedMotion ?? (sleeping ? "sleep" : null);
+    const forcedMotion = requestedMotion;
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     // QA proof view of the feet: a low, close camera so the shoes fill the shot.
@@ -1656,9 +1655,12 @@ export default function VrmStage({
           : greeting || reacting
             ? "wave"
             : timeMotion;
-        const walking = activeMotion === "walk";
         const sitting = activeMotion === "sit" || activeMotion === "eat";
         const sleeping = activeMotion === "sleep" || sleepingRef.current;
+        // Walk to the bed first, then lie down. The legs and arms swing while
+        // she crosses the room instead of sliding flat from where she stood.
+        const bedOnly = sleeping && Math.hypot(vrm.scene.position.x - 1.55, vrm.scene.position.z + 0.18) > 0.22;
+        const walking = activeMotion === "walk" || bedOnly;
         const eating = activeMotion === "eat";
         const phoning = activeMotion === "phone";
         const waving = activeMotion === "wave" || reacting;
@@ -1677,14 +1679,10 @@ export default function VrmStage({
             ? Math.max(blushRef.current, 0.22)
             : Math.max(blushRef.current, EXPRESSION_BLUSH[effectiveExpression]);
         // The fixed bed is always present. Her feet rest near its foot end, so
-        // the head lands on the pillow after the body turns flat.
-        // Hips sit near the foot half of the bed, so the head lands on the
-        // pillow at z = -1.68 after the body turns flat. The old z of -0.05
-        // left the whole body off the pillow end.
-        // The scene origin is at her feet, so the head lands at z - 1.66.
-        // z = -0.05 puts the head on the pillow at -1.71 and the feet at the
-        // foot end of the bed. The old -0.9 pushed the head and torso past the
-        // headboard, which left only the legs on the mattress.
+        // The scene origin is at her feet, so the head lands near z - 1.66.
+        // z = -0.18 puts the head on the pillow at -1.84 and the feet just
+        // inside the foot end of the bed. The old -0.9 pushed the head and
+        // torso past the headboard, which left only the legs on the mattress.
         const sleepX = 1.55;
         const sleepZ = -0.18;
         const moveTargetX = sleeping ? sleepX : baseX + step.x;
@@ -1700,6 +1698,14 @@ export default function VrmStage({
         const proofLift = feetView && sitting ? 0.27 : 0;
         vrm.scene.position.y = THREE.MathUtils.lerp(vrm.scene.position.y, baseY + bodyY + proofLift, 0.08);
         vrm.scene.rotation.x = THREE.MathUtils.lerp(vrm.scene.rotation.x, sleeping ? -Math.PI / 2 : 0, 0.06);
+        // Publish the live lying transform so a browser test can fail when the
+        // pose regresses instead of only taking a screenshot.
+        const roomQa = (window as unknown as { __miraveilRoom?: { lying?: boolean; bodyRotationX?: number; body?: number[] } }).__miraveilRoom;
+        if (roomQa) {
+          roomQa.lying = sleeping;
+          roomQa.bodyRotationX = Number(vrm.scene.rotation.x.toFixed(3));
+          roomQa.body = vrm.scene.position.toArray().map((value: number) => Number(value.toFixed(3)));
+        }
         const facing = frontView ? Math.PI : baseRotationY + userRotationY + (atWindow ? 0.55 : 0);
         vrm.scene.rotation.y = THREE.MathUtils.lerp(vrm.scene.rotation.y, facing, 0.055);
         garmentRoot.position.copy(vrm.scene.position);
