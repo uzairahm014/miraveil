@@ -84,7 +84,14 @@ async function main() {
     "/signup",
     "/does-not-exist",
   ]) {
-    const expected = route === "/does-not-exist" ? 404 : route === "/login" || route === "/signup" ? 307 : 200;
+    const expected =
+      route === "/does-not-exist"
+        ? 404
+        : route === "/login" || route === "/signup"
+          ? 307
+          : route === "/pricing"
+            ? 308
+            : 200;
     await check(route, route, expected);
   }
 
@@ -95,7 +102,9 @@ async function main() {
   await check("anime watch", `/anime/${animeId}/watch`);
 
   await check("search api", "/api/search?q=one", 200, { text: true });
-  await check("growth api", "/api/growth", 200, { text: true });
+  // The footer counter reads /api/members. /api/growth was never a route; the
+  // scheduled phase switch lives at /api/growth/tick.
+  await check("members api", "/api/members", 200, { text: true });
   await check("growth tick", "/api/growth/tick", 200, { text: true });
 
   await check("watchlist add", "/api/watchlist", 200, {
