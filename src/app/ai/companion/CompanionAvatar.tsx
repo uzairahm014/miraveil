@@ -56,6 +56,7 @@ export default function CompanionAvatar({
   compact = false,
   reactionSignal = 0,
   activitySignal = 0,
+  sleeping = false,
 }: {
   config: CompanionConfig;
   state: CompanionState;
@@ -63,6 +64,7 @@ export default function CompanionAvatar({
   compact?: boolean;
   reactionSignal?: number;
   activitySignal?: number;
+  sleeping?: boolean;
 }) {
   const [models, setModels] = useState<VrmMeta[]>([]);
   const [activeId, setActiveId] = useState<string>(BUILTINS[0].id);
@@ -201,6 +203,7 @@ export default function CompanionAvatar({
           roomItems={config.roomItems}
           reactionSignal={reactionSignal}
           activitySignal={activitySignal}
+          sleeping={sleeping}
           onError={handleVrmError}
           onMotionState={handleMotion}
           onTimeOfDay={setTimeOfDay}

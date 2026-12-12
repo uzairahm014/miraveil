@@ -114,8 +114,10 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [claimBusy, setClaimBusy] = useState(false);
   const [reactionSignal, setReactionSignal] = useState(0);
   const [activitySignal, setActivitySignal] = useState(0);
+  const [resting, setResting] = useState(false);
   const [reactionNote, setReactionNote] = useState<string | null>(null);
   const idleCount = useRef(0);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -262,6 +264,10 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     if (!companion) return;
     setBusyAction(which);
     setActivitySignal((value) => value + 1);
+    // Rest puts her in the bed for a while. Any other action gets her up.
+    if (restTimer.current) clearTimeout(restTimer.current);
+    setResting(which === "rest");
+    if (which === "rest") restTimer.current = setTimeout(() => setResting(false), 30_000);
     setError(null);
     try {
       const result = await jsonFetch<{ companion: ApiData["companion"]; message?: string }>("/api/ai/companion", {
@@ -549,6 +555,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
                 routine={companion.routine}
                 reactionSignal={reactionSignal}
                 activitySignal={activitySignal}
+                sleeping={resting}
               />
             ) : (
               <div

@@ -473,6 +473,7 @@ export default function VrmStage({
   roomItems,
   reactionSignal,
   activitySignal,
+  sleeping = false,
   onError,
   onMotionState,
   onTimeOfDay,
@@ -493,6 +494,7 @@ export default function VrmStage({
   roomItems?: RoomPlacement[];
   reactionSignal?: number;
   activitySignal?: number;
+  sleeping?: boolean;
   onError?: (message: string) => void;
   onMotionState?: (state: VrmMotion) => void;
   onTimeOfDay?: (time: TimeOfDay) => void;
@@ -512,6 +514,8 @@ export default function VrmStage({
   const roomItemsRef = useRef(roomItems);
   const reactionRef = useRef(reactionSignal ?? 0);
   const activityRef = useRef(activitySignal ?? 0);
+  const sleepingRef = useRef(sleeping);
+  sleepingRef.current = sleeping;
   const timeCallbackRef = useRef(onTimeOfDay);
   const shopFurnitureRef = useRef<THREE.Group | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -575,7 +579,10 @@ export default function VrmStage({
       if (disposed) return;
       sleepBlanket = gltf.scene;
       sleepBlanket.visible = false;
-      sleepBlanket.position.set(1.55, 0.55, -0.25);
+      // The blanket is authored as a flat slab above its own origin. Place it
+      // over the body on the mattress, from the chest to the feet.
+      sleepBlanket.position.set(1.55, 0.36, -1.32);
+      sleepBlanket.scale.set(1.5, 1.5, 0.72);
       scene.add(sleepBlanket);
     });
     const loadGarment = (key: string, url: string) => {
@@ -1527,10 +1534,8 @@ export default function VrmStage({
     // The query hook is also used by the 390 px visual tests. It never changes
     // the normal page, but it lets a test hold one pose for a clean screenshot.
     const requestedMotion = new URLSearchParams(window.location.search).get("motion") as VrmMotion | null;
-    // The old lying pose read as a shape over the mattress, so it is not
-    // shown. A sleep request falls back to the standing idle and breathing
-    // pose until a real bed pose with placed limbs exists.
-    const forcedMotion = requestedMotion === "sleep" ? "idle" : requestedMotion;
+    // The Rest button holds the sleep pose in the bed for a short time.
+    const forcedMotion = requestedMotion ?? (sleeping ? "sleep" : null);
     if (forcedMotion && MOTION_LABEL[forcedMotion]) motionState = forcedMotion;
     const frontView = new URLSearchParams(window.location.search).get("front") === "1";
     // QA proof view of the feet: a low, close camera so the shoes fill the shot.
@@ -1653,7 +1658,7 @@ export default function VrmStage({
             : timeMotion;
         const walking = activeMotion === "walk";
         const sitting = activeMotion === "sit" || activeMotion === "eat";
-        const sleeping = activeMotion === "sleep";
+        const sleeping = activeMotion === "sleep" || sleepingRef.current;
         const eating = activeMotion === "eat";
         const phoning = activeMotion === "phone";
         const waving = activeMotion === "wave" || reacting;
@@ -1676,13 +1681,19 @@ export default function VrmStage({
         // Hips sit near the foot half of the bed, so the head lands on the
         // pillow at z = -1.68 after the body turns flat. The old z of -0.05
         // left the whole body off the pillow end.
+        // The scene origin is at her feet, so the head lands at z - 1.66.
+        // z = -0.05 puts the head on the pillow at -1.71 and the feet at the
+        // foot end of the bed. The old -0.9 pushed the head and torso past the
+        // headboard, which left only the legs on the mattress.
         const sleepX = 1.55;
-        const sleepZ = -0.9;
+        const sleepZ = -0.18;
         const moveTargetX = sleeping ? sleepX : baseX + step.x;
         const moveTargetZ = sleeping ? sleepZ : baseZ + step.z;
         vrm.scene.position.x = THREE.MathUtils.lerp(vrm.scene.position.x, moveTargetX, walking ? 0.045 : 0.08);
         vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, moveTargetZ, walking ? 0.045 : 0.08);
-        const bodyY = sleeping ? 0.52 : sitting ? -0.48 : 0;
+        // The mattress top is 0.49 m. Her back sits on it when the body is
+        // flat, and the pillow lifts the head a little.
+        const bodyY = sleeping ? 0.62 : sitting ? -0.48 : 0;
         // QA sit proof: the seated pose puts the feet 0.27 m under the floor, so
         // their shoes are hidden. Lift the body for the shoe shot only. The live
         // pose is unchanged.
@@ -1928,6 +1939,16 @@ export default function VrmStage({
           hipsNode.rotation.z = hipsBase.z + Math.sin(now / 3300) * 0.014;
           hipsNode.position.x = Math.sin(now / 3300) * 0.004;
         }
+        // Lying on her back: bring the arms in to her sides. The A-pose rest
+        // angle leaves them spread out, which reads as a fall, not sleep.
+        if (sleeping && leftArmNode && leftArmBase) {
+          leftArmNode.rotation.x = THREE.MathUtils.lerp(leftArmNode.rotation.x, leftArmBase.x - 0.1, 0.08);
+          leftArmNode.rotation.z = THREE.MathUtils.lerp(leftArmNode.rotation.z, leftArmBase.z + 0.32, 0.08);
+        }
+        if (sleeping && rightArmNode && rightArmBase) {
+          rightArmNode.rotation.x = THREE.MathUtils.lerp(rightArmNode.rotation.x, rightArmBase.x - 0.1, 0.08);
+          rightArmNode.rotation.z = THREE.MathUtils.lerp(rightArmNode.rotation.z, rightArmBase.z - 0.32, 0.08);
+        }
 
         // Body state machine. Every target is blended into the current pose so
         // the character never snaps between standing, walking, sitting and lying.
@@ -2072,10 +2093,16 @@ export default function VrmStage({
           // The old 1.15 m camera at 3.4 m sat below chest height and the
           // sleeping pose moved the frame onto the bed, which put the body
           // across the lens. Keep the same framing for every pose.
-          camera.position.x = THREE.MathUtils.lerp(camera.position.x, focusX, 0.06);
-          camera.position.y = THREE.MathUtils.lerp(camera.position.y, CAMERA_POSITION.y, 0.08);
-          camera.position.z = THREE.MathUtils.lerp(camera.position.z, cameraZ, 0.06);
-          camera.lookAt(focusX, CAMERA_TARGET.y, focusZ);
+          // While she lies on the bed, move to the side of the bed and aim at
+          // the middle of the body. A camera at the foot end looked straight
+          // down the body and the blanket filled the frame.
+          // A portrait screen is narrow, so step further back to keep the whole
+          // bed in the frame.
+          const sleepDistance = camera.aspect < 0.9 ? 3.4 : 3.2;
+          camera.position.x = THREE.MathUtils.lerp(camera.position.x, sleeping ? focusX - sleepDistance : focusX, 0.06);
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, sleeping ? 2.1 : CAMERA_POSITION.y, 0.08);
+          camera.position.z = THREE.MathUtils.lerp(camera.position.z, sleeping ? focusZ - 0.83 : cameraZ, 0.06);
+          camera.lookAt(focusX, sleeping ? 0.45 : CAMERA_TARGET.y, sleeping ? focusZ - 0.83 : focusZ);
         }
 
         const manager = vrm.expressionManager;
