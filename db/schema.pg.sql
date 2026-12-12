@@ -379,7 +379,7 @@ CREATE TABLE IF NOT EXISTS manga_chapters (
   number INTEGER NOT NULL CHECK (number > 0),
   title TEXT NOT NULL,
   upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL,
-  archive_url TEXT NOT NULL,
+  archive_url TEXT,
   page_count INTEGER NOT NULL DEFAULT 0,
   pages TEXT NOT NULL DEFAULT '[]',
   summary TEXT,
