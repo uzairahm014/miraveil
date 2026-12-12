@@ -401,6 +401,7 @@ export default function Player({
       <video
         ref={videoRef}
         className="aspect-video w-full bg-black"
+        controls
         playsInline
         muted={muted}
         poster=""

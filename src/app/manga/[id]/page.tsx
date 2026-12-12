@@ -8,6 +8,7 @@ import { formatCount, mangaTitle, statusLabel } from "@/lib/manga";
 import { getManga, listManga } from "../queries";
 import { mangaChapters } from "@/lib/series-content";
 import MangaFollowButton from "@/components/manga/MangaFollowButton";
+import TitleComments from "@/components/TitleComments";
 
 export const dynamic = "force-dynamic";
 
@@ -357,6 +358,8 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
           </div>
         </section>
       )}
+
+      <TitleComments kind="manga" titleId={mangaId} signedIn={!!user} />
     </div>
   );
 }
