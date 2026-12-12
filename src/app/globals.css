@@ -700,3 +700,12 @@ input[type="range"]::-webkit-slider-thumb {
 /* Accessibility pass: shared muted text and touch targets. */
 .text-\[\#8b8b9e\], .text-\[\#a6a6b8\], .text-\[\#71728a\], .text-\[\#565769\], .text-\[\#4f5064\], .text-\[\#61627a\] { color: #c2c2d4 !important; }
 a, button, .chip, .btn { min-height: 44px; }
+
+/* Contrast: lift the low-contrast palette to >= 4.5:1 on the dark shell */
+[class*="text-[#5f6074]"],
+[class*="text-[#6f7083]"],
+[class*="text-[#717286]"],
+[class*="text-[#55566a]"],
+[class*="text-white/40"],
+[class*="text-white/50"],
+[class*="text-white/60"] { color: #c2c2d4 !important; }
