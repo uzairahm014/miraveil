@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { get } from "@/lib/db";
 
+/** Social crawlers fetch share cards without a session. Nothing else is public. */
+const PUBLIC_OG = /^\/(?:anime|manga)\/\d+\/opengraph-image\/?$/;
+
 export const config = {
   // The landing page, pricing redirect and account pages are public. API routes,
   // Next assets and brand files stay reachable so a signed-out visitor can sign
@@ -94,22 +97,6 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
   if (row.origin !== "anilist" && row.origin !== "catalogue") {
     if (Number(row.published) !== 1) {
       if (!(await canSeeUnpublished(request, row.owner_id))) return notFound(request);
-    } else {
-      // A community series whose cover is project art is public. A private
-      // upload cover still needs a signed-in viewer, so it cannot leak.
-      const publicCommunity =
-        kind === "manga" &&
-        row.origin === "community" &&
-        Boolean(row.cover) &&
-        !String(row.cover).startsWith("/api/uploads/");
-      if (!publicCommunity) {
-        const user = await sessionUser(request);
-        if (!user) {
-          const login = new URL("/login", request.url);
-          login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
-          return NextResponse.redirect(login);
-        }
-      }
     }
   }
 
@@ -149,7 +136,9 @@ export async function proxy(request: NextRequest) {
   }
   if (!user) {
     // The owner wants every page behind the account gate, so the member counter
-    // only counts real accounts. Only /login and /signup stay open (above).
+    // only counts real accounts. Only /login, /signup and the share images stay
+    // open (the card must render for a crawler that has no session).
+    if (PUBLIC_OG.test(pathname)) return NextResponse.next();
     const login = new URL("/login", request.url);
     login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);
