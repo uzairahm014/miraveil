@@ -54,6 +54,8 @@ MEDIA_NODE_URL=http://127.0.0.1:4510 MEDIA_NODE_TOKEN=make-a-long-secret npm sta
 
 The owner panel at `/admin` shows the active store, the folder and the stored size. The live site can use this PC only while the node is reachable: run a tunnel such as Cloudflare Tunnel, then set `MEDIA_NODE_URL` and `MEDIA_NODE_TOKEN` in Vercel. The PC must stay on. Uploads still cap at 200 MB each.
 
+`node scripts/storage-boot.mjs` keeps this working after a restart. It starts the node and a Cloudflare quick tunnel, then updates `MEDIA_NODE_URL` in Vercel and redeploys when the free tunnel address changes. The Windows Startup shortcut `miraveil-storage.cmd` runs it at logon. A free quick tunnel gets a new address after each restart, so each boot triggers one redeploy. For a stable address, enable Tailscale Funnel and set `MEDIA_NODE_URL` to the Funnel host once.
+
 ## What is real
 
 | Area | Status |

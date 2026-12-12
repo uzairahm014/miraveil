@@ -540,6 +540,7 @@ export async function storageStatus(): Promise<{
   folder: string | null;
   files: number;
   bytes: number;
+  online: boolean | null;
 }> {
   const row = await get<{ c: number; b: number }>(
     "SELECT COUNT(*) AS c, COALESCE(SUM(byte_size), 0) AS b FROM uploads WHERE storage_key IS NOT NULL",
@@ -547,13 +548,21 @@ export async function storageStatus(): Promise<{
   const files = Number(row?.c ?? 0);
   const bytes = Number(row?.b ?? 0);
   if (isStorageNodeConfigured()) {
-    return { mode: "ssd", folder: process.env.MEDIA_NODE_ROOT ?? "This PC (storage node)", files, bytes };
+    let online = false;
+    try {
+      const base = (process.env.MEDIA_NODE_URL ?? "").trim().replace(/\/+$/, "");
+      const response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) });
+      online = response.ok;
+    } catch {
+      online = false;
+    }
+    return { mode: "ssd", folder: process.env.MEDIA_NODE_ROOT ?? "This PC (storage node)", files, bytes, online };
   }
   if (isStorageConfigured()) {
-    return { mode: "s3", folder: process.env.S3_BUCKET ?? null, files, bytes };
+    return { mode: "s3", folder: process.env.S3_BUCKET ?? null, files, bytes, online: null };
   }
-  if (LOCAL_UPLOADS) return { mode: "ssd", folder: LOCAL_ROOT, files, bytes };
-  return { mode: "database", folder: null, files, bytes };
+  if (LOCAL_UPLOADS) return { mode: "ssd", folder: LOCAL_ROOT, files, bytes, online: null };
+  return { mode: "database", folder: null, files, bytes, online: null };
 }
 
 /** Reads the upload id from a stored file URL. External URLs return null. */

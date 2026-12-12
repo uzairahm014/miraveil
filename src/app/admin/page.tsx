@@ -45,10 +45,12 @@ export default async function AdminHomePage() {
         <p className="mt-1 text-[0.68rem] text-[#71728a]">
           {storage.files} stored files, {(storage.bytes / (1024 * 1024 * 1024)).toFixed(2)} GB
         </p>
-        <p className="mt-2 text-[0.68rem] text-[#61627a]">
-          {storage.mode === "ssd"
-            ? "The live site needs MEDIA_NODE_URL and a tunnel to this PC to store here."
-            : "Set UPLOAD_DIR or the storage node to keep files on the PC's SSD."}
+        <p className="mt-1 text-[0.68rem] text-[#71728a]">
+          {storage.online === true
+            ? "Node online. New uploads land on this PC."
+            : storage.online === false
+              ? "Node unreachable. New uploads use the fallback store."
+              : "Local folder. The live site needs MEDIA_NODE_URL and a tunnel."}
         </p>
       </div>
       <div className="panel p-5 sm:col-span-2">
