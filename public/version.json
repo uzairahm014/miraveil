@@ -5,10 +5,28 @@
   "downloads": {
     "windows": {
       "name": "Windows 10 and 11",
-      "installer": { "file": "Miraveil Setup 0.2.1.exe", "size": 0, "sha256": "" },
-      "portable": { "file": "Miraveil 0.2.1.exe", "size": 0, "sha256": "" }
+      "installer": {
+        "file": "Miraveil Setup 0.2.1.exe",
+        "size": 102058184,
+        "sha256": "6da0cc3382b48a4c80146667f4b32577eaeee603525b2cc88553419977895b58"
+      },
+      "portable": {
+        "file": "Miraveil 0.2.1.exe",
+        "size": 93958365,
+        "sha256": "61e0d499f0932bb772878d73116b1cca7accfda035c67089c646d27cecd3f51b"
+      }
     },
-    "macos": { "name": "macOS (Apple silicon)", "file": "Miraveil-0.2.1-arm64.dmg", "size": 0, "sha256": "" },
-    "ios": { "name": "iOS (unsigned IPA)", "file": "Miraveil-unsigned.ipa", "size": 0, "sha256": "" }
+    "macos": {
+      "name": "macOS (Apple silicon)",
+      "file": "Miraveil-0.2.1-arm64.dmg",
+      "size": 110991187,
+      "sha256": "e4beae16de86c9546fd8eda7de9ebbcf69e9685c53796edfe6d3d4884512a74e"
+    },
+    "ios": {
+      "name": "iOS (unsigned IPA)",
+      "file": "Miraveil-unsigned.ipa",
+      "size": 176670,
+      "sha256": "18df42a5cdf25f4d588051e3e69b8af584c4bb07bb773d7cca4dcd3316c3950c"
+    }
   }
 }
