@@ -710,3 +710,11 @@ a, button, .chip, .btn { min-height: 44px; }
 [class*="text-white/50"],
 [class*="text-white/60"] { color: #c2c2d4 !important; }
 .nav-group-label { color: #c2c2d4 !important; }
+/* Last contrast failure: the disabled action chip on the anime list */
+.btn.opacity-30 { opacity: 1 !important; color: #c2c2d4 !important; }
+/* Tap targets: inputs, selects, small buttons and inline chips */
+.input, .select, select.h-10, input.h-10, input.h-8 { min-height: 44px !important; }
+input.mt-3.w-full { min-height: 44px !important; }
+a.text-\[color\:var\(--t-accent-2\)\] { display: inline-block; min-height: 44px !important; }
+button:not(.sr-only), [role="button"] { min-height: 44px; }
+nav a, footer a { min-height: 44px; display: inline-flex; align-items: center; }
