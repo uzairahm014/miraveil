@@ -10,6 +10,7 @@ import Player from "@/components/Player";
 import ServerPlayer from "@/components/ServerPlayer";
 import EpisodeList from "@/components/anime/EpisodeList";
 import { seriesEpisodes } from "@/lib/series-content";
+import ShareRow from "@/components/growth/ShareRow";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,9 @@ export default async function WatchPage({
             <ArrowLeft size={13} /> {anime.title_english || anime.title}
           </Link>
           <span className="chip"><ShieldCheck size={11} /> Miraveil original · owner-supplied source</span>
+        </div>
+        <div className="mt-3">
+          <ShareRow path={`/anime/${animeId}`} title={anime.title_english || anime.title} compact />
         </div>
         <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div>
@@ -179,6 +183,9 @@ export default async function WatchPage({
           <ArrowLeft size={13} /> {anime.title_english || anime.title}
         </Link>
         <span className="chip"><ShieldCheck size={11} /> Official links only · no rehosting</span>
+      </div>
+      <div className="mt-3">
+        <ShareRow path={`/anime/${animeId}`} title={anime.title_english || anime.title} compact />
       </div>
 
       <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">

@@ -26,7 +26,7 @@ export default async function InvitePage() {
         <p className="eyebrow flex items-center gap-1.5"><Users size={11} /> Invite</p>
         <h1 className="display mt-2 text-[clamp(2rem,6vw,3.4rem)]">Bring a friend into the night.</h1>
         <p className="mt-2 max-w-2xl text-[0.82rem] leading-relaxed text-[#8b8b9e]">
-          Your link counts a visit once per browser. A sign-up is counted only after the new account is created. Self-visits and bots are not counted.
+          Your link counts a visit once per browser each month. A sign-up is credited after the new account is created. Miraveil does not verify email addresses yet, so a throwaway account can still count. Self-visits and bots are not counted.
         </p>
       </header>
 
@@ -37,7 +37,7 @@ export default async function InvitePage() {
         </div>
         <div className="panel p-4">
           <p className="display text-3xl">{summary.signups}</p>
-          <p className="text-[0.72rem] text-[#8b8b9e]">Verified sign-ups</p>
+          <p className="text-[0.72rem] text-[#8b8b9e]">Credited sign-ups</p>
         </div>
         <div className="panel p-4">
           <p className="display text-3xl">{summary.code}</p>

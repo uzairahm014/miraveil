@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { all, get, run, setMeta, getMeta, uid } from "./db";
+import { all, get, run, uid } from "./db";
 
 /**
  * Free, first-party growth tracking.
@@ -17,14 +17,19 @@ export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://miraveil.vercel.app").replace(/\/+$/, "");
 }
 
+function hostOf(raw: string): string {
+  if (!raw) return "";
+  const value = raw.trim();
+  try {
+    return new URL(value).hostname.replace(/^www\./, "").toLowerCase().slice(0, 120);
+  } catch {
+    return value.replace(/^www\./, "").split("/")[0].split(":")[0].toLowerCase().slice(0, 120);
+  }
+}
+
 export function classifySource(raw: string): string {
   if (!raw) return "direct";
-  let host = "";
-  try {
-    host = new URL(raw).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    return "other";
-  }
+  const host = hostOf(raw);
   if (!host) return "direct";
   if (/(^|\.)(google|bing|duckduckgo|yahoo|ecosia|brave)\./.test(host) || host === "search.brave.com") return "search";
   if (/(^|\.)(tiktok|instagram|reddit|x|twitter|youtube|youtu|discord|facebook|threads|pinterest|tumblr)\./.test(host)) {
@@ -34,13 +39,13 @@ export function classifySource(raw: string): string {
   return "referral";
 }
 
-export function visitorHash(request: Request, day: string): string {
+export function visitorHash(request: Request, bucket: string): string {
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||
     "local";
   const ua = request.headers.get("user-agent") ?? "unknown";
-  return crypto.createHash("sha256").update(`${SECRET}|${day}|${ip}|${ua}`).digest("hex").slice(0, 24);
+  return crypto.createHash("sha256").update(`${SECRET}|${bucket}|${ip}|${ua}`).digest("hex").slice(0, 24);
 }
 
 export function todayUtc(): string {
@@ -60,10 +65,13 @@ export type VisitInput = {
 
 export async function recordVisit(request: Request, input: VisitInput): Promise<{ stored: boolean; referral: boolean }> {
   const day = todayUtc();
-  const visitor = visitorHash(request, day);
+  // The hash is stable for one calendar month, so a week or a month counts
+  // real people once. It rotates every month and cannot be reversed.
+  const visitor = visitorHash(request, day.slice(0, 7));
   const path = input.path.split("?")[0].slice(0, 180) || "/";
   if (path.startsWith("/api/") || path.startsWith("/admin")) return { stored: false, referral: false };
-  const referrer = input.referrer.slice(0, 240);
+  // Store only the referrer hostname. Search queries and paths stay private.
+  const referrer = hostOf(input.referrer);
   const source = classifySource(referrer);
 
   await run(
@@ -168,13 +176,14 @@ export type GrowthSummary = {
   referrals: { handle: string; display_name: string; code: string; visits: number; signups: number }[];
   feedback: { id: string; kind: string; subject: string; body: string; created_at: string; handle: string | null }[];
   referralTotal: number;
+  returning: number;
 };
 
 export async function growthSummary(): Promise<GrowthSummary> {
   const today = todayUtc();
   const week = daysAgo(7);
   const month = daysAgo(30);
-  const [todayRow, weekRow, monthRow, signupsToday, signupsWeek, signupsMonth, sources, pages, referrals, feedback, referralTotal] =
+  const [todayRow, weekRow, monthRow, signupsToday, signupsWeek, signupsMonth, sources, pages, referrals, feedback, referralTotal, returning] =
     await Promise.all([
       get<{ c: number }>("SELECT COUNT(DISTINCT visitor) AS c FROM growth_visits WHERE day = ?", today),
       get<{ c: number }>("SELECT COUNT(DISTINCT visitor) AS c FROM growth_visits WHERE day >= ?", week),
@@ -205,6 +214,12 @@ export async function growthSummary(): Promise<GrowthSummary> {
          ORDER BY f.created_at DESC LIMIT 12`,
       ),
       get<{ c: number }>("SELECT COUNT(*) AS c FROM growth_referrals"),
+      get<{ c: number }>(
+        `SELECT COUNT(*) AS c FROM (
+           SELECT visitor FROM growth_visits WHERE day >= ? GROUP BY visitor HAVING COUNT(DISTINCT day) > 1
+         ) AS repeated`,
+        month,
+      ),
     ]);
 
   return {
@@ -219,13 +234,6 @@ export async function growthSummary(): Promise<GrowthSummary> {
     referrals,
     feedback,
     referralTotal: Number(referralTotal?.c ?? 0),
+    returning: Number(returning?.c ?? 0),
   };
-}
-
-/** A small persisted counter that survives cold starts. */
-export async function bumpCounter(key: string): Promise<number> {
-  const current = Number((await getMeta(key)) ?? "0");
-  const next = Number.isFinite(current) ? current + 1 : 1;
-  await setMeta(key, String(next));
-  return next;
 }

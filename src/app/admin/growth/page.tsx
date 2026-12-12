@@ -18,6 +18,7 @@ function Card({ label, value, note }: { label: string; value: number; note?: str
 export default async function GrowthDeskPage() {
   await requireOwner();
   const data = await growthSummary();
+  const conversion = data.month > 0 ? Math.round((data.signupsMonth / data.month) * 1000) / 10 : 0;
 
   return (
     <div className="grid gap-4">
@@ -38,6 +39,8 @@ export default async function GrowthDeskPage() {
         <Card label="Sign-ups today" value={data.signupsToday} />
         <Card label="Sign-ups this week" value={data.signupsWeek} />
         <Card label="Sign-ups this month" value={data.signupsMonth} />
+        <Card label="Returning visitors (30 days)" value={data.returning} />
+        <Card label="Visit-to-sign-up rate" value={conversion} note="per cent of monthly visitors" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

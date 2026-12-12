@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 
 const KINDS = [
@@ -11,6 +12,7 @@ const KINDS = [
 ];
 
 export default function FeedbackForm() {
+  const router = useRouter();
   const [kind, setKind] = useState("feedback");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -37,6 +39,7 @@ export default function FeedbackForm() {
       setMessage("Sent. The owner can read it in the growth desk.");
       setSubject("");
       setBody("");
+      router.refresh();
     } catch {
       setError("Network error. Try again.");
     } finally {

@@ -34,6 +34,10 @@ const SECTIONS = [
     body: "Miraveil uses one HTTP-only session cookie to keep you signed in. It does not use advertising cookies or third-party tracking scripts.",
   },
   {
+    title: "Visit counts",
+    body: "Public pages count a view with a salted one-way hash of the network address and browser string. The hash changes every month. The full address is not stored, the hash cannot be reversed and it is not used to follow you across other sites. Only the referring site's hostname is kept, never the full address or a search query. Your browser's Do Not Track setting stops the count. A referral link is remembered in your browser so a later sign-up can be credited once.",
+  },
+  {
     title: "Third parties",
     body: "Anime and manga details come from AniList. The site is hosted on Vercel and the database is hosted by the database provider in the deployment settings. Official provider links open the provider's own site, which has its own privacy policy.",
   },

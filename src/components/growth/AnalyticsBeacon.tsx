@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { isPublicPage } from "@/lib/public-paths";
 
 const REF_KEY = "miraveil_ref";
 
@@ -13,7 +14,8 @@ export default function AnalyticsBeacon() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.navigator.doNotTrack === "1" || (window as { doNotTrack?: string }).doNotTrack === "1") return;
-    if (pathname.startsWith("/admin") || pathname.startsWith("/api")) return;
+    // Only public, indexable pages are counted. Private app pages are not.
+    if (!isPublicPage(pathname)) return;
     if (sent.current === pathname) return;
     sent.current = pathname;
 

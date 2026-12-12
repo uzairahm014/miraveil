@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireUser, Unauthorized } from "@/lib/auth";
 import { all, run, uid } from "@/lib/db";
 import { clientKey, rateLimit } from "@/lib/rate";
 
@@ -8,7 +8,11 @@ export const dynamic = "force-dynamic";
 const KINDS = ["feedback", "feature", "bug", "beta"] as const;
 
 export async function GET() {
-  const user = await requireUser();
+  const user = await requireUser().catch((error) => {
+    if (error instanceof Unauthorized) return null;
+    throw error;
+  });
+  if (!user) return NextResponse.json({ error: "Sign in to see your messages." }, { status: 401 });
   const rows = await all<{ id: string; kind: string; subject: string; body: string; status: string; created_at: string }>(
     "SELECT id, kind, subject, body, status, created_at FROM feedback WHERE user_id = ? ORDER BY created_at DESC LIMIT 10",
     user.id,
@@ -17,7 +21,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await requireUser();
+  const user = await requireUser().catch((error) => {
+    if (error instanceof Unauthorized) return null;
+    throw error;
+  });
+  if (!user) return NextResponse.json({ error: "Sign in to send feedback." }, { status: 401 });
   const limit = rateLimit(clientKey(request, "feedback"), 8, 60 * 60 * 1000);
   if (!limit.ok) return NextResponse.json({ error: "You sent a lot already. Try again later." }, { status: 429 });
 
