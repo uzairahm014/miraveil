@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -43,7 +44,7 @@ import {
   type Personality,
   type Routine,
 } from "./types";
-import CompanionAvatar from "./CompanionAvatar";
+const CompanionAvatar = dynamic(() => import("./CompanionAvatar"), { ssr: false, loading: () => <div className="aspect-[4/5] rounded-[20px] border border-white/[0.08] bg-[#080910]" /> });
 import { ROOM_ITEMS } from "@/lib/companionCatalog";
 
 // Kept outside the component so React's development remount does not swallow
