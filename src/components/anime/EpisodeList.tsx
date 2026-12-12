@@ -65,7 +65,7 @@ export default function EpisodeList({
           const saved = progress[`${animeId}:${episode.index}`];
           return (
             <div key={`${episode.index}-${episode.url}`} className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] p-2 transition-colors hover:border-white/15">
-              <Link href={`/anime/${animeId}/watch?ep=${episode.index}`} className="group relative block h-12 w-20 shrink-0 overflow-hidden rounded-lg bg-black">
+              <Link href={`/anime/${animeId}/watch?ep=${episode.index}`} aria-label={`Play episode ${episode.index} of this anime`} className="group relative block h-12 w-20 shrink-0 overflow-hidden rounded-lg bg-black">
                 {episode.thumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={episode.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover opacity-80" />
