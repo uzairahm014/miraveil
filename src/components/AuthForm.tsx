@@ -48,7 +48,31 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[72vh] w-full max-w-md flex-col justify-center py-8">
+    <div className="mx-auto grid min-h-screen w-full max-w-6xl items-center gap-8 px-4 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
+      <div className="relative hidden min-h-[640px] overflow-hidden rounded-[28px] border border-white/10 lg:block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/auth-hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#05050a] via-[#05050a]/25 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-8">
+          <p className="eyebrow">After dark</p>
+          <h2 className="display mt-2 text-4xl leading-tight">
+            Your world.
+            <br />
+            After dark.
+          </h2>
+          <p className="mt-3 max-w-xs text-[0.82rem] leading-relaxed text-white/60">
+            Anime, manga, the editor, the city and your companion. One account opens all of it.
+          </p>
+        </div>
+      </div>
+
+      <div className="w-full max-w-md justify-self-center">
+        <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/10 lg:hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/auth-hero.jpg" alt="" className="h-44 w-full object-cover object-top" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#05050a] to-transparent" />
+        </div>
+
       <div className="mb-7 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/mark.svg" alt="" className="mx-auto h-14 w-14" />
@@ -72,6 +96,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 <UserRound size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
                 <input
                   className="input pl-9"
+                  style={{ paddingLeft: "2.25rem" }}
                   value={form.displayName}
                   onChange={(e) => set("displayName", e.target.value)}
                   placeholder="Rin"
@@ -86,6 +111,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 <AtSign size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
                 <input
                   className="input pl-9"
+                  style={{ paddingLeft: "2.25rem" }}
                   value={form.handle}
                   onChange={(e) => set("handle", e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
                   placeholder="rin_afterdark"
@@ -104,6 +130,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             <input
               type="email"
               className="input pl-9"
+              style={{ paddingLeft: "2.25rem" }}
               value={form.email}
               onChange={(e) => set("email", e.target.value)}
               placeholder="you@example.com"
@@ -120,6 +147,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             <input
               type="password"
               className="input pl-9"
+              style={{ paddingLeft: "2.25rem" }}
               value={form.password}
               onChange={(e) => set("password", e.target.value)}
               placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
@@ -158,6 +186,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <p className="mt-4 text-center text-[0.66rem] leading-relaxed text-[#61627a]">
         Sessions are HTTP-only cookies. Passwords use scrypt hashing. Miraveil never stores a password in plain text.
       </p>
+      </div>
     </div>
   );
 }

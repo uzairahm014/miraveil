@@ -82,6 +82,12 @@ export default function Shell({
     </div>
   );
 
+  // The account gate sends every signed-out visitor here. Keep the first page
+  // clean: no rail, no topbar, no footer, just the sign-in scene.
+  if (pathname === "/login" || pathname === "/signup") {
+    return <main className="min-h-screen w-full">{children}</main>;
+  }
+
   return (
     <>
       <div className="app-frame">

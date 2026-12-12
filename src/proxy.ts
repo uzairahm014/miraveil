@@ -148,17 +148,11 @@ export async function proxy(request: NextRequest) {
     return user ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
   if (!user) {
-    // The landing page and the public catalogue/detail pages are readable
-    // signed out. The content gate below still returns a real 404 for drafts.
-    const cleanPath = pathname.replace(/\/$/, "");
-    const publicContent =
-      /^\/(anime|manga)(\/\d+)?$/.test(cleanPath) ||
-      /^\/(anime|manga)(\/\d+)?\/opengraph-image$/.test(cleanPath);
-    if (pathname !== "/" && !publicContent) {
-      const login = new URL("/login", request.url);
-      login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
-      return NextResponse.redirect(login);
-    }
+    // The owner wants every page behind the account gate, so the member counter
+    // only counts real accounts. Only /login and /signup stay open (above).
+    const login = new URL("/login", request.url);
+    login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(login);
   }
 
   if (pathname.startsWith("/admin")) {
