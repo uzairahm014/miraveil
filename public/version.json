@@ -6,12 +6,12 @@
     "windows": {
       "name": "Windows 10 and 11",
       "installer": {
-        "file": "Miraveil Setup 0.2.1.exe",
+        "file": "Miraveil.Setup.0.2.1.exe",
         "size": 102058184,
         "sha256": "6da0cc3382b48a4c80146667f4b32577eaeee603525b2cc88553419977895b58"
       },
       "portable": {
-        "file": "Miraveil 0.2.1.exe",
+        "file": "Miraveil.0.2.1.exe",
         "size": 93958365,
         "sha256": "61e0d499f0932bb772878d73116b1cca7accfda035c67089c646d27cecd3f51b"
       }
