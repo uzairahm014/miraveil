@@ -105,6 +105,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   const [talking, setTalking] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const [roomOpen, setRoomOpen] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
   const messageInput = useRef<HTMLInputElement>(null);
   const [idleAsk, setIdleAsk] = useState<string | null>(null);
@@ -540,13 +541,28 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <div className="relative">
-            <CompanionAvatar
-              config={companion.config}
-              state={companion.state}
-              routine={companion.routine}
-              reactionSignal={reactionSignal}
-              activitySignal={activitySignal}
-            />
+            {roomOpen ? (
+              <CompanionAvatar
+                config={companion.config}
+                state={companion.state}
+                routine={companion.routine}
+                reactionSignal={reactionSignal}
+                activitySignal={activitySignal}
+              />
+            ) : (
+              <div
+                data-testid="room-placeholder"
+                className="grid aspect-[4/5] place-items-center rounded-[20px] border border-white/[0.08] bg-[#080910] p-6 text-center"
+              >
+                <div>
+                  <p className="display text-xl">The room is ready.</p>
+                  <p className="mt-2 text-[0.8rem] text-[#c2c2d4]">Load the 3D character when you want to see her.</p>
+                  <button type="button" className="btn btn-primary mt-4" onClick={() => setRoomOpen(true)}>
+                    Open the room
+                  </button>
+                </div>
+              </div>
+            )}
             {reactionNote && (
               <p
                 data-testid="companion-reaction"
