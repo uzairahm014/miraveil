@@ -14,13 +14,11 @@ const nextConfig: NextConfig = {
   // the server function traces so Vercel bundles the routes into few functions
   // and stays inside the Hobby 12-function limit.
   outputFileTracingExcludes: {
+    // public/clips, public/music, public/wallpapers and public/brand stay in the
+    // trace because the ZIP and share-image routes read those files at runtime.
     "/**": [
       "public/models/**",
       "public/game/**",
-      "public/clips/**",
-      "public/music/**",
-      "public/wallpapers/**",
-      "public/brand/**",
       "desktop/**",
       "ios/**",
       "game/**",
@@ -30,7 +28,6 @@ const nextConfig: NextConfig = {
       "qa-editor/**",
       "qa-uploads/**",
       "src/animevault/**",
-      "data/cache/**",
       "*.zip",
     ],
   },
