@@ -73,7 +73,73 @@ type PostRow = {
   likes: number;
 };
 
+function isDatabaseUnavailable(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  return /DATABASE_URL is not set|connection refused|connection terminated|could not connect|timeout expired|server closed the connection/i.test(message)
+    || /^(08000|08001|08003|08006|28P01|57P01|ECONNREFUSED|ENOTFOUND|ETIMEDOUT)$/.test(code);
+}
+
+function DatabaseUnavailableHome() {
+  return (
+    <div className="pb-12">
+      <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] min-h-[72vh] overflow-hidden border-b border-white/[0.06]">
+        <div className="absolute inset-0">
+          <Image
+            src="/brand/hero-800.webp"
+            alt=""
+            width={800}
+            height={432}
+            priority
+            sizes="100vw"
+            className="h-full w-full object-cover object-center opacity-70"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.86)_45%,rgba(5,5,10,0.38)),linear-gradient(0deg,#05050a_2%,transparent_70%)]" />
+        </div>
+        <div className="relative mx-auto flex min-h-[72vh] max-w-[1560px] flex-col justify-center px-[clamp(1rem,3vw,2.5rem)] py-16">
+          <p className="eyebrow">Miraveil · local preview</p>
+          <h1 className="display mt-5 max-w-3xl text-[clamp(3rem,8vw,6.5rem)] leading-[0.9]">
+            Your world <span className="serif block text-gradient">after dark.</span>
+          </h1>
+          <p className="mt-6 max-w-2xl text-sm leading-relaxed text-[#c5c5d2]">
+            The frontend is running, but its PostgreSQL database is unavailable. Connect `DATABASE_URL` to load the live catalogue, accounts, saves and community data. Nothing here is filled with sample member counts.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-2.5">
+            <Link href="/login?next=%2Fgames%2Fnightfall" className="btn btn-primary btn-lg">
+              <Gamepad2 size={16} /> Sign in to open Nightfall
+            </Link>
+            <Link href="/about" className="btn btn-lg">About Miraveil <ArrowRight size={14} /></Link>
+          </div>
+          <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-2">
+            <div className="panel p-4">
+              <p className="eyebrow">Game already in the site</p>
+              <p className="mt-2 text-sm font-medium">Nightfall · Kisetsu Ward</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The existing Three.js game is at `/games/nightfall` and is kept intact. The game route requires an account.</p>
+            </div>
+            <div className="panel p-4">
+              <p className="eyebrow">Aetherveil · visual direction</p>
+              <p className="mt-2 text-sm font-medium">Supplied concept art</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The supplied Aetherveil art is included as a reference gallery on the Games page; it is not represented as playable-game footage.</p>
+            </div>
+          </div>
+          <p className="mt-5 text-[0.68rem] text-[#747589]">Setup: copy `.env.example` to `.env.local`, set a PostgreSQL `DATABASE_URL`, then run `npm run db:seed`.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default async function HomePage() {
+  try {
+    return await HomePageWithDatabase();
+  } catch (error) {
+    if (!isDatabaseUnavailable(error)) throw error;
+    console.error("Rendering the local preview because the database is unavailable.", error);
+    return <DatabaseUnavailableHome />;
+  }
+}
+
+async function HomePageWithDatabase() {
   const [user, initialMembers] = await Promise.all([getSessionUser(), memberCount()]);
   const publicOnly = !user;
   const animeScope = publicOnly ? " AND origin = 'anilist'" : "";
@@ -537,7 +603,7 @@ export default async function HomePage() {
       {/* capability strip */}
       <section className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { icon: BookOpen, title: "Manga", body: `${counts.manga} titles from AniList, plus a real CBZ reader for files you own.`, href: "/manga" },
+          { icon: BookOpen, title: "Manga", body: "Search AniList manga metadata, read CBZ/ZIP files you own, or publish creator-made chapters.", href: "/manga" },
           { icon: Sparkles, title: "AI Studio", body: "Connect Ollama or any OpenAI-compatible model. Image generation with safe mode.", href: "/ai" },
           { icon: Download, title: "Downloads", body: "Batch ZIP for original assets and your files. Official links for everything else.", href: "/downloads" },
           { icon: Sparkles, title: "Creator Studio", body: "Make manga, cut video, upload wallpapers and publish to the community.", href: "/studio" },

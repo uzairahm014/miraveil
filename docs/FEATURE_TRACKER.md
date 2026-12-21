@@ -9,13 +9,14 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | Navigation | 18 sections, global search | Complete and tested | Every route in the smoke suite returned 200 (the intentional 404 returns 404) |
 | Anime catalogue | Trending, airing, films, genres, year, season, status, format, sort, pagination | Complete and tested | 140 AniList titles seeded |
 | Anime detail | Characters, Japanese cast, related, recommendations, official links | Complete and tested | Live AniList fetch + disk cache + fallback to local data |
-| Anime playback | Official links, local-file player, HLS, subtitles, speed, PiP, skip, resume | Complete and tested live | MP4, HLS, subtitles, quality, resume and fullscreen passed the 76-check live suite |
+| Anime playback | Official links, local-file player, HLS, subtitles, speed, PiP, skip, resume | Implemented; language selection and HLS recovery updated | Local/HLS audio choices require explicit track metadata; SUB also requires English subtitles. Pasted HLS manifests are limited to HTTPS `.m3u8` URLs (or same-site HTTP during local development); retry uses hls.js recovery. Cross-origin sources still need working CORS. Official-provider playback remains on provider sites. |
+| Watch together | Shared playback for invited viewers | Implemented; database/network path not end-to-end tested here | Host-synchronized play, pause and seek for published owner supplied episodes only; signed-in invite link, maximum 16 viewers, 12-hour room. External licensed-provider pages cannot be controlled by MiraVeil. |
 | Anime streams | Licensed provider architecture and health handling | In progress | Official links only; no embeddable licensed API was available |
 | Personal anime | Lists, scores, favourites, history, progress, continue watching | Complete and tested at API level | API smoke test passed; UI reads the same rows |
 | Downloads | Batch ZIP for originals, user files, clips, music | Complete and tested | Valid ZIP verified in the final smoke (about 1.9 MB, `PK` header) |
 | Anime episode downloads | Batch episodes/movies | Blocked | Not authorised; links point to provider offline options |
-| Manga | Catalogue, filters, details, official links | Complete and tested at SQL level | 96 titles |
-| Manga reader | CBZ/ZIP, vertical/single/double, RTL/LTR, zoom, progress | Complete and tested live | Uploaded chapters, bookmarks and progress passed; CBR/PDF clearly unsupported |
+| Manga | Live AniList metadata search, filters, detail pages and official links | Implemented and tested live | AniList supplies searchable metadata and publisher links, not manga page files; community originals appear separately |
+| Manga reader and creator studio | CBZ/ZIP, images, vertical/single/double, RTL/LTR, zoom, progress, bookmarks, uploads and publishing | Complete and tested live | Two-page local CBZ persistence and creator upload/publish/two-member chapter reading passed; CBR/PDF are not supported |
 | Editor | Multi-track timeline, trim/split/ripple, keyframes, effects, presets, export | Complete and tested live | 720p, 1080p, 1440p and 4K presets tested; 8K gated honestly |
 | Editor | Optical flow / Twixtor-style frame generation | In progress | Speed curves + frame blending are real; true optical flow is not implemented and is labelled as such |
 | Clips | Original transition/overlay library, preview, download | Implemented, not fully tested | 8 real generated MP4s; download path tested via ZIP |
@@ -24,7 +25,7 @@ Status words: **Complete and tested**, **Implemented, not fully tested**, **In p
 | Themes | Home-screen theme editor, custom colours, own image/video upload, live wallpapers as themes | Complete and tested | Live wallpaper applied and played (HTTP 206), `POST /api/theme` 200 and persisted after reload; JPEG upload 200 and saved |
 | PC themes | Windows wallpaper + accent pack | Implemented, not fully tested | Real PowerShell + ZIP export; not executed on Windows here |
 | Community | Posts, likes, comments, follows, saves, reports, blocks | Implemented, partially tested live | Feed, likes, comments and follows tested; groups/attachments not fully exercised |
-| Messages | DMs, groups, polling, typing, receipts, attachments | Implemented, partially tested live | DMs, attachments, calls and notifications tested; groups/read receipts not fully exercised |
+| Messages | DMs, groups, polling, typing, receipts, attachments, one-to-one calls | Implemented, partially tested live | DMs, attachments, one-to-one voice/video calls and notifications tested previously; groups/read receipts not fully exercised. TURN settings are optional for networks that block direct connections. |
 | Rewards | Points ledger, daily caps, achievements, anti-farming | Implemented, not fully tested | Server-side only; no fake engagement |
 | Music | 5 original tracks, persistent player, playlists, queue | Implemented, not fully tested | MP3 files generated; playback not browser-tested |
 | AI Studio | OpenAI-compatible connections, encrypted keys, health, streaming, agents | Implemented, not fully tested | Needs the user's model endpoint; no fake answers |

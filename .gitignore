@@ -32,3 +32,6 @@ qa-companion/*.vrm
 # qa-editor output
 qa-editor/*.mp4
 qa-editor/*.png
+
+# Local Freebuff project link
+.freebuff/

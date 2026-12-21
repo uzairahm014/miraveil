@@ -38,6 +38,9 @@ const GENRES = (value: unknown) =>
     .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, 8);
+// Reserve a distinct range so live AniList metadata IDs can never collide with
+// IDs used for creator-owned manga that is not part of the AniList catalogue.
+const COMMUNITY_ID_BASE = 2_000_000_000;
 
 // Studio pages normally come from /api/uploads. Project art under /wallpapers
 // and /brand is already public, so a creator can use it without a private
@@ -153,8 +156,11 @@ export async function createStudioManga(
   if (cover && !isStudioImageUrl(cover)) {
     throw new StudioError("Upload a cover image first.");
   }
-  const next = await get<{ id: number }>("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM manga");
-  const id = Number(next?.id ?? 1);
+  const next = await get<{ id: number }>(
+    "SELECT COALESCE(MAX(id), ?) + 1 AS id FROM manga WHERE origin = 'community'",
+    COMMUNITY_ID_BASE - 1,
+  );
+  const id = Number(next?.id ?? COMMUNITY_ID_BASE);
   await run(
     `INSERT INTO manga
       (id, title, title_english, description, cover, banner, colour, genres, score, popularity, chapters, volumes, status, format, year, site_url, origin, owner_id, published)

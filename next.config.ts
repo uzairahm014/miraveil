@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   experimental: {
     authInterrupts: true,
   },
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "@electric-sql/pglite"],
   outputFileTracingIncludes: {
     "/**": ["./db/schema.pg.sql"],
   },

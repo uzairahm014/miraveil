@@ -1,6 +1,25 @@
 # Build status
 
-Build date: 2026-12-09. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, npm 11.20.0. Database: Neon Postgres.
+## Supplied archive update — 2026-12-12
+
+- `npm ci`: passed; 118 packages installed, 0 reported vulnerabilities.
+- `npm run typecheck`: passed after the follow-up changes, with no TypeScript errors.
+- `npm run build`: passed with exit code 0. Next.js compiled, type-checked and generated the route manifest. With no `DATABASE_URL`, dynamic routes log that database-backed content is unavailable; the public home page renders a setup screen instead of a server error.
+- The `/games` hub now includes the supplied Aetherveil key art as a labeled reference gallery and keeps its existing Play Now link to `/games/nightfall`.
+- The root shell tolerates an unavailable database without inventing member totals, and `/api/members` returns a structured 503 response.
+- The owner-supplied episode player tries each configured source at most once after a fatal media error, preserves the playback position when possible, and reports when it switches sources.
+- The anime player exposes SUB/DUB controls only when source metadata supports those labels. Playback against a real multilingual HLS source was not exercised in this pass.
+- A real Edge browser rendered the local homepage. HTTP checks returned 200 for `/`, `/about` and `/login`, 503 for `/api/members`, and 307 to sign-in for `/games` and `/games/nightfall`.
+- Nightfall remains the playable web game at `/games/nightfall`. Its actual WebGL gameplay could not be opened in this local run because this workspace has no database/session. The supplied archive has no Unity or Unreal project. Unity Web Build Support is installed, but the Unity Hub's `MIRAVEEIL` project entry points to a path that does not exist; no Aetherveil Unity build was produced.
+
+Build date: 2026-12-12. Environment: Windows 11, Node 26.13.0, Next.js 16.5.1, npm 11.20.0. Database: not configured in this extracted workspace; production uses Neon Postgres.
+
+## HLS player follow-up — 2026-12-13
+
+- Pasted HLS manifest URLs are validated before loading: HTTPS `.m3u8` only, with same-site HTTP allowed for local development. Invalid input now shows an in-player message.
+- HLS retry now calls `startLoad()` for network failures, `recoverMediaError()` for decoder failures, and recreates the player after other fatal HLS errors.
+- `npm run typecheck`: passed after the player changes. A licensed anime stream was not available for end-to-end playback verification; user-owned HLS URLs still depend on the host allowing browser CORS requests.
+- `npm run build`: passed after the player changes. Chromium also parsed the hls.js documentation sample manifest and began playback (5 quality levels); this checks the HLS library/runtime only, not an anime provider.
 
 | Check | Result |
 | --- | --- |

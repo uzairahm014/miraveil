@@ -3,8 +3,8 @@
 **Your world after dark.** A night-side entertainment platform: anime catalogue and player, manga library, professional browser editor, wallpaper and live-wallpaper libraries, community, messages, original music, a playable 3D game and an AI workspace.
 
 - Product name: **Miraveil** (development folder: `afterhour/`).
-- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, PostgreSQL via `pg` (Neon in production).
-- Data: accounts, sessions, posts, messages, watch progress, the member counter and the 800k switch live in the hosted Postgres database, so they survive Vercel cold starts. Uploaded media uses Postgres by default, the PC's SSD through the storage node, or S3.
+- Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, embedded PostgreSQL through PGlite for local Windows use, and PostgreSQL through `pg` for hosted deployments.
+- Data: local Windows accounts and app data persist in the embedded database on the SSD. Hosted deployments use their own PostgreSQL connection. Uploaded media can use local disk, this PC's SSD storage node, or S3.
 - Default local URL: <http://127.0.0.1:4310>
 - Live preview: <https://miraveil.vercel.app>. Uploads stay on the PC's SSD while the storage node runs; without it they fall back to Postgres or S3.
 - Release downloads: <https://github.com/uzairahm014/miraveil/releases/tag/v0.1.0>
@@ -13,25 +13,17 @@
 ## Quick start
 
 ```bash
-cd afterhour
 npm install
-# Set DATABASE_URL in .env.local to a Postgres database (Neon free tier works):
-#   DATABASE_URL=postgresql://...
-npm run db:seed           # applies db/schema.pg.sql and loads db/catalogue.json
-                          # (includes 1,794 live wallpapers and 4 original stills)
-npm run music             # original MP3s
-node scripts/make-clips.mjs
-npm run build
-npm start
+npm run dev
 ```
 
-Open <http://127.0.0.1:4310>. Register an account to test lists, progress, uploads, community and messages. The AI Studio needs your own model endpoint. Image generation uses Pollinations and needs a network connection. `npm run db:migrate` applies the schema without seeding; `npm run db:export` refreshes the committed catalogue snapshot.
+Open <http://127.0.0.1:4310>. The schema and local database initialize automatically on the first request. The app is login-first: a signed-out visitor goes to `/login` and must sign in or join with email before the app opens, so the member counter only counts real accounts. Set `MIRAVEIL_PUBLIC_BROWSE=1` to allow guest browsing instead. Run `npm run db:seed:local` once to load the 140 anime, 96 manga and 1,794 live-wallpaper catalogue rows into the local database. Register an account to use lists, progress, uploads, community, manga publishing and messages. AniList supplies live anime and manga metadata; manga pages are files you own or pages uploaded by creators. The AI Studio needs your own model endpoint. Image generation uses Pollinations and needs a network connection. Hosted deployments need `DATABASE_URL` and `npm run db:migrate`.
 
-Environment variables (all optional for local use; see `.env.example`):
+Environment variables (see `.env.example`). `DATABASE_URL` is required for hosted deployments and optional for local Windows runs.
 
 | Name | Purpose |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string. Required for the app, migrations and seeds. Neon supplies this in production. |
+| `DATABASE_URL` | Hosted PostgreSQL connection string. Local Windows runs use the embedded database when this is empty. |
 | `DATABASE_URL_UNPOOLED` | Optional direct (non-pooled) URL for migrations. |
 | `AFTERHOUR_SECRET` | Key used to encrypt AI endpoint API keys at rest. |
 | `CRON_SECRET` | Protects `/api/growth/tick` on a public deployment. |
@@ -52,7 +44,7 @@ MEDIA_NODE_TOKEN=make-a-long-secret MEDIA_NODE_ROOT=C:/MiraVeilMedia/uploads nod
 MEDIA_NODE_URL=http://127.0.0.1:4510 MEDIA_NODE_TOKEN=make-a-long-secret npm start
 ```
 
-The owner panel at `/admin` shows the active store, the folder and the stored size. The live site can use this PC only while the node is reachable: run a tunnel such as Cloudflare Tunnel, then set `MEDIA_NODE_URL` and `MEDIA_NODE_TOKEN` in Vercel. The PC must stay on. Uploads still cap at 200 MB each.
+The owner panel at `/admin` shows the active store, the folder and the stored size. The live site can use this PC only while the node is reachable: run a private tunnel such as Cloudflare Tunnel, then set `MEDIA_NODE_URL` and `MEDIA_NODE_TOKEN` in Vercel. The PC must stay on. Owner episode videos support resumable uploads up to 30 GB when an SSD node or S3-compatible bucket is configured; without durable media storage, the server keeps its 200 MB fallback limit. Other user uploads remain capped at 200 MB.
 
 `node scripts/storage-boot.mjs` keeps this working after a restart. It starts the node and a Cloudflare quick tunnel, then updates `MEDIA_NODE_URL` in Vercel and redeploys when the free tunnel address changes. The Windows Startup shortcut `miraveil-storage.cmd` runs it at logon. A free quick tunnel gets a new address after each restart, so each boot triggers one redeploy. For a stable address, enable Tailscale Funnel and set `MEDIA_NODE_URL` to the Funnel host once.
 
@@ -64,9 +56,9 @@ The owner panel at `/admin` shows the active store, the folder and the stored si
 | Anime catalogue (140 real AniList titles), filters, pagination | Complete and tested |
 | Anime detail: characters, cast, related, recommendations, official links | Complete and tested; live AniList request with disk cache and fallback |
 | Player: local files, HLS, subtitles, speed, PiP, fullscreen, resume, skip, keyboard | Implemented and tested live: MP4, HLS, subtitles, quality, resume and fullscreen |
-| Anime streaming | Official provider links only. Miraveil does not host, proxy or download episodes. |
-| Manga catalogue (96 titles) and CBZ/ZIP reader | Implemented and tested live with uploaded chapters. CBR and PDF are not supported. |
-| Editor: multi-track timeline, keyframes, effects, presets, export | Implemented and tested live: 720p, 1080p, 1440p and 4K presets; 8K is gated honestly |
+| Anime streaming | AniList catalogue metadata, official provider links, and admin-published episodes from media the site has rights to distribute. Uploaded MP4/WebM/MOV and authorized HLS play in the site player; episode pages support VTT/SRT subtitles and a separate dub audio track. The admin publishes the catalog once; viewers do not have to upload files. |
+| Manga catalogue and reader | Live AniList metadata search and detail pages, owner-supplied CBZ/ZIP reader, and creator-published page chapters. Upload and two-member reading flow tested. CBR and PDF are not supported. |
+| Editor: multi-track timeline, keyframes, effects, presets, AI Edit, export | Implemented: guest projects persist in that browser; signed-in projects persist on the account. AI Edit applies prompt-directed changes to existing visual clips when a model is connected in AI Studio. Tested live: 720p, 1080p, 1440p and 4K presets; 8K is gated honestly |
 | Wallpapers: 1,790 live records, 4 original stills, uploads, likes | Complete and tested at the API and SQL level; visual layout checked in preview |
 | Theme editor, own image/video uploads, live wallpapers as themes, PC PowerShell pack | Tested: upload 200, live video 206 and playing, theme persisted after reload. The Windows PowerShell pack was generated but not run on this machine* |
 | Community: posts, comments, likes, follows, profiles, DMs, notifications, points | Feed, likes, comments, follows and persistence tested live; group chat, attachments and moderation flows are not fully exercised |
@@ -93,7 +85,7 @@ Miraveil links to licensed anime providers. It does not redistribute anime episo
 
 ## Documentation
 
-`docs/PROJECT_MASTER_PLAN.md`, `docs/PROJECT_ARCHITECTURE.md`, `docs/ARCHITECTURE.md`, `docs/API_DOCUMENTATION.md`, `docs/FEATURE_TRACKER.md`, `docs/BUILD_STATUS.md`, `docs/KNOWN_ISSUES.md`, `docs/TEST_REPORT.md`, `docs/BRAND.md`, `docs/EDITOR.md`, `docs/GAME.md`, `docs/WALLPAPERS.md`, `docs/COMMUNITY.md`, `docs/MANGA.md`, `docs/CLIPS_MUSIC.md`, `docs/AI.md`, `docs/AI_SETUP.md`, `docs/GITHUB_ACTIONS.md`, `docs/BLENDER_PIPELINE.md`, `docs/UNREAL_SETUP.md`, `docs/SEO.md`, `INSTALLATION.md`, `DEVELOPMENT.md`.
+`docs/PROJECT_MASTER_PLAN.md`, `docs/PROJECT_ARCHITECTURE.md`, `docs/ARCHITECTURE.md`, `docs/API_DOCUMENTATION.md`, `docs/FEATURE_TRACKER.md`, `docs/BUILD_STATUS.md`, `docs/KNOWN_ISSUES.md`, `docs/TEST_REPORT.md`, `docs/BRAND.md`, `docs/EDITOR.md`, `docs/MEDIA_HOSTING.md`, `docs/GAME.md`, `docs/AETHERVEIL_VISUAL_DIRECTION.md`, `docs/WALLPAPERS.md`, `docs/COMMUNITY.md`, `docs/MANGA.md`, `docs/CLIPS_MUSIC.md`, `docs/AI.md`, `docs/AI_SETUP.md`, `docs/GITHUB_ACTIONS.md`, `docs/BLENDER_PIPELINE.md`, `docs/UNREAL_SETUP.md`, `docs/SEO.md`, `INSTALLATION.md`, `DEVELOPMENT.md`.
 
 ## Search
 
@@ -101,4 +93,4 @@ Miraveil links to licensed anime providers. It does not redistribute anime episo
 
 ## Known limits
 
-- SUB/DUB: the buttons always show. Without a dub audio source, DUB says "No dub for this title yet."
+- SUB/DUB: admin-published videos can include VTT/SRT subtitles and a separate dub audio file. Track choice is available in the player for supported browser codecs. Official-provider audio choices stay on the provider's own player. Catalog metadata and official links do not supply full episode files.

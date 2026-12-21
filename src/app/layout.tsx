@@ -68,7 +68,16 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [user, initialMembers] = await Promise.all([getSessionUser(), memberCount()]);
+  const [user, initialMembers] = await Promise.all([
+    getSessionUser().catch((error) => {
+      console.error("Session lookup failed while rendering the app shell", error);
+      return null;
+    }),
+    memberCount().catch((error) => {
+      console.error("Member count unavailable while rendering the app shell", error);
+      return null;
+    }),
+  ]);
   return (
     <html lang="en" className={`${inter.variable} ${sora.variable} ${instrument.variable}`} suppressHydrationWarning>
       <body>

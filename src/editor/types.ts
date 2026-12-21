@@ -3,7 +3,7 @@
 export type ClipKind = "video" | "image" | "audio" | "text" | "sticker";
 export type TrackKind = "video" | "image" | "overlay" | "text" | "audio" | "music";
 export type Easing = "linear" | "easeIn" | "easeOut" | "easeInOut" | "bezier";
-export type TransitionType = "fade" | "dissolve" | "slide";
+export type TransitionType = "fade" | "dissolve" | "slide" | "zoom" | "wipe" | "flash";
 export type ClipTransition = { type: TransitionType; duration: number };
 
 export type KeyframeProperty =

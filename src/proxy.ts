@@ -92,7 +92,9 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
       : "SELECT origin, published, owner_id FROM manga WHERE id = ?",
     id,
   );
-  if (!row) return notFound(request);
+  // AniList titles can be resolved live even when the local catalogue has not
+  // been seeded. Detail pages validate those IDs against AniList themselves.
+  if (!row) return null;
   // AniList-sourced catalogue rows are public. Only owner-made originals and
   // community uploads need the published check below.
   if (row.origin !== "anilist" && row.origin !== "catalogue") {
@@ -122,9 +124,9 @@ async function contentGate(request: NextRequest): Promise<Response | null> {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // The auth pages are the only pages a signed-out visitor can open. A
-  // signed-in visitor who opens one goes back to the room. This is the first
-  // gate; /admin adds its owner check below.
+  // Signed-out visitors can browse public pages and use browser-local editor
+  // projects. A signed-in visitor who opens an auth page goes back to the room.
+  // This is the first gate; /admin adds its owner check below.
   let user: { id: string; role: string } | undefined;
   try {
     user = await sessionUser(request);
@@ -136,9 +138,11 @@ export async function proxy(request: NextRequest) {
     return user ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
   if (!user) {
-    // The browse and legal pages are public so Google can index them. The app
-    // (library, player, editor, messages, profile, admin) stays behind the gate.
-    if (PUBLIC_OG.test(pathname) || isPublicPage(pathname)) return NextResponse.next();
+    // Login-first: a visitor must sign in or join before the app opens, so the
+    // member counter only counts real accounts. Share cards stay public for
+    // social crawlers. Set MIRAVEIL_PUBLIC_BROWSE=1 to allow guest browsing.
+    const allowGuest = process.env.MIRAVEIL_PUBLIC_BROWSE === "1";
+    if (PUBLIC_OG.test(pathname) || (allowGuest && isPublicPage(pathname))) return NextResponse.next();
     const login = new URL("/login", request.url);
     login.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);

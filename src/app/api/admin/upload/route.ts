@@ -36,17 +36,18 @@ export async function DELETE(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await requireOwner();
-    if (!rateLimit(`admin-upload:${user.id}`, 120, 10 * 60 * 1000)) {
+    if (!rateLimit(`admin-upload:${user.id}`, 15_000, 24 * 60 * 60 * 1000)) {
       return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
     }
     const form = await request.formData().catch(() => null);
     if (!form) return NextResponse.json({ error: "Expected a multipart form." }, { status: 400 });
-    const resolved = await resolveFormFile(form, user.id, ["image", "video", "archive"]);
+    const allowed = ["image", "audio", "video", "archive", "subtitle"] as const;
+    const resolved = await resolveFormFile(form, user.id, [...allowed]);
     if ("pending" in resolved) {
       return NextResponse.json(resolved, { status: 202, headers: { "cache-control": "no-store" } });
     }
     if ("stored" in resolved) return Response.json(resolved, { status: 201, headers: { "cache-control": "no-store" } });
-    const saved = await storeFile(resolved, user.id, ["image", "video", "archive"]);
+    const saved = await storeFile(resolved, user.id, [...allowed]);
     return NextResponse.json(saved, { status: 201, headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof Unauthorized) {

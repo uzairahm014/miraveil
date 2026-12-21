@@ -7,7 +7,7 @@ const ROOT = process.cwd();
 const DIST = path.join(ROOT, "dist");
 fs.mkdirSync(DIST, { recursive: true });
 
-const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "downloads", "uploads", "cache", ".vercel"]);
+const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "downloads", "uploads", "cache", ".vercel", ".data"]);
 const SKIP_FILES = new Set(["install.log", "server.log", "SHA256SUMS.txt"]);
 const files = {};
 const skipped = [];
@@ -25,6 +25,7 @@ function walk(dir) {
     }
     if (SKIP_FILES.has(entry.name)) continue;
     if (entry.name.startsWith(".env") && entry.name !== ".env.example") continue;
+    if (entry.name.endsWith(".tsbuildinfo")) continue;
     if (rel.startsWith("data/") && /\.db($|-)/.test(entry.name)) continue;
     if (rel.startsWith("data/cache/")) continue;
     if (rel.startsWith(".cloud-attachments/")) continue;

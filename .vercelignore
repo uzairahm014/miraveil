@@ -5,6 +5,3 @@ ios
 game/blender
 *.log
 *.tsbuildinfo
-.env.local
-.env.*.local
-

@@ -22,6 +22,7 @@ const TOKEN = (process.env.MEDIA_NODE_TOKEN ?? "").trim();
 const PORT = Number(process.env.MEDIA_NODE_PORT ?? 4510);
 const HOST = process.env.MEDIA_NODE_HOST ?? "127.0.0.1";
 const MAX_PART = 6 * 1024 * 1024;
+const MAX_UPLOAD_PARTS = 10_000;
 
 if (!TOKEN) {
   console.error("MEDIA_NODE_TOKEN is required. Generate one and pass it to the app too.");
@@ -32,6 +33,7 @@ const TYPES = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
   mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
   m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+  vtt: "text/vtt",
   zip: "application/zip", cbz: "application/zip",
 };
 
@@ -152,7 +154,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/parts" && req.method === "POST") {
     const index = Number(url.searchParams.get("index"));
-    if (!Number.isInteger(index) || index < 0 || index > 1000) return send(res, 400, { error: "Invalid part" });
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_UPLOAD_PARTS) return send(res, 400, { error: "Invalid part" });
     let body;
     try {
       body = await readBody(req, MAX_PART);
@@ -167,7 +169,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/complete" && req.method === "POST") {
     const count = Number(url.searchParams.get("count"));
-    if (!Number.isInteger(count) || count < 1 || count > 1000) return send(res, 400, { error: "Invalid count" });
+    if (!Number.isInteger(count) || count < 1 || count > MAX_UPLOAD_PARTS) return send(res, 400, { error: "Invalid count" });
     const partDir = path.join(ROOT, ".parts", key);
     await fsp.mkdir(path.dirname(target), { recursive: true });
     const temp = `${target}.part`;

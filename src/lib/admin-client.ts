@@ -1,6 +1,6 @@
 "use client";
 
-import { UPLOAD_CHUNK_BYTES, UPLOAD_MAX_CHUNKS } from "./upload-constants";
+import { ADMIN_VIDEO_MAX_CHUNKS, UPLOAD_CHUNK_BYTES } from "./upload-constants";
 
 type UploadResult = {
   id: string;
@@ -29,7 +29,7 @@ export async function uploadAdminFile(file: File): Promise<UploadResult> {
 
   const uploadId = `up_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
   const chunkCount = Math.ceil(file.size / CHUNK);
-  if (chunkCount > UPLOAD_MAX_CHUNKS) throw new Error("This file is too large for the upload allowlist.");
+  if (chunkCount > ADMIN_VIDEO_MAX_CHUNKS) throw new Error("This file is over the 30 GB owner-media upload limit.");
   let last: Response | null = null;
   for (let index = 0; index < chunkCount; index += 1) {
     const start = index * CHUNK;

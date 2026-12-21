@@ -11,10 +11,12 @@ export default function MemberCounter({
   initial,
   variant = "compact",
 }: {
-  initial: number;
+  initial: number | null;
   variant?: "compact" | "hero";
 }) {
-  const [count, setCount] = useState(() => (Number.isFinite(initial) && initial > 0 ? Math.trunc(initial) : 0));
+  const [count, setCount] = useState<number | null>(() =>
+    typeof initial === "number" && Number.isFinite(initial) && initial >= 0 ? Math.trunc(initial) : null,
+  );
 
   useEffect(() => {
     let stopped = false;
@@ -50,8 +52,8 @@ export default function MemberCounter({
     };
   }, []);
 
-  const value = formatMembers(count);
-  const label = count === 1 ? "joined member" : "joined members";
+  const value = count === null ? "—" : formatMembers(count);
+  const label = count === null ? "member count unavailable" : count === 1 ? "joined member" : "joined members";
   const body = (
     <>
       <Users size={variant === "hero" ? 12 : 11} aria-hidden />
@@ -64,7 +66,7 @@ export default function MemberCounter({
     <span
       className={variant === "hero" ? "chip chip-accent member-counter member-counter-hero" : "member-counter"}
       data-testid="member-counter"
-      data-count={count}
+      data-count={count ?? undefined}
       aria-live="polite"
       aria-label={`${value} ${label}`}
     >

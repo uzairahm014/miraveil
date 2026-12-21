@@ -1815,10 +1815,14 @@ export default function VrmStage({
         // A top alone can sit over the avatar's own skirt. A bottom alone can
         // sit under the avatar's own bodice. When both are chosen, the GLB set
         // replaces the base layer completely.
-        const hideBaseTop = showDress || showTop || showBottom;
-        const hideBaseBottom = showDress || showBottom;
+        // With nothing chosen the companion wears a neutral fitted default
+        // (tee, jeans, sneakers). This keeps body-only avatars like Vivi
+        // dressed in the creator preview instead of showing a bare base body.
+        const defaultLook = !showTop && !showBottom && !showDress && activeOutfit === "original";
+        const hideBaseTop = showDress || showTop || showBottom || defaultLook;
+        const hideBaseBottom = showDress || showBottom || defaultLook;
         const hideBaseHair = activeHair !== "original";
-        const hideBaseShoes = activeShoes === "none" || activeShoes === "sneakers" || activeShoes === "loafers" || defaultShoes;
+        const hideBaseShoes = activeShoes === "none" || activeShoes === "sneakers" || activeShoes === "loafers" || defaultShoes || defaultLook;
         // The bundled bodies paint lace boots into the skin texture. A plain
         // skin material under the new shoe mesh removes that texture cleanly.
         const keepOriginalShoes = useOriginalBoots || (activeShoes === "original" && !defaultShoes);
@@ -2072,10 +2076,10 @@ export default function VrmStage({
         procedural?.shoes.forEach((mesh) => { mesh.visible = !sleeping && defaultShoes; });
         const bodyGarments = bodyGarmentsRef.current;
         if (bodyGarments) {
-          if (bodyGarments.tee) bodyGarments.tee.visible = !legacy && !sleeping && ((showTop && activeTop === "tee") || needsTee);
-          if (bodyGarments.jeans) bodyGarments.jeans.visible = !legacy && !sleeping && showBottom && activeBottom === "jeans";
+          if (bodyGarments.tee) bodyGarments.tee.visible = !legacy && !sleeping && ((showTop && activeTop === "tee") || needsTee || defaultLook);
+          if (bodyGarments.jeans) bodyGarments.jeans.visible = !legacy && !sleeping && ((showBottom && activeBottom === "jeans") || defaultLook);
           if (bodyGarments.cargo) bodyGarments.cargo.visible = !legacy && !sleeping && showBottom && activeBottom === "cargo";
-          if (bodyGarments.sneakers) bodyGarments.sneakers.visible = !legacy && !sleeping && activeShoes === "sneakers";
+          if (bodyGarments.sneakers) bodyGarments.sneakers.visible = !legacy && !sleeping && (activeShoes === "sneakers" || (defaultLook && activeShoes === "original"));
           if (bodyGarments.teeTube) bodyGarments.teeTube.visible = bodyGarments.tee?.visible ?? false;
         }
         legCovers.visible = !sleeping && (showDress || (showBottom && activeBottom === "skirt"));

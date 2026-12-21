@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import fs from "node:fs";
+import { Readable } from "node:stream";
 import { getSessionUser } from "@/lib/auth";
 import { get } from "@/lib/db";
-import { readLocalUpload } from "@/lib/uploads";
+import { localUploadFilePath, readLocalUpload } from "@/lib/uploads";
 import { getUploadObject } from "@/lib/storage";
 import { getNodeUpload, isStorageNodeConfigured } from "@/lib/storage-node";
 
@@ -74,6 +76,55 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       }
     } catch {
       // The PC may be off. Fall through to the local or database copy.
+    }
+  }
+
+  const localPath = row.storage_key ? localUploadFilePath(row.storage_key) : null;
+  if (localPath) {
+    try {
+      const stat = await fs.promises.stat(localPath);
+      if (!stat.isFile()) throw new Error("Not a file");
+      const headers = new Headers({
+        "content-type": row.mime_type,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "accept-ranges": "bytes",
+        "content-disposition": "inline",
+      });
+      let start = 0;
+      let end = stat.size - 1;
+      let status = 200;
+      const range = request.headers.get("range");
+      if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+        if (!match) {
+          headers.set("content-range", `bytes */${stat.size}`);
+          return new NextResponse(null, { status: 416, headers });
+        }
+        if (!match[1]) {
+          const suffix = Number(match[2]);
+          if (!Number.isFinite(suffix) || suffix <= 0) {
+            headers.set("content-range", `bytes */${stat.size}`);
+            return new NextResponse(null, { status: 416, headers });
+          }
+          start = Math.max(0, stat.size - Math.min(suffix, stat.size));
+          end = stat.size - 1;
+        } else {
+          start = Number(match[1]);
+          end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= stat.size) {
+          headers.set("content-range", `bytes */${stat.size}`);
+          return new NextResponse(null, { status: 416, headers });
+        }
+        status = 206;
+        headers.set("content-range", `bytes ${start}-${end}/${stat.size}`);
+      }
+      headers.set("content-length", String(end - start + 1));
+      const stream = Readable.toWeb(fs.createReadStream(localPath, { start, end })) as ReadableStream<Uint8Array>;
+      return new NextResponse(stream, { status, headers });
+    } catch {
+      // Fall through to S3/DB in case this local copy is unavailable.
     }
   }
 

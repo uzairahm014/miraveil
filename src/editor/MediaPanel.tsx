@@ -115,7 +115,7 @@ export function MediaPanel({
         >
           <UploadCloud size={17} className="text-[#9a9ab0]" />
           <span className="text-[0.72rem] text-[#b9b9c9]">Drop video, audio, image or font</span>
-          <span className="text-[0.62rem] text-[#6d6e82]">or click to browse · 320 MB limit</span>
+          <span className="text-[0.62rem] text-[#6d6e82]">or click to browse · 200 MB limit</span>
         </button>
 
         <button className="btn btn-sm mt-2 w-full" onClick={onAddText}>

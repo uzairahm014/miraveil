@@ -25,6 +25,24 @@ import {
 } from "lucide-react";
 
 type Source = { kind: "local" | "hls"; url: string; label: string };
+type HlsRetryMode = "network" | "media" | "restart" | null;
+type AudioTrackMetadata = { language?: string; lang?: string; label?: string; name?: string; enabled?: boolean };
+type AudioTrackIndices = { japanese: number | null; english: number | null };
+type AudioTrackListLike = { length: number; [index: number]: AudioTrackMetadata };
+
+const EMPTY_AUDIO_TRACKS: AudioTrackIndices = { japanese: null, english: null };
+
+function findLanguageTracks(tracks: AudioTrackMetadata[]): AudioTrackIndices {
+  let japanese: number | null = null;
+  let english: number | null = null;
+  for (const [index, track] of tracks.entries()) {
+    const language = (track.language ?? track.lang ?? "").trim().toLowerCase().replaceAll("_", "-");
+    const label = `${track.label ?? ""} ${track.name ?? ""}`.trim().toLowerCase();
+    if (japanese === null && (/^(ja|jpn)(?:-|$)/.test(language) || /japanese/.test(label))) japanese = index;
+    if (english === null && (/^(en|eng)(?:-|$)/.test(language) || /english/.test(label))) english = index;
+  }
+  return { japanese, english };
+}
 
 function fmt(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -40,6 +58,39 @@ function srtToVtt(input: string) {
     .replace(/^\uFEFF/, "")
     .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
   return `WEBVTT\n\n${body}`;
+}
+
+function authorisedHlsUrl(input: string): string | null {
+  try {
+    const url = new URL(input.trim(), window.location.origin);
+    const localHttp = url.protocol === "http:" && url.origin === window.location.origin;
+    if ((url.protocol !== "https:" && !localHttp) || url.username || url.password || !/\.m3u8$/i.test(url.pathname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function officialYoutubeVideoId(input: string | null): string | null {
+  if (!input) return null;
+  try {
+    const url = new URL(input);
+    const hostname = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"].includes(hostname)) {
+      return null;
+    }
+    const segments = url.pathname.split("/").filter(Boolean);
+    const candidate = hostname === "youtu.be"
+      ? segments[0]
+      : url.pathname === "/watch"
+        ? url.searchParams.get("v")
+        : ["embed", "shorts", "live"].includes(segments[0] ?? "")
+          ? segments[1]
+          : null;
+    return candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function Player({
@@ -87,15 +138,22 @@ export default function Player({
   const [level, setLevel] = useState(-1);
   const [subtitleName, setSubtitleName] = useState<string | null>(null);
   const [subtitleUrl, setSubtitleUrl] = useState<string | null>(null);
+  const [subtitleLanguage, setSubtitleLanguage] = useState<"" | "en" | "ja" | "other">("");
+  const [audioTrackIndices, setAudioTrackIndices] = useState<AudioTrackIndices>(EMPTY_AUDIO_TRACKS);
+  const [audioMode, setAudioMode] = useState<"sub" | "dub" | null>(null);
+  const preferredAudioRef = useRef<"sub" | "dub" | null>(null);
   const [showResume, setShowResume] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [hlsInput, setHlsInput] = useState("");
+  const [hlsRetryMode, setHlsRetryMode] = useState<HlsRetryMode>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [nextIn, setNextIn] = useState<number | null>(null);
   const [skipIntro, setSkipIntro] = useState(85);
   const [skipOutro, setSkipOutro] = useState(90);
+  const [showSourceOptions, setShowSourceOptions] = useState(false);
 
   sourceRef.current = source;
+  const youtubeVideoId = officialYoutubeVideoId(officialUrl);
 
   const saveProgress = useCallback(
     (force = false) => {
@@ -139,36 +197,51 @@ export default function Player({
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
     setLevels([]);
     setLevel(-1);
     setError(null);
     setCurrent(0);
     setDuration(0);
     setPlaying(false);
+    setAudioTrackIndices(EMPTY_AUDIO_TRACKS);
+    setAudioMode(null);
+    setHlsRetryMode(null);
 
     if (!source) return;
 
     if (source.kind === "hls") {
       if (Hls.isSupported()) {
-        const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-        hls.loadSource(source.url);
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90 });
+        hlsRef.current = hls;
+        const updateAudioTracks = () => {
+          setAudioTrackIndices(findLanguageTracks(hls.audioTracks.map((track) => ({ lang: track.lang, name: track.name }))));
+        };
         hls.attachMedia(video);
+        hls.loadSource(source.url);
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, updateAudioTracks);
         hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
+          updateAudioTracks();
           setLevels(data.levels.map((item, index) => ({ index, label: `${item.height || "?"}p${item.bitrate ? ` · ${Math.round(item.bitrate / 1000)}k` : ""}` })));
           void video.play().catch(() => undefined);
         });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (!data.fatal) return;
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            setHlsRetryMode("network");
             setError("The HLS source did not respond. Check the URL, CORS rules or your connection, then retry.");
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            setHlsRetryMode("media");
             setError("The stream has a media error. Retry to recover the decoder.");
           } else {
+            setHlsRetryMode("restart");
             setError("This HLS stream cannot be played by this browser.");
           }
         });
-        hlsRef.current = hls;
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        setHlsRetryMode("restart");
         video.src = source.url;
       } else {
         setError("This browser does not support HLS. Try a Chrome-based browser or an MP4 file.");
@@ -194,6 +267,11 @@ export default function Player({
     };
     const onMeta = () => {
       setDuration(video.duration || 0);
+      if (sourceRef.current?.kind !== "hls") {
+        const tracks = (video as HTMLVideoElement & { audioTracks?: AudioTrackListLike }).audioTracks;
+        const metadata = tracks ? Array.from({ length: tracks.length }, (_, index) => tracks[index]) : [];
+        setAudioTrackIndices(findLanguageTracks(metadata));
+      }
       const saved = resume > 10 ? resume : 0;
       if (saved && video.duration > saved + 20) {
         setShowResume(true);
@@ -218,7 +296,10 @@ export default function Player({
         setNextIn(5);
       }
     };
-    const onError = () => setError("The video could not be loaded. Retry, or choose another file or source.");
+    const onError = () => {
+      if (sourceRef.current?.kind === "hls" && hlsRef.current) return;
+      setError("The video could not be loaded. Retry, or choose another file or source.");
+    };
     const onVolume = () => {
       setVolume(video.volume);
       setMuted(video.muted);
@@ -347,7 +428,29 @@ export default function Player({
     setSource({ kind: "local", url, label: file.name });
     setSubtitleName(null);
     setSubtitleUrl(null);
+    setSubtitleLanguage("");
     setShowResume(false);
+  }
+
+  function retryPlayback() {
+    const video = videoRef.current;
+    if (!video) return;
+    setError(null);
+    const hls = hlsRef.current;
+    if (source?.kind === "hls" && hls) {
+      if (hlsRetryMode === "media") hls.recoverMediaError();
+      else if (hlsRetryMode === "restart") {
+        hls.destroy();
+        hlsRef.current = null;
+        setSource((currentSource) => currentSource ? { ...currentSource } : null);
+        return;
+      } else hls.startLoad();
+      setHlsRetryMode(null);
+      void video.play().catch(() => undefined);
+      return;
+    }
+    video.load();
+    void video.play().catch(() => undefined);
   }
 
   async function pickSubtitle(file: File | null) {
@@ -395,33 +498,78 @@ export default function Player({
 
   const progressPct = duration > 0 ? (current / duration) * 100 : 0;
   const hasSource = Boolean(source);
-  const [audioMode, setAudioMode] = useState<"sub" | "dub">("sub");
-  const [trackCount, setTrackCount] = useState(0);
   useEffect(() => {
-    if (localStorage.getItem("miraveil.audio") === "dub") setAudioMode("dub");
+    try {
+      const saved = localStorage.getItem("miraveil.audio");
+      if (saved === "sub" || saved === "dub") preferredAudioRef.current = saved;
+    } catch {
+      /* storage may be blocked */
+    }
   }, []);
+
   useEffect(() => {
-    const video = videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }) | null;
-    if (!video) return;
-    const onMeta = () => setTrackCount(video.audioTracks?.length ?? 1);
-    video.addEventListener("loadedmetadata", onMeta);
-    onMeta();
-    return () => video.removeEventListener("loadedmetadata", onMeta);
-  }, [source]);
+    const hasEnglishSubtitles = Boolean(subtitleUrl && subtitleLanguage === "en");
+    setAudioMode((current) => {
+      if (current === "dub" && audioTrackIndices.english !== null) return current;
+      if (current === "sub" && audioTrackIndices.japanese !== null && hasEnglishSubtitles) return current;
+      if (current === "dub" || current === "sub") return null;
+      if (preferredAudioRef.current === "dub" && audioTrackIndices.english !== null) return "dub";
+      if (preferredAudioRef.current === "sub" && audioTrackIndices.japanese !== null && hasEnglishSubtitles) return "sub";
+      if (hasEnglishSubtitles && audioTrackIndices.japanese !== null) return "sub";
+      return null;
+    });
+  }, [audioTrackIndices, subtitleLanguage, subtitleUrl]);
+
+  useEffect(() => {
+    if (!audioMode) return;
+    const index = audioMode === "dub" ? audioTrackIndices.english : audioTrackIndices.japanese;
+    if (index === null) return;
+
+    if (source?.kind === "hls" && hlsRef.current) {
+      hlsRef.current.audioTrack = index;
+    } else {
+      const video = videoRef.current as (HTMLVideoElement & { audioTracks?: AudioTrackListLike }) | null;
+      const tracks = video?.audioTracks;
+      if (tracks) {
+        for (let i = 0; i < tracks.length; i += 1) tracks[i].enabled = i === index;
+      }
+    }
+
+    const textTracks = videoRef.current?.textTracks;
+    if (textTracks) {
+      for (let i = 0; i < textTracks.length; i += 1) {
+        textTracks[i].mode = audioMode === "sub" && subtitleLanguage === "en" ? "showing" : "disabled";
+      }
+    }
+  }, [audioMode, audioTrackIndices, source, subtitleLanguage]);
+
   function pickAudio(next: "sub" | "dub") {
     setAudioMode(next);
-    localStorage.setItem("miraveil.audio", next);
-    const video = videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }) | null;
-    const tracks = video?.audioTracks;
-    if (!tracks) return;
-    for (let i = 0; i < tracks.length; i += 1) tracks[i].enabled = next === "dub" ? i === 1 : i === 0;
+    preferredAudioRef.current = next;
+    try {
+      localStorage.setItem("miraveil.audio", next);
+    } catch {
+      /* storage may be blocked */
+    }
   }
 
   return (
     <div ref={shellRef} className="group relative overflow-hidden rounded-2xl border border-white/[0.09] bg-black">
+      {!hasSource && youtubeVideoId && !showSourceOptions && (
+        <div className="aspect-video w-full bg-black" data-testid="official-youtube-player">
+          <iframe
+            className="h-full w-full"
+            src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?playsinline=1&rel=0`}
+            title={`${animeTitle} — ${episodeTitle}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+      )}
       <video
         ref={videoRef}
-        className="aspect-video w-full bg-black"
+        className={youtubeVideoId && !source && !showSourceOptions ? "hidden" : "aspect-video w-full bg-black"}
         controls
         playsInline
         muted={muted}
@@ -435,28 +583,48 @@ export default function Player({
         }}
       >
         {subtitleUrl && (
-          <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang="en" label={subtitleName ?? "Subtitles"} default />
+          <track
+            key={subtitleUrl}
+            kind="subtitles"
+            src={subtitleUrl}
+            srcLang={subtitleLanguage || "und"}
+            label={`${subtitleLanguage === "en" ? "English" : subtitleLanguage === "ja" ? "Japanese" : subtitleLanguage === "other" ? "Other language" : "Unspecified language"} · ${subtitleName ?? "User subtitles"}`}
+            default
+          />
         )}
       </video>
 
-      <div className="flex items-center gap-1.5 border-t border-white/10 bg-black/70 px-3 py-2" data-testid="audio-switch">
-        {(["sub", "dub"] as const).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            onClick={() => pickAudio(mode)}
-            className={`rounded-full px-2.5 py-1 text-[0.66rem] font-medium ${audioMode === mode ? "bg-white text-black" : "text-[#a6a6b8] hover:text-white"}`}
-            aria-pressed={audioMode === mode || undefined}
-          >
-            {mode.toUpperCase()}
-          </button>
-        ))}
-      </div>
-      {audioMode === "dub" && trackCount < 2 && (
-        <p className="bg-black/70 px-3 pb-2 text-[0.68rem] text-[#fbbf24]" data-testid="no-dub">No dub for this title yet.</p>
-      )}
+      {hasSource &&
+        ((audioTrackIndices.japanese !== null && subtitleUrl && subtitleLanguage === "en") ||
+          audioTrackIndices.english !== null) && (
+          <div className="flex items-center gap-1.5 border-t border-white/10 bg-black/70 px-3 py-2" data-testid="audio-switch">
+            <span className="mr-1 text-[0.62rem] text-[#71728a]">Audio</span>
+            {audioTrackIndices.japanese !== null && subtitleUrl && subtitleLanguage === "en" && (
+              <button
+                type="button"
+                onClick={() => pickAudio("sub")}
+                className={`rounded-full px-2.5 py-1 text-[0.66rem] font-medium ${audioMode === "sub" ? "bg-white text-black" : "text-[#a6a6b8] hover:text-white"}`}
+                aria-pressed={audioMode === "sub" || undefined}
+                data-testid="audio-sub"
+              >
+                SUB · JP + EN CC
+              </button>
+            )}
+            {audioTrackIndices.english !== null && (
+              <button
+                type="button"
+                onClick={() => pickAudio("dub")}
+                className={`rounded-full px-2.5 py-1 text-[0.66rem] font-medium ${audioMode === "dub" ? "bg-white text-black" : "text-[#a6a6b8] hover:text-white"}`}
+                aria-pressed={audioMode === "dub" || undefined}
+                data-testid="audio-dub"
+              >
+                DUB · English
+              </button>
+            )}
+          </div>
+        )}
 
-      {!hasSource && (
+      {!hasSource && (!youtubeVideoId || showSourceOptions) && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_50%_35%,rgba(139,92,246,0.24),rgba(5,5,10,0.96)_62%)] p-5 text-center">
           <span className="chip chip-accent">Player ready</span>
           <div>
@@ -467,6 +635,11 @@ export default function Player({
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
+            {youtubeVideoId && showSourceOptions && (
+              <button type="button" className="btn" onClick={() => setShowSourceOptions(false)}>
+                Back to official episode
+              </button>
+            )}
             <label className="btn btn-primary cursor-pointer">
               <Upload size={14} /> Choose a video
               <input type="file" accept="video/*" className="sr-only" onChange={(event) => pickFile(event.target.files?.[0] ?? null)} />
@@ -488,7 +661,16 @@ export default function Player({
             onSubmit={(event) => {
               event.preventDefault();
               if (!hlsInput.trim()) return;
-              setSource({ kind: "hls", url: hlsInput.trim(), label: "HLS stream" });
+              const url = authorisedHlsUrl(hlsInput);
+              if (!url) {
+                setError("Enter an HTTPS HLS manifest ending in .m3u8 (or a same-site HTTP URL) that you are authorised to play.");
+                return;
+              }
+              setError(null);
+              setSource({ kind: "hls", url, label: "Authorised HLS stream" });
+              setSubtitleName(null);
+              setSubtitleUrl(null);
+              setSubtitleLanguage("");
             }}
           >
             <input
@@ -499,6 +681,23 @@ export default function Player({
             />
             <button className="btn shrink-0" type="submit">Load</button>
           </form>
+          {error && <p className="max-w-md text-left text-[0.68rem] text-rose-200" role="alert">{error}</p>}
+        </div>
+      )}
+
+      {!hasSource && youtubeVideoId && !showSourceOptions && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-black px-3 py-2.5">
+          <p className="text-[0.67rem] text-[#a6a6b8]">Official YouTube episode embedded in the player.</p>
+          <div className="flex flex-wrap gap-2">
+            {officialUrl && (
+              <a href={officialUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm">
+                <ExternalLink size={12} /> Open on {officialSite ?? "YouTube"}
+              </a>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => setShowSourceOptions(true)}>
+              Load my own video or stream
+            </button>
+          </div>
         </div>
       )}
 
@@ -573,13 +772,7 @@ export default function Player({
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <button
                     className="btn btn-sm"
-                    onClick={() => {
-                      const video = videoRef.current;
-                      if (!video) return;
-                      setError(null);
-                      video.load();
-                      void video.play().catch(() => undefined);
-                    }}
+                    onClick={retryPlayback}
                   >
                     <RotateCcw size={12} /> Retry
                   </button>
@@ -746,6 +939,18 @@ export default function Player({
               )}
 
               <p className="eyebrow mt-3">Subtitles</p>
+              <select
+                className="select mt-1 w-full"
+                value={subtitleLanguage}
+                onChange={(event) => setSubtitleLanguage(event.target.value as "" | "en" | "ja" | "other")}
+                aria-label="Subtitle language"
+                data-testid="subtitle-language"
+              >
+                <option value="">Choose subtitle language</option>
+                <option value="en">English</option>
+                <option value="ja">Japanese</option>
+                <option value="other">Other</option>
+              </select>
               <label className="btn btn-sm mt-1 w-full cursor-pointer">
                 <Captions size={13} /> {subtitleName ? subtitleName.slice(0, 24) : "Load .vtt or .srt"}
                 <input type="file" accept=".vtt,.srt,text/vtt" className="sr-only" onChange={(event) => void pickSubtitle(event.target.files?.[0] ?? null)} />
@@ -756,6 +961,7 @@ export default function Player({
                   onClick={() => {
                     setSubtitleName(null);
                     setSubtitleUrl(null);
+                    setSubtitleLanguage("");
                   }}
                 >
                   Turn subtitles off

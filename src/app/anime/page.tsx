@@ -6,10 +6,12 @@ import { ChevronLeft, ChevronRight, Clapperboard, Play, Sparkles } from "lucide-
 import { all, get, json } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { rowToAnime } from "@/lib/media";
+import { searchAniListAnime } from "@/lib/anilist";
 import type { Anime } from "@/lib/types";
 import AnimeCard from "@/components/AnimeCard";
 import AnimeFilters from "./AnimeFilters";
 import { SuspenseFallback } from "@/components/SuspenseFallback";
+import WatchAnimeHost from "@/components/animevault/WatchAnimeHost";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -49,6 +51,8 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
   const format = one(sp.format);
   const sort = one(sp.sort) || "popular";
   const page = Math.max(1, Number(one(sp.page)) || 1);
+  const hasCatalogueFilters = Boolean(q || genre || year || season || status || format || sp.sort || sp.page);
+  const viewMode = one(sp.mode) === "catalogue" || hasCatalogueFilters ? "catalogue" : "stream";
   const user = await getSessionUser();
 
   const where: string[] = ["published = 1"];
@@ -96,15 +100,38 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
     all<{ genres: string }>(`SELECT genres FROM anime WHERE published = 1${user ? "" : " AND origin = 'anilist'"}`),
     all<{ year: number }>(`SELECT DISTINCT year FROM anime WHERE year IS NOT NULL AND published = 1${user ? "" : " AND origin = 'anilist'"} ORDER BY year DESC`),
   ]);
-  const total = Number(totalRow?.c ?? 0);
-  const items: Anime[] = itemRows.map(rowToAnime);
+  let total = Number(totalRow?.c ?? 0);
+  let items: Anime[] = itemRows.map(rowToAnime);
 
   const genreSet = new Set<string>();
   for (const row of genreRows) {
     for (const item of json<string[]>(row.genres, [])) genreSet.add(item);
   }
-  const genres = [...genreSet].sort();
-  const years = yearRows.map((row) => row.year);
+  let genres = [...genreSet].sort();
+  let years = yearRows.map((row) => row.year);
+
+  // On a fresh install the local database may not have a seeded AniList cache.
+  // Fall back to AniList for catalogue metadata while keeping owner-uploaded
+  // titles and all actual playback sources in the local database.
+  if (items.length === 0) {
+    const remote = await searchAniListAnime({
+      q: clean,
+      genre,
+      year: year ? Number(year) : undefined,
+      season,
+      status,
+      format,
+      sort,
+      page,
+      perPage: PAGE_SIZE,
+    });
+    if (remote) {
+      items = remote.items;
+      total = remote.total;
+      if (genres.length === 0) genres = [...new Set(items.flatMap((anime) => anime.genres))].sort();
+      if (years.length === 0) years = [...new Set(items.map((anime) => anime.year).filter((value): value is number => value !== null))].sort((a, b) => b - a);
+    }
+  }
 
   const continueWatching = user
     ? await all<{
@@ -153,11 +180,32 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
             <span className="serif text-gradient"> Lose the night.</span>
           </h1>
           <p className="max-w-sm text-[0.78rem] leading-relaxed text-[#8b8b9e]">
-            {total.toLocaleString("en-GB")} titles in this view. Metadata and artwork are read live from AniList. Watch
-            buttons open licensed providers only.
+            Watch anime with multi-server playback, SUB &amp; DUB, and complete season chains — or browse the full
+            {` ${total.toLocaleString("en-GB")} `}title AniList catalogue.
           </p>
         </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Link
+            href="/anime"
+            className={`btn btn-sm ${viewMode === "stream" ? "btn-primary" : ""}`}
+          >
+            <Play size={13} /> Watch Anime (Stream)
+          </Link>
+          <Link
+            href="/anime?mode=catalogue"
+            className={`btn btn-sm ${viewMode === "catalogue" ? "btn-primary" : ""}`}
+          >
+            <Clapperboard size={13} /> Catalogue &amp; Filters
+          </Link>
+        </div>
       </header>
+
+      {viewMode === "stream" ? (
+        <section className="mt-6">
+          <WatchAnimeHost />
+        </section>
+      ) : (
+        <>
 
       {continueWatching.length > 0 && (
         <section className="mt-6" data-testid="continue-watching">
@@ -247,6 +295,8 @@ export default async function AnimePage({ searchParams }: { searchParams: Search
       <p className="mt-8 text-center text-[0.64rem] text-[#4f5064]">
         Anime metadata and artwork © their owners, supplied by AniList. Miraveil does not host or stream episodes.
       </p>
+        </>
+      )}
     </div>
   );
 }

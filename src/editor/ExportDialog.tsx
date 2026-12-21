@@ -6,12 +6,15 @@ import {
   CheckCircle2,
   Download,
   Film,
+  ImageDown,
   Loader2,
   MonitorPlay,
   Square,
+  Upload,
   X,
 } from "lucide-react";
 import type { MediaMap } from "./render";
+import { renderFrame } from "./render";
 import { projectEnd, type Project } from "./types";
 import {
   downloadBlob,
@@ -26,8 +29,11 @@ type Props = {
   onClose: () => void;
   project: Project;
   media: MediaMap;
+  playhead: number;
+  signedIn: boolean;
   getBlob: (assetId: string) => Promise<Blob | null>;
   onNotify: (text: string, tone?: "info" | "error") => void;
+  onPublish: (input: { file: File; title: string; caption: string }) => Promise<string>;
 };
 
 type Resolution = { id: string; label: string; width: number; height: number; disabled?: boolean };
@@ -246,7 +252,7 @@ function seconds(value: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-export function ExportDialog({ open, onClose, project, media, getBlob, onNotify }: Props) {
+export function ExportDialog({ open, onClose, project, media, playhead, signedIn, getBlob, onNotify, onPublish }: Props) {
   const [formats, setFormats] = useState<ExportFormat[]>([]);
   const [formatMime, setFormatMime] = useState("");
   const [resolution, setResolution] = useState("project");
@@ -258,6 +264,12 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [stillBusy, setStillBusy] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishedHref, setPublishedHref] = useState<string | null>(null);
+  const [publishTitle, setPublishTitle] = useState(project.name);
+  const [publishCaption, setPublishCaption] = useState("");
   const [presetCheck, setPresetCheck] = useState<{ key: string; checking: boolean; ok: boolean; reason: string }>({
     key: "",
     checking: false,
@@ -294,6 +306,10 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
     setFps(project.fps);
     setResolution("project");
     setResult(null);
+    setPublishTitle(project.name);
+    setPublishCaption("");
+    setPublishError(null);
+    setPublishedHref(null);
     setError(null);
     setProgress(0);
     setStage("");
@@ -436,8 +452,54 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
   }
 
   function close() {
-    if (running) return;
+    if (running || publishing || stillBusy) return;
     onClose();
+  }
+
+  async function exportStill() {
+    if (stillBusy) return;
+    const hasVisibleClip = project.clips.some(
+      (clip) => clip.kind !== "audio" && clip.start <= playhead && playhead < clip.start + clip.duration,
+    );
+    if (!hasVisibleClip) {
+      onNotify("Move the playhead over an image, video or title before exporting a still.", "error");
+      return;
+    }
+    setStillBusy(true);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = project.width;
+      canvas.height = project.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("This browser could not create the image canvas.");
+      renderFrame(context, project, playhead, media);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("The PNG image could not be encoded."))), "image/png");
+      });
+      downloadBlob(blob, `${slug(project.name)}-frame-${Math.floor(playhead * 1000)}.png`);
+      onNotify(`PNG still saved · ${bytes(blob.size)}`);
+    } catch (caught) {
+      onNotify(caught instanceof Error ? caught.message : "Could not export this image frame.", "error");
+    } finally {
+      setStillBusy(false);
+    }
+  }
+
+  async function publish() {
+    if (!result || publishing || result.blob.size > 200 * 1024 * 1024) return;
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      const title = publishTitle.trim().slice(0, 120) || project.name;
+      const file = new File([result.blob], `${slug(title)}.${result.extension}`, { type: result.mime });
+      const href = await onPublish({ file, title, caption: publishCaption.trim().slice(0, 2000) });
+      setPublishedHref(href);
+      onNotify("Your edit is published in the community feed.");
+    } catch (caught) {
+      setPublishError(caught instanceof Error ? caught.message : "The edit could not be published.");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   return (
@@ -462,6 +524,17 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+            <div>
+              <p className="flex items-center gap-2 text-[0.74rem] font-medium text-[#d7d7e3]"><ImageDown size={13} /> Photo / frame export</p>
+              <p className="mt-1 text-[0.64rem] leading-relaxed text-[#7c7d90]">Export the edited image at the playhead as a full-size PNG.</p>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => void exportStill()} disabled={stillBusy || running}>
+              {stillBusy ? <Loader2 size={13} className="animate-spin" /> : <ImageDown size={13} />}
+              {stillBusy ? "Saving PNG…" : "Export still"}
+            </button>
+          </section>
+
           {formats.length === 0 ? (
             <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-[0.78rem] leading-relaxed text-amber-100">
               <p className="flex items-center gap-2 font-medium">
@@ -663,6 +736,26 @@ export function ExportDialog({ open, onClose, project, media, getBlob, onNotify 
                   >
                     <Download size={13} /> Download {result.extension.toUpperCase()}
                   </button>
+                  <div className="mt-4 border-t border-emerald-100/10 pt-3">
+                    <p className="flex items-center gap-2 text-[0.76rem] font-medium text-emerald-50"><Upload size={13} /> Share this edit</p>
+                    <p className="mt-1 text-[0.64rem] leading-relaxed text-emerald-100/65">Publish the exported video so people can watch it in the Community · Edits feed. Upload limit: 200 MB.</p>
+                    {!signedIn ? (
+                      <p className="mt-2 text-[0.67rem] text-amber-100/80">Sign in to publish. Your project and export remain available here.</p>
+                    ) : publishedHref ? (
+                      <a href={publishedHref} onClick={close} className="btn btn-sm mt-3 w-full">View published edits</a>
+                    ) : (
+                      <>
+                        <input className="input mt-3 py-2 text-[0.72rem]" aria-label="Edit title" maxLength={120} value={publishTitle} onChange={(event) => setPublishTitle(event.target.value)} placeholder="Edit title" disabled={publishing} />
+                        <textarea className="input mt-2 min-h-16 resize-y py-2 text-[0.72rem]" aria-label="Edit caption" maxLength={2000} value={publishCaption} onChange={(event) => setPublishCaption(event.target.value)} placeholder="Caption (optional)" disabled={publishing} />
+                        {result.blob.size > 200 * 1024 * 1024 && <p className="mt-2 text-[0.66rem] text-amber-100/80">This export exceeds the 200 MB upload limit. Lower the bitrate or resolution, then export again.</p>}
+                        {publishError && <p className="mt-2 text-[0.68rem] text-rose-200">{publishError}</p>}
+                        <button type="button" className="btn btn-primary btn-sm mt-3 w-full" onClick={() => void publish()} disabled={publishing || result.blob.size > 200 * 1024 * 1024}>
+                          {publishing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                          {publishing ? "Uploading and publishing…" : "Publish edit"}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
             </>

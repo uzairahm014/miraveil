@@ -429,6 +429,9 @@ export function Inspector({
                     <option value="fade">Fade through black</option>
                     <option value="dissolve">Dissolve</option>
                     <option value="slide">Slide</option>
+                    <option value="zoom">Zoom push</option>
+                    <option value="wipe">Wipe</option>
+                    <option value="flash">Flash</option>
                   </select>
                 </label>
                 {clip.transition && (
@@ -443,7 +446,7 @@ export function Inspector({
                   />
                 )}
                 <p className="text-[0.62rem] leading-relaxed text-[#6d6e82]">
-                  Blends with the clip just before this one on the same lane. Dissolve crossfades, slide pushes in from the right, fade goes through black.
+                  Blends with the clip just before this one on the same lane. Includes dissolve, slide, zoom push, wipe and flash.
                 </p>
               </Section>
             )}

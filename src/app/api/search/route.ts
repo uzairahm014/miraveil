@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { all } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { searchAniListAnime } from "@/lib/anilist";
+import { listManga, normaliseFilters } from "@/app/manga/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -27,13 +29,23 @@ export async function GET(request: Request) {
     term,
     term,
   );
-  const anime = animeRows.map((row) => ({
+  let anime: { title: string; subtitle: string; href: string; image: string | null; kind: string }[] = animeRows.map((row) => ({
     title: row.title_english || row.title,
     subtitle: [row.format, row.year].filter(Boolean).join(" · "),
     href: `/anime/${row.id}`,
     image: row.cover,
     kind: "anime",
   }));
+  if (anime.length === 0) {
+    const remote = await searchAniListAnime({ q: raw, perPage: 5, sort: "popular" });
+    anime = (remote?.items ?? []).map((item) => ({
+      title: item.title_english || item.title,
+      subtitle: [item.format, item.year].filter(Boolean).join(" · "),
+      href: `/anime/${item.id}`,
+      image: item.cover,
+      kind: "anime",
+    }));
+  }
 
   const mangaRows = await all<{ id: number; title: string; title_english: string | null; cover: string; chapters: number }>(
     `SELECT id, title, title_english, cover, chapters FROM manga
@@ -41,13 +53,23 @@ export async function GET(request: Request) {
     term,
     term,
   );
-  const manga = mangaRows.map((row) => ({
+  let manga: { title: string; subtitle: string; href: string; image: string | null; kind: string }[] = mangaRows.map((row) => ({
     title: row.title_english || row.title,
     subtitle: row.chapters ? `${row.chapters} chapters` : "Manga",
     href: `/manga/${row.id}`,
     image: row.cover,
     kind: "manga",
   }));
+  if (manga.length === 0) {
+    const remote = await listManga({ ...normaliseFilters({ q: raw, page: "1" }), publicOnly: !user });
+    manga = remote.items.slice(0, 4).map((item) => ({
+      title: item.title_english || item.title,
+      subtitle: item.chapters ? `${item.chapters} chapters` : "Manga",
+      href: `/manga/${item.id}`,
+      image: item.cover,
+      kind: "manga",
+    }));
+  }
 
   const wallpaperRows = await all<{ id: string; title: string; thumb_url: string; kind: string }>(
     `SELECT id, title, thumb_url, kind FROM wallpapers

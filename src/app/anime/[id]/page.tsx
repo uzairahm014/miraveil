@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
+  BookOpen,
   CalendarDays,
   Clock,
   ExternalLink,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { get, all } from "@/lib/db";
 import { rowToAnime } from "@/lib/media";
-import { fetchAniListDetail } from "@/lib/anilist";
+import { animeFromAniList, fetchAniListDetail } from "@/lib/anilist";
 import { getSessionUser } from "@/lib/auth";
 import AnimeActions from "@/components/anime/AnimeActions";
 import EpisodeList from "@/components/anime/EpisodeList";
@@ -28,11 +29,17 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
+  const animeId = Number(id);
+  if (!Number.isInteger(animeId) || animeId <= 0) return { title: "Anime" };
   const row = await get<{ title: string; title_english: string | null; description: string | null; origin: string | null; owner_id: string | null; published: number }>(
     "SELECT title, title_english, description, origin, owner_id, published FROM anime WHERE id = ?",
-    Number(id),
+    animeId,
   );
-  if (!row) return { title: "Anime" };
+  if (!row) {
+    const { detail } = await fetchAniListDetail(animeId);
+    if (!detail) return { title: "Anime" };
+    return { title: `${detail.title} · Miraveil`, description: detail.description?.slice(0, 160) ?? undefined };
+  }
   if (row.origin === "admin" && Number(row.published) !== 1) {
     const user = await getSessionUser();
     if (!user || user.id !== row.owner_id) notFound();
@@ -66,12 +73,13 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
   if (!Number.isInteger(animeId) || animeId <= 0) notFound();
 
   const row = await get("SELECT * FROM anime WHERE id = ?", animeId);
-  if (!row) notFound();
-  const anime = rowToAnime(row);
+  const remote = row ? null : await fetchAniListDetail(animeId);
+  if (!row && !remote?.detail) notFound();
+  const anime = row ? rowToAnime(row) : animeFromAniList(remote!.detail!);
   const user = await getSessionUser();
-  const isOwner = Boolean(user && user.role === "owner" && row.owner_id === user.id);
-  const isOriginal = String(row.origin ?? "anilist") === "admin";
-  if (isOriginal && Number(row.published ?? 1) !== 1 && !isOwner) notFound();
+  const isOwner = Boolean(user && user.role === "owner" && row?.owner_id === user.id);
+  const isOriginal = String(row?.origin ?? "anilist") === "admin";
+  if (isOriginal && Number(row?.published ?? 1) !== 1 && !isOwner) notFound();
 
   const watchlist = user
     ? await get<{ status: string; score: number | null }>(
@@ -110,7 +118,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
     );
   }
 
-  const { detail, stale } = await fetchAniListDetail(animeId);
+  const { detail, stale } = remote ?? await fetchAniListDetail(animeId);
 
   const episodes =
     detail?.episodes.map((episode, index) => ({
@@ -277,6 +285,34 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
                     </div>
                     <div className="title">{item.title}</div>
                     <div className="sub">{item.relation.replaceAll("_", " ").toLowerCase()} · {item.format?.replaceAll("_", " ")}</div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {detail?.mangaSources && detail.mangaSources.length > 0 && (
+            <section className="mt-9" data-testid="continue-story">
+              <div className="section-head">
+                <h2>Continue the story</h2>
+                <span className="text-[0.68rem] text-[#61627a]">Manga relations · AniList</span>
+              </div>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-[#8b8b9e]">
+                These manga are linked to this anime in AniList. Miraveil does not guess which chapter matches an episode.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {detail.mangaSources.map((item) => (
+                  <Link key={`${item.id}-${item.relation}`} href={`/manga/${item.id}`} className="panel flex min-w-0 items-center gap-3 p-2.5 hover:border-white/20">
+                    {item.cover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={item.cover} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover" />
+                    ) : (
+                      <span className="grid h-16 w-11 shrink-0 place-items-center rounded-md bg-white/[0.04]"><BookOpen size={14} /></span>
+                    )}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.8rem]">{item.title}</span>
+                      <span className="mt-1 block text-[0.62rem] text-[#71728a]">{item.relation.replaceAll("_", " ").toLowerCase()} · open manga details</span>
+                    </span>
                   </Link>
                 ))}
               </div>

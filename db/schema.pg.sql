@@ -318,7 +318,7 @@ CREATE TABLE IF NOT EXISTS watchlist (
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive')),
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive', 'subtitle')),
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
@@ -330,7 +330,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 DO $$
 BEGIN
   ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
-  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive'));
+  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive', 'subtitle'));
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -372,6 +372,26 @@ CREATE TABLE IF NOT EXISTS episode_sources (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS episode_sources_episode_idx ON episode_sources(episode_id, created_at);
+
+CREATE TABLE IF NOT EXISTS watch_parties (
+  id TEXT PRIMARY KEY,
+  anime_id INTEGER NOT NULL REFERENCES anime(id) ON DELETE CASCADE,
+  episode_id TEXT NOT NULL REFERENCES series_episodes(id) ON DELETE CASCADE,
+  host_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  "current_time" DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK ("current_time" >= 0),
+  is_playing INTEGER NOT NULL DEFAULT 0 CHECK (is_playing IN (0, 1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS watch_parties_host_idx ON watch_parties(host_user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS watch_party_members (
+  party_id TEXT NOT NULL REFERENCES watch_parties(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (party_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS watch_party_members_user_idx ON watch_party_members(user_id, joined_at DESC);
 
 CREATE TABLE IF NOT EXISTS manga_chapters (
   id TEXT PRIMARY KEY,
@@ -462,7 +482,7 @@ CREATE TABLE IF NOT EXISTS themes (
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive')),
+  kind TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'video', 'archive', 'subtitle')),
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK (byte_size > 0),
   visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'shared')),
@@ -476,7 +496,7 @@ ALTER TABLE uploads ADD COLUMN IF NOT EXISTS storage_key TEXT;
 DO $$
 BEGIN
   ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
-  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive'));
+  ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('image', 'audio', 'video', 'archive', 'subtitle'));
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 

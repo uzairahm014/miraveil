@@ -22,6 +22,7 @@ export default function OriginalSeriesView({
   isOwner: boolean;
 }) {
   const first = episodes.find((episode) => episode.sources.length > 0) ?? episodes[0] ?? null;
+  const seasons = [...new Set(episodes.map((episode) => episode.seasonNumber))];
   return (
     <article className="pb-12" data-testid="original-series-page">
       <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] overflow-hidden border-b border-white/[0.06]">
@@ -52,14 +53,14 @@ export default function OriginalSeriesView({
               </div>
               <h1 className="display mt-3 text-[clamp(2.1rem,5.4vw,4.6rem)] leading-[0.92]">{anime.title_english || anime.title}</h1>
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.72rem] text-[#b9b9c9]">
-                <span><Tv size={11} className="mr-1 inline" />{episodes.length} episodes</span>
+                <span><Tv size={11} className="mr-1 inline" />{seasons.length} seasons · {episodes.length} episodes</span>
                 {episodes[0]?.runtime ? <span><Clock size={11} className="mr-1 inline" />{episodes[0].runtime} min</span> : null}
                 <span><Film size={11} className="mr-1 inline" />Uploaded or licensed source</span>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
                 {first ? (
-                  <Link href={`/anime/${anime.id}/watch?ep=${first.number}`} className="btn btn-primary">
-                    <Play size={14} /> {first.sources.length ? "Watch episode 1" : "Open episode"}
+                  <Link href={`/anime/${anime.id}/watch?ep=${first.number}&watchEpisode=${encodeURIComponent(first.id)}`} className="btn btn-primary">
+                    <Play size={14} /> {first.sources.length ? `Watch season ${first.seasonNumber}, episode ${first.number}` : "Open episode"}
                   </Link>
                 ) : (
                   <span className="btn btn-primary opacity-50">No episodes yet</span>
@@ -99,30 +100,40 @@ export default function OriginalSeriesView({
             {episodes.length === 0 ? (
               <div className="panel p-6 text-center text-[0.8rem] text-[#8b8b9e]">The owner has not added an episode yet.</div>
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {episodes.map((episode) => {
-                  const saved = progress[`${anime.id}:${episode.number}`];
-                  return (
-                    <Link
-                      key={episode.id}
-                      href={`/anime/${anime.id}/watch?ep=${episode.number}`}
-                      className="panel flex items-center gap-3 p-3 hover:border-white/25"
-                      data-testid="original-episode-link"
-                    >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-[0.68rem] tabular-nums text-[#c9c9d8]">
-                        {episode.number.toString().padStart(2, "0")}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[0.8rem]">{episode.title}</span>
-                        <span className="mt-0.5 block text-[0.64rem] text-[#71728a]">
-                          {episode.sources.length ? `${episode.sources.length} source${episode.sources.length > 1 ? "s" : ""} · ${episode.sources.map((source) => source.quality).join(" / ")}` : "No source yet"}
-                          {saved ? ` · resume at ${Math.floor(saved.position / 60)}:${String(Math.floor(saved.position % 60)).padStart(2, "0")}` : ""}
-                        </span>
-                      </span>
-                      <Play size={13} className={episode.sources.length ? "text-[color:var(--t-accent-2)]" : "text-[#4f5064]"} />
-                    </Link>
-                  );
-                })}
+              <div className="space-y-6">
+                {seasons.map((seasonNumber) => (
+                  <section key={seasonNumber} aria-label={`Season ${seasonNumber}`}>
+                    <div className="section-head mb-2">
+                      <h3>Season {seasonNumber}</h3>
+                      <span className="text-[0.68rem] text-[#61627a]">{episodes.filter((episode) => episode.seasonNumber === seasonNumber).length} episodes</span>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {episodes.filter((episode) => episode.seasonNumber === seasonNumber).map((episode) => {
+                        const saved = progress[`${anime.id}:s${episode.seasonNumber}:e${episode.number}`] ?? progress[`${anime.id}:${episode.number}`];
+                        return (
+                          <Link
+                            key={episode.id}
+                            href={`/anime/${anime.id}/watch?ep=${episode.number}&watchEpisode=${encodeURIComponent(episode.id)}`}
+                            className="panel flex items-center gap-3 p-3 hover:border-white/25"
+                            data-testid="original-episode-link"
+                          >
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-[0.68rem] tabular-nums text-[#c9c9d8]">
+                              {episode.number.toString().padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[0.8rem]">{episode.title}</span>
+                              <span className="mt-0.5 block text-[0.64rem] text-[#71728a]">
+                                {episode.sources.length ? `${episode.sources.length} source${episode.sources.length > 1 ? "s" : ""} · ${episode.sources.map((source) => source.quality).join(" / ")}` : "No source yet"}
+                                {saved ? ` · resume at ${Math.floor(saved.position / 60)}:${String(Math.floor(saved.position % 60)).padStart(2, "0")}` : ""}
+                              </span>
+                            </span>
+                            <Play size={13} className={episode.sources.length ? "text-[color:var(--t-accent-2)]" : "text-[#4f5064]"} />
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
           </section>

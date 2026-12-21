@@ -4,8 +4,9 @@ import path from "node:path";
 import { all, get, run, uid } from "./db";
 import { completeMultipart, createMultipart, isStorageConfigured, putMultipartPart, putUpload } from "./storage";
 import { completeNodeUpload, isStorageNodeConfigured, putNodePart, putNodeUpload } from "./storage-node";
+import { ADMIN_VIDEO_MAX_BYTES, ADMIN_VIDEO_MAX_CHUNKS, UPLOAD_CHUNK_BYTES } from "./upload-constants";
 
-export type UploadKind = "image" | "audio" | "video" | "archive";
+export type UploadKind = "image" | "audio" | "video" | "archive" | "subtitle";
 
 export type UploadVisibility = "private" | "shared";
 
@@ -19,18 +20,25 @@ export type StoredFile = {
   visibility: UploadVisibility;
 };
 
+const LARGE_VIDEO_STORAGE_AVAILABLE =
+  isStorageConfigured() ||
+  isStorageNodeConfigured() ||
+  (process.env.VERCEL !== "1" && (process.env.NODE_ENV !== "production" || Boolean(process.env.UPLOAD_DIR?.trim())));
+
 export const UPLOAD_LIMITS: Record<UploadKind, number> = {
   image: 200 * 1024 * 1024,
   audio: 200 * 1024 * 1024,
-  video: 200 * 1024 * 1024,
+  video: LARGE_VIDEO_STORAGE_AVAILABLE ? ADMIN_VIDEO_MAX_BYTES : 200 * 1024 * 1024,
   archive: 200 * 1024 * 1024,
+  subtitle: 10 * 1024 * 1024,
 };
 
 export const UPLOAD_LIMIT_LABEL: Record<UploadKind, string> = {
   image: "Images up to 200 MB",
   audio: "Audio up to 200 MB",
-  video: "Videos up to 200 MB",
+  video: LARGE_VIDEO_STORAGE_AVAILABLE ? `Videos up to ${Math.round(ADMIN_VIDEO_MAX_BYTES / 1_000_000_000)} GB` : "Videos up to 200 MB without external media storage",
   archive: "CBZ and ZIP files up to 200 MB",
+  subtitle: "WebVTT subtitles up to 10 MB",
 };
 
 const IMAGE_MIME: Record<string, string> = {
@@ -55,6 +63,10 @@ const VIDEO_MIME: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
+const SUBTITLE_MIME: Record<string, string> = {
+  "text/vtt": "vtt",
+};
+
 const ARCHIVE_MIME: Record<string, string> = {
   "application/zip": "zip",
   "application/x-cbz": "cbz",
@@ -74,6 +86,7 @@ const EXTENSION_MIME: Record<string, string> = {
   wav: "audio/wav",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  vtt: "text/vtt",
   zip: "application/zip",
   cbz: "application/zip",
 };
@@ -97,6 +110,7 @@ function kindForMime(mime: string): UploadKind | null {
   if (AUDIO_MIME[mime]) return "audio";
   if (VIDEO_MIME[mime]) return "video";
   if (ARCHIVE_MIME[mime]) return "archive";
+  if (SUBTITLE_MIME[mime]) return "subtitle";
   return null;
 }
 
@@ -106,6 +120,7 @@ function extensionFor(mime: string, kind: UploadKind): string {
     AUDIO_MIME[mime] ??
     VIDEO_MIME[mime] ??
     ARCHIVE_MIME[mime] ??
+    SUBTITLE_MIME[mime] ??
     (kind === "image" ? "jpg" : kind === "audio" ? "webm" : kind === "archive" ? "zip" : "mp4")
   );
 }
@@ -121,6 +136,10 @@ function sniff(buffer: Buffer, ext: string): boolean {
   if (ext === "ogg") return buffer.subarray(0, 4).toString() === "OggS";
   if (ext === "mp3") return buffer.subarray(0, 3).toString() === "ID3" || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
   if (ext === "wav") return buffer.subarray(0, 4).toString() === "RIFF";
+  if (ext === "vtt") {
+    const text = buffer.subarray(0, Math.min(buffer.length, 64 * 1024)).toString("utf8").replace(/^\uFEFF/, "");
+    return /^WEBVTT(?:[ \t]|$)/.test(text) && text.includes("-->");
+  }
   if (ext === "zip" || ext === "cbz") {
     return buffer[0] === 0x50 && buffer[1] === 0x4b &&
       ((buffer[2] === 0x03 && buffer[3] === 0x04) || (buffer[2] === 0x05 && buffer[3] === 0x06));
@@ -148,6 +167,7 @@ function wantedLabel(allowed: UploadKind[]): string {
   if (allowed.length === 1) {
     if (allowed[0] === "image") return "an image";
     if (allowed[0] === "archive") return "a CBZ or ZIP archive";
+    if (allowed[0] === "subtitle") return "a WebVTT subtitle file";
     return `a ${allowed[0]} file`;
   }
   return "an image, audio file, video or CBZ/ZIP archive";
@@ -156,7 +176,7 @@ function wantedLabel(allowed: UploadKind[]): string {
 function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
   if (!meta || !allowed.includes(meta.kind)) {
     throw new UploadError(
-      `Use ${wantedLabel(allowed)}. Images: JPG, PNG, WebP, GIF. Audio: MP3, WAV, OGG, M4A. Video: MP4, WebM, MOV. Manga: CBZ or ZIP.`,
+      `Use ${wantedLabel(allowed)}. Images: JPG, PNG, WebP, GIF. Audio: MP3, WAV, OGG, M4A. Video: MP4, WebM, MOV. Subtitles: WebVTT. Manga: CBZ or ZIP.`,
       415,
     );
   }
@@ -166,8 +186,8 @@ function assertAllowed(meta: FileMeta | null, allowed: UploadKind[]): FileMeta {
 export type PendingFile = { pending: true; uploadId: string; received: number; chunkCount: number };
 export type StoredUpload = StoredFile & { stored: true };
 
-const CHUNK_MAX = 4 * 1024 * 1024;
-const MAX_CHUNKS = 50;
+const CHUNK_MAX = UPLOAD_CHUNK_BYTES;
+const MAX_CHUNKS = ADMIN_VIDEO_MAX_CHUNKS;
 
 // Local development writes upload parts and finished files to this PC's disk.
 // Hosted production keeps the Postgres fallback because a Vercel function
@@ -197,6 +217,10 @@ function localFilePath(key: string): string {
 
 export function isLocalUploadStorage(): boolean {
   return LOCAL_UPLOADS;
+}
+
+export function localUploadFilePath(key: string): string | null {
+  return LOCAL_UPLOADS ? localFilePath(key) : null;
 }
 
 /** Reads a file written by the local SSD adapter, or returns null. */
@@ -314,8 +338,10 @@ export async function resolveFormFile(
       "SELECT chunk_index, etag FROM upload_chunks WHERE upload_id = ? AND owner_id = ? AND etag IS NOT NULL AND (chunk_index % 2 = 1 OR chunk_index = ?) ORDER BY chunk_index",
       uploadId, ownerId, expectedChunks - 1,
     );
-    const expectedParts = Math.ceil(expectedChunks / 2);
-    const contiguous = parts.length === expectedParts && parts.every((part, index) => Number(part.chunk_index) === index * 2 + 1);
+    const expectedMarkers = Array.from({ length: Math.ceil(expectedChunks / 2) }, (_, index) =>
+      index === Math.ceil(expectedChunks / 2) - 1 && expectedChunks % 2 === 1 ? expectedChunks - 1 : index * 2 + 1,
+    );
+    const contiguous = parts.length === expectedMarkers.length && parts.every((part, index) => Number(part.chunk_index) === expectedMarkers[index]);
     if (!contiguous) throw new UploadError("The upload parts were incomplete. Try again.");
     await completeMultipart(key, s3UploadId, parts.map((part, index) => ({ partNumber: index + 1, etag: part.etag as string })));
     await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
@@ -414,17 +440,53 @@ export async function resolveFormFile(
     ownerId,
   );
   const contiguous = rows.length === expectedChunks && rows.every((row, index) => Number(row.chunk_index) === index);
+  if (contiguous && LOCAL_UPLOADS) {
+    const key = `${ownerId}/${uploadId}.${meta.ext}`;
+    const target = localFilePath(key);
+    const temporary = `${target}.part`;
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    let byteCount = 0;
+    let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+    try {
+      handle = await fs.open(temporary, "w");
+      for (let index = 0; index < expectedChunks; index += 1) {
+        const part = await fs.readFile(localChunkPath(uploadId, index));
+        byteCount += part.byteLength;
+        await handle.writeFile(part);
+      }
+      await handle.close();
+      handle = null;
+      if (byteCount !== expectedTotal) throw new UploadError("The upload parts were incomplete. Try again.");
+      await fs.rename(temporary, target);
+    } catch (error) {
+      if (handle) await handle.close().catch(() => undefined);
+      await fs.rm(temporary, { force: true }).catch(() => undefined);
+      await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+      await fs.rm(path.resolve(LOCAL_ROOT, "chunks", uploadId), { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    await run("DELETE FROM upload_chunks WHERE upload_id = ? AND owner_id = ?", uploadId, ownerId);
+    await fs.rm(path.resolve(LOCAL_ROOT, "chunks", uploadId), { recursive: true, force: true }).catch(() => undefined);
+    await run(
+      `INSERT INTO uploads (id, owner_id, kind, mime_type, byte_size, visibility, created_at, file_bytes, storage_key)
+       VALUES (?, ?, ?, ?, ?, 'private', ?, ?, ?)`,
+      uploadId, ownerId, meta.kind, meta.mime, expectedTotal, new Date().toISOString(), Buffer.alloc(0), key,
+    );
+    return {
+      stored: true,
+      id: uploadId,
+      url: `/api/uploads/${uploadId}?kind=${meta.kind}&ext=${meta.ext}`,
+      mime: meta.mime,
+      kind: meta.kind,
+      bytes: expectedTotal,
+      storage: "local",
+      visibility: "private",
+    };
+  }
   let assembled = Buffer.alloc(0);
   if (contiguous) {
     try {
-      if (LOCAL_UPLOADS) {
-        const parts = await Promise.all(
-          Array.from({ length: expectedChunks }, (_, index) => fs.readFile(localChunkPath(uploadId, index))),
-        );
-        assembled = Buffer.concat(parts);
-      } else {
-        assembled = Buffer.concat(rows.map((row) => Buffer.from(row.data)));
-      }
+      assembled = Buffer.concat(rows.map((row) => Buffer.from(row.data)));
     } catch {
       assembled = Buffer.alloc(0);
     }

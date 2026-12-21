@@ -23,6 +23,8 @@ export type MangaSummary = {
   format: string | null;
   year: number | null;
   site_url: string | null;
+  /** Verified official publisher destinations returned by AniList, when present. */
+  official_links?: { site: string; url: string }[];
   origin: "anilist" | "admin" | "community";
   published: boolean;
 };

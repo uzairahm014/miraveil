@@ -32,6 +32,10 @@ All routes are JSON unless stated. Mutations require the session cookie. Errors 
 | GET | `/api/progress?kind=episode` | optional | Last 100 progress rows for the user. |
 | POST | `/api/progress` | optional | Body: kind, ref, label, position, duration. Stored only for sessions. |
 | POST | `/api/favourites` | session | Body: kind, ref. Toggles. |
+| POST | `/api/watch-together` | session | Body: `episodeId`. Creates a 12-hour party for a published owner supplied episode with a playable source. |
+| POST | `/api/watch-together/:id/join` | session | Body: `episodeId`. Joins the matching party; up to 16 signed in viewers. |
+| GET | `/api/watch-together/:id` | party member | Read synced play state and viewer count. |
+| PATCH | `/api/watch-together/:id` | host | Update synced time/play state or end the party. |
 
 ## Manga
 

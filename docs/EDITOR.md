@@ -12,16 +12,20 @@ The editor is a real browser video editor, not a trimmer demo. It lives at `/edi
 | Drag, trim, split, ripple delete, snapping, zoom, fit, frame seek | Complete |
 | Track lock, mute and hide | Complete |
 | Undo / redo (60 steps), keyboard shortcuts | Complete |
-| Media import: video, audio, image, font (320 MB per file) | Complete |
+| Media import: video, audio, image, font (200 MB per file) | Complete |
 | IndexedDB media persistence, account project JSON, recovery copy | Complete |
 | Keyframes: position, scale, rotation, opacity, blur, volume, brightness, saturation, glow | Complete |
 | Easing: linear, ease in, ease out, ease in-out, cubic bezier with editable control points | Complete |
 | Effects: blur, glow, RGB split, glitch slices, grain, vignette, shake, brightness, contrast, saturation | Complete |
+| Transitions: fade, dissolve, slide, zoom push, wipe and flash | Complete |
+| AI Edit: apply prompt-directed speed, transition, color and movement to visual clips | Complete when a model is connected in AI Studio; model sees names/timings, not media pixels |
 | Text: custom fonts, size, weight, colour, tracking, line height, outline, shadow, four animations | Complete |
 | Time remapping: two-point speed curve, numeric integration, frame echo | Complete (approximate, see limits) |
 | Presets: 14 usable looks, speed ramps, text and format presets | Complete |
 | Templates: export text clips, tracks and format as `.miraveil.json`; import on any device | Complete |
 | Export: WebM (VP8/VP9), MP4 only if the browser reports support, real progress, cancel, real file | Complete, browser-dependent |
+| Still-frame PNG export with the current image/video/text effects | Complete |
+| Publish an exported edit to Community so viewers can play it | Complete; signed-in account and upload storage required, 200 MB limit |
 | Audio export: mixed with OfflineAudioContext at clip volume and fades | Complete, codec-dependent |
 | 4K, 1080p, 720p, vertical and square export sizes; 4–24 Mbps | Complete |
 | Responsive panels and touch-friendly timeline | Implemented, not device-tested |
@@ -72,6 +76,7 @@ Speed-ramp audio uses the average speed as a constant playback rate. Picture tim
 - **Undo after removing an asset** restores its clips, but the file must be imported again.
 - **Mobile**: panels become drawers and the timeline works with touch, but a desktop browser is the supported editing target.
 - **MP4/H.264** depends on the browser build, not on this code.
+- **Published edits** are playable in the Community feed when the configured upload storage is reachable. They are user-provided files; rights remain with the uploader.
 
 ## Keyboard
 

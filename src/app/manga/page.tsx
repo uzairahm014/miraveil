@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Star, BookOpen, ExternalLink } from "lucide-react";
 import MangaFilters from "./MangaFilters";
 import {
-  catalogueCount,
   communityManga,
   featuredManga,
   getGenres,
@@ -14,16 +13,17 @@ import {
 import { formatCount, mangaTitle, statusLabel, type MangaSummary } from "@/lib/manga";
 import { getSessionUser } from "@/lib/auth";
 import { all } from "@/lib/db";
+import MangaReaderHost from "@/components/animevault/MangaReaderHost";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Manga",
-  description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+  description: "Search manga metadata from AniList, read your own CBZ and ZIP files, and publish creator-owned chapters.",
   alternates: { canonical: "/manga" },
   openGraph: {
     title: "Manga · Miraveil",
-    description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+    description: "Search manga metadata from AniList, read your own CBZ and ZIP files, and publish creator-owned chapters.",
     type: "website",
     siteName: "Miraveil",
     url: "/manga",
@@ -32,14 +32,17 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Manga · Miraveil",
-    description: "Discover manga from AniList and community creators. Track progress and read your own CBZ and ZIP files in Miraveil's reader.",
+    description: "Search manga metadata from AniList, read your own CBZ and ZIP files, and publish creator-owned chapters.",
     images: ["/manga/opengraph-image"],
   },
 };
 
 const STATUSES = [
+  { value: "NOT_YET_RELEASED", label: "Upcoming" },
   { value: "RELEASING", label: "Releasing" },
   { value: "FINISHED", label: "Finished" },
+  { value: "HIATUS", label: "On hiatus" },
+  { value: "CANCELLED", label: "Cancelled" },
 ];
 
 function pageHref(filters: ReturnType<typeof normaliseFilters>, page: number) {
@@ -97,13 +100,15 @@ export default async function MangaPage({
 }) {
   const params = await searchParams;
   const filters = normaliseFilters(params);
+  const rawMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
+  const hasCatalogueFilters = Boolean(filters.q || filters.genre || filters.status || params.sort || params.page);
+  const viewMode = rawMode === "catalogue" || hasCatalogueFilters ? "catalogue" : "reader";
   const user = await getSessionUser();
   const publicOnly = !user;
-  const [{ items, total, pages }, genres, featured, count, community] = await Promise.all([
+  const [{ items, total, pages }, genres, featured, community] = await Promise.all([
     listManga({ ...filters, publicOnly }),
     getGenres(publicOnly),
     featuredManga(publicOnly),
-    catalogueCount(publicOnly),
     communityManga(8, publicOnly),
   ]);
   const currentPage = Math.min(filters.page, pages);
@@ -151,13 +156,13 @@ export default async function MangaPage({
         )}
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, #08090f 8%, rgba(8,9,15,.55) 55%, rgba(8,9,15,.2))" }} />
         <div className="relative px-5 py-10 sm:px-9 sm:py-14">
-          <p className="eyebrow">The manga library · {count} titles</p>
+        <p className="eyebrow">The manga library · metadata by AniList</p>
           <h1 className="display mt-3 max-w-2xl text-[clamp(2.1rem,5.4vw,4.1rem)]">
             Stories that keep <span className="serif text-gradient">the night</span> awake.
           </h1>
           <p className="mt-3 max-w-xl text-[0.88rem] leading-relaxed text-[#b9b9c9]">
-            Browse a live catalogue from AniList, follow your progress, and read your own CBZ and ZIP files in a
-            reader made for late nights.
+            Search AniList’s manga catalogue, follow your progress, read CBZ and ZIP files you own, and publish
+            creator-made chapters from Manga Studio.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {featured && (
@@ -180,8 +185,23 @@ export default async function MangaPage({
               Metadata by AniList <ExternalLink size={12} />
             </a>
           </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link href="/manga" className={`btn btn-sm ${viewMode === "reader" ? "btn-primary" : ""}`}>
+              <BookOpen size={13} /> Read Manga (Live)
+            </Link>
+            <Link href="/manga?mode=catalogue" className={`btn btn-sm ${viewMode === "catalogue" ? "btn-primary" : ""}`}>
+              Catalogue &amp; Local Reader
+            </Link>
+          </div>
         </div>
       </section>
+
+      {viewMode === "reader" ? (
+        <section className="mb-8">
+          <MangaReaderHost initialQuery={filters.q || ""} />
+        </section>
+      ) : (
+        <>
 
       {continueReading.length > 0 && (
         <section className="mb-6" data-testid="continue-reading">
@@ -304,6 +324,8 @@ export default async function MangaPage({
         Catalogue metadata from AniList. Covers and titles stay the property of their publishers. Miraveil does not host
         or scrape manga pages; the reader opens files you own.
       </footer>
+        </>
+      )}
     </div>
   );
 }

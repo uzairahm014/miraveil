@@ -40,7 +40,7 @@ export default function Shell({
   children,
 }: {
   user: PublicUser | null;
-  initialMembers: number;
+  initialMembers: number | null;
   serverless?: boolean;
   children: React.ReactNode;
 }) {

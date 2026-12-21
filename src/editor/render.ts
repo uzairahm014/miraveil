@@ -76,7 +76,7 @@ function activeClip(clip: Clip, time: number): boolean {
   return time >= clip.start && time < clip.start + clip.duration;
 }
 
-type DrawOverrides = { alpha?: number; offsetX?: number };
+type DrawOverrides = { alpha?: number; offsetX?: number; scale?: number };
 
 function drawMediaFrame(
   ctx: CanvasRenderingContext2D,
@@ -102,7 +102,7 @@ function drawMediaFrame(
   const glow = clamp(valueAt(clip, "glow", local), 0, 1);
   const shake = clip.effects.shake;
 
-  const fit = Math.min(canvasWidth / size.width, canvasHeight / size.height) * scaleValue;
+  const fit = Math.min(canvasWidth / size.width, canvasHeight / size.height) * scaleValue * (overrides.scale ?? 1);
   const drawWidth = size.width * fit;
   const drawHeight = size.height * fit;
   const centreX = canvasWidth / 2 + (x / 100) * canvasWidth + (overrides.offsetX ?? 0);
@@ -217,7 +217,7 @@ function drawColourFrame(
     canvasHeight / 2 + (y / 100) * canvasHeight,
   );
   ctx.rotate((rotation * Math.PI) / 180);
-  ctx.scale(scaleValue, scaleValue);
+  ctx.scale(scaleValue * (overrides.scale ?? 1), scaleValue * (overrides.scale ?? 1));
   ctx.fillStyle = clip.colour || "#0b0c12";
   ctx.fillRect(-canvasWidth / 2, -canvasHeight / 2, canvasWidth, canvasHeight);
   const gradient = ctx.createLinearGradient(-canvasWidth / 2, -canvasHeight / 2, canvasWidth / 2, canvasHeight / 2);
@@ -399,7 +399,7 @@ function drawClipContent(
   else drawColourFrame(ctx, clip, local, canvasWidth, canvasHeight, overrides);
 }
 
-/** Draws the incoming clip over the previous clip's last frame for a fade, dissolve or slide. */
+/** Draws the incoming clip over the previous clip's last frame using a real canvas transition. */
 function drawTransition(
   ctx: CanvasRenderingContext2D,
   project: Project,
@@ -431,6 +431,37 @@ function drawTransition(
     drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, {
       offsetX: (1 - progress) * canvasWidth,
     });
+    return true;
+  }
+
+  if (transition.type === "wipe") {
+    drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, canvasWidth * progress, canvasHeight);
+    ctx.clip();
+    drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight);
+    ctx.restore();
+    return true;
+  }
+
+  if (transition.type === "zoom") {
+    drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight);
+    drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, {
+      alpha: progress,
+      scale: 1.18 - 0.18 * progress,
+    });
+    return true;
+  }
+
+  if (transition.type === "flash") {
+    drawClipContent(ctx, previous, previousLocal, time, media, canvasWidth, canvasHeight);
+    drawClipContent(ctx, clip, local, time, media, canvasWidth, canvasHeight, { alpha: progress });
+    ctx.save();
+    ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.65;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.restore();
     return true;
   }
 

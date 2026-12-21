@@ -47,7 +47,9 @@ async function check(name, path, expected = 200, options = {}) {
 
 async function main() {
   console.log(`Smoke test against ${BASE}`);
-  await check("signed-out landing", "/", 200);
+  // Login-first: a signed-out visitor is sent to /login before the app opens.
+  await check("signed-out landing", "/", 307);
+  await check("signed-out anime", "/anime", 307);
   await check("signed-out library", "/library", 307);
   await check("signed-out companion", "/ai/companion", 307);
   const handle = `tester_${Date.now().toString(36)}`;

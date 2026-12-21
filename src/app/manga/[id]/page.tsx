@@ -274,6 +274,17 @@ export default async function MangaDetailPage({ params }: { params: Promise<Para
                   AniList <ExternalLink size={12} />
                 </a>
               )}
+              {!isCommunity && manga.official_links?.map((provider) => (
+                <a
+                  key={`${provider.site}:${provider.url}`}
+                  href={provider.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="btn btn-sm"
+                >
+                  {provider.site} <ExternalLink size={12} />
+                </a>
+              ))}
               {!isCommunity && (
                 <>
                   <a href="https://mangaplus.shueisha.co.jp/" target="_blank" rel="noreferrer noopener" className="btn btn-sm">

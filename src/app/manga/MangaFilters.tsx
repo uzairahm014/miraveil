@@ -75,7 +75,7 @@ export default function MangaFilters({ genres, statuses, initial, sortOptions, t
               <option value="">All genres</option>
               {genres.map((genre) => (
                 <option key={genre.name} value={genre.name}>
-                  {genre.name} ({genre.count})
+                  {genre.name}
                 </option>
               ))}
             </select>

@@ -7,6 +7,15 @@ import { CheckCircle2, ExternalLink, Loader2, Plus, Upload } from "lucide-react"
 import { adminJson, uploadAdminFile } from "@/lib/admin-client";
 import type { AdminSeries } from "@/lib/admin";
 
+async function subtitleAsWebVtt(file: File): Promise<File> {
+  const text = (await file.text()).replace(/^\uFEFF/, "").replace(/\r+/g, "");
+  const body = text.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+  const vtt = /^WEBVTT(?:[ \t]|$)/m.test(body) ? body : `WEBVTT\n\n${body}`;
+  if (!vtt.includes("-->")) throw new Error("Subtitle file needs WebVTT or SRT cue timings.");
+  const name = file.name.replace(/\.(srt|vtt)$/i, "") || "episode-subtitles";
+  return new File([vtt], `${name}.vtt`, { type: "text/vtt" });
+}
+
 export default function SeriesDetailClient({ series }: { series: AdminSeries }) {
   const router = useRouter();
   const [notice, setNotice] = useState("");
@@ -26,6 +35,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
   const [externalUrl, setExternalUrl] = useState("");
   const [subtitleUrl, setSubtitleUrl] = useState("");
   const [dubAudioUrl, setDubAudioUrl] = useState("");
+  const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
+  const [dubAudioFile, setDubAudioFile] = useState<File | null>(null);
   const [sourceEditor, setSourceEditor] = useState("");
   const [editKind, setEditKind] = useState<"upload" | "url">("url");
   const [editVideo, setEditVideo] = useState<File | null>(null);
@@ -66,14 +77,18 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
         if (!externalUrl.trim()) throw new Error("Add an external stream URL.");
         sources.push({ kind: "url", url: externalUrl.trim(), quality: "External" });
       }
+      let savedSubtitleUrl = subtitleUrl.trim();
+      if (subtitleFile) savedSubtitleUrl = (await uploadAdminFile(await subtitleAsWebVtt(subtitleFile))).url;
+      let savedDubAudioUrl = dubAudioUrl.trim();
+      if (dubAudioFile) savedDubAudioUrl = (await uploadAdminFile(dubAudioFile)).url;
       await adminJson(`/api/admin/series/${series.id}/episodes`, {
         seasonId: selectedSeason,
         number: episodeNumber,
         title: episodeTitle,
         description: episodeDescription,
         runtime,
-        subtitleUrl: subtitleUrl.trim(),
-        dubAudioUrl: dubAudioUrl.trim(),
+        subtitleUrl: savedSubtitleUrl,
+        dubAudioUrl: savedDubAudioUrl,
         sources,
       });
       setNotice("Episode added as a draft.");
@@ -84,6 +99,8 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
       setExternalUrl("");
       setSubtitleUrl("");
       setDubAudioUrl("");
+      setSubtitleFile(null);
+      setDubAudioFile(null);
       router.refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The episode could not be added.");
@@ -266,7 +283,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                 </select>
               </label>
               {sourceKind === "upload" ? (
-                <label className="text-[0.7rem] text-[#b9b9c9]">Video (200 MB maximum)
+                <label className="text-[0.7rem] text-[#b9b9c9]">Video (up to 30 GB with SSD or object storage)
                   <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.68rem] text-[#8b8b9e]">
                     <Upload size={13} /> {video ? video.name : "Choose MP4, WebM or MOV"}
                     <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(event) => setVideo(event.target.files?.[0] ?? null)} data-testid="episode-video" />
@@ -299,32 +316,39 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
               </div>
             )}
             <div className="grid gap-3 rounded-xl bg-white/[0.025] p-3 sm:grid-cols-2" data-testid="episode-tracks">
-              <label className="text-[0.68rem] text-[#b9b9c9]">Subtitle track (optional)
+                <label className="text-[0.68rem] text-[#b9b9c9]">English subtitle track (optional)
+                <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
+                  <Upload size={13} /> {subtitleFile ? subtitleFile.name : "Upload .vtt or .srt"}
+                  <input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" className="sr-only" onChange={(event) => setSubtitleFile(event.target.files?.[0] ?? null)} data-testid="episode-subtitle-file" />
+                </span>
                 <input
                   className="input mt-1 w-full"
                   type="text"
                   value={subtitleUrl}
                   onChange={(event) => setSubtitleUrl(event.target.value)}
-                  placeholder="https://example.com/episode.en.vtt"
+                  placeholder="or paste an HTTPS .vtt URL"
                   data-testid="episode-subtitles"
                 />
-                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">WebVTT file. The player shows it as real English subtitles.</span>
+                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">Uploaded SRT is converted to WebVTT. The player loads these captions with the video.</span>
               </label>
-              <label className="text-[0.68rem] text-[#b9b9c9]">Dub audio track (optional)
+              <label className="text-[0.68rem] text-[#b9b9c9]">English dub audio (optional)
+                <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
+                  <Upload size={13} /> {dubAudioFile ? dubAudioFile.name : "Upload M4A, MP3 or WAV"}
+                  <input type="file" accept="audio/mp4,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/webm" className="sr-only" onChange={(event) => setDubAudioFile(event.target.files?.[0] ?? null)} data-testid="episode-dub-file" />
+                </span>
                 <input
                   className="input mt-1 w-full"
                   type="text"
                   value={dubAudioUrl}
                   onChange={(event) => setDubAudioUrl(event.target.value)}
-                  placeholder="https://example.com/episode.en-dub.m4a"
+                  placeholder="or paste an HTTPS audio URL"
                   data-testid="episode-dub"
                 />
-                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">A real English audio file. The player syncs it to the video and offers Original or English dub.</span>
+                <span className="mt-1 block text-[0.6rem] leading-relaxed text-[#61627a]">The player syncs this file to the video and offers Original or English dub.</span>
               </label>
             </div>
             <p className="text-[0.64rem] leading-relaxed text-[#61627a]">
-              Uploaded episodes stay private to the owner until published. A published video is readable by any signed-in user.
-              Files over 200 MB are rejected; use the external URL path instead.
+              Only upload media you own or have distribution rights to. With SSD-node or object storage configured, videos up to 30 GB upload in resumable chunks; without it, the server keeps the 200 MB fallback limit. Subtitles and dub audio are shared with viewers when the episode is published.
             </p>
             <button className="btn btn-primary btn-sm" type="submit" disabled={Boolean(busy)}>
               {busy === "episode" ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add episode draft
@@ -386,7 +410,7 @@ export default function SeriesDetailClient({ series }: { series: AdminSeries }) 
                     </select>
                   </label>
                   {editKind === "upload" ? (
-                    <label className="text-[0.68rem] text-[#b9b9c9]">Video (200 MB maximum)
+                    <label className="text-[0.68rem] text-[#b9b9c9]">Video (up to 30 GB with SSD or object storage)
                       <span className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-white/15 px-3 py-2 text-[0.66rem] text-[#8b8b9e]">
                         <Upload size={13} /> {editVideo ? editVideo.name : "Choose MP4, WebM or MOV"}
                         <input

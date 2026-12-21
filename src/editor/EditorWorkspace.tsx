@@ -13,8 +13,10 @@ import {
   Redo2,
   Save,
   Scissors,
+  Sparkles,
   SlidersHorizontal,
   Undo2,
+  X,
 } from "lucide-react";
 import type { Asset, AssetKind, Clip, Project } from "./types";
 import {
@@ -30,6 +32,7 @@ import {
   withStandardTracks,
 } from "./types";
 import { UPLOAD_CHUNK_BYTES, UPLOAD_MAX_BYTES, UPLOAD_MAX_CHUNKS } from "@/lib/upload-constants";
+import { uploadJson } from "@/lib/client-upload";
 import { deleteMedia, getMedia, putMedia } from "./idb";
 import { readLocalProject, readRecoveryBackup, saveLocalProject, saveRecoveryBackup } from "./local";
 import { renderFrame, renderThumbnail, type MediaMap } from "./render";
@@ -118,6 +121,10 @@ export default function EditorWorkspace({
   const [drawer, setDrawer] = useState<"media" | "inspect" | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
   const [busySaving, setBusySaving] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
 
   const mediaRef = useRef<MediaMap>(new Map());
   const urlsRef = useRef<Map<string, string>>(new Map());
@@ -1046,6 +1053,70 @@ export default function EditorWorkspace({
     };
   }, [toast]);
 
+  async function runAiEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const current = projectRef.current;
+    if (!current) return;
+    const visualClips = current.clips.filter((clip) => clip.kind === "video" || clip.kind === "image");
+    if (!visualClips.length) {
+      setAiError("Add at least one video or image clip to the timeline first.");
+      return;
+    }
+    setAiBusy(true);
+    setAiError("");
+    try {
+      const response = await fetch("/api/editor/ai-edit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: aiPrompt,
+          clips: visualClips.map((clip) => ({ id: clip.id, kind: clip.kind, name: clip.name, start: clip.start, duration: clip.duration })),
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        summary?: string;
+        edits?: Array<{
+          clipId: string;
+          speed?: number;
+          transition?: { type: string; duration: number } | null;
+          effects?: Partial<Clip["effects"]>;
+          transform?: Partial<Clip["transform"]>;
+        }>;
+      };
+      if (!response.ok) throw new Error(data.error || "AI Edit could not reach the configured model.");
+      const byId = new Map((data.edits ?? []).map((edit) => [edit.clipId, edit]));
+      if (!byId.size) throw new Error("The model returned no usable edits. Try a clearer instruction.");
+      commit((draft) => ({
+        ...draft,
+        clips: draft.clips.map((clip) => {
+          const edit = byId.get(clip.id);
+          if (!edit) return clip;
+          const transition = edit.transition === undefined
+            ? clip.transition
+            : edit.transition === null
+              ? null
+              : { type: edit.transition.type as NonNullable<Clip["transition"]>["type"], duration: edit.transition.duration };
+          return {
+            ...clip,
+            speedStart: edit.speed ?? clip.speedStart,
+            speedEnd: edit.speed ?? clip.speedEnd,
+            transition,
+            effects: { ...clip.effects, ...edit.effects },
+            transform: { ...clip.transform, ...edit.transform },
+          };
+        }),
+      }));
+      flash(data.summary || `AI Edit updated ${byId.size} clip${byId.size === 1 ? "" : "s"}.`);
+      setAiOpen(false);
+      setAiPrompt("");
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "AI Edit failed.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const undoCount = undoRef.current.length;
   const redoCount = redoRef.current.length;
   // historyTick keeps the counts fresh after pushes.
@@ -1149,11 +1220,54 @@ export default function EditorWorkspace({
           <button className="icon-btn h-8 w-8 xl:hidden" onClick={() => setDrawer("inspect")} aria-label="Open inspector">
             <SlidersHorizontal size={14} />
           </button>
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              setAiError("");
+              setAiOpen((open) => !open);
+            }}
+            disabled={!signedIn || !activeProject.clips.some((clip) => clip.kind === "video" || clip.kind === "image")}
+            title={!signedIn ? "Sign in and connect a model in AI Studio" : "Generate a prompt-directed edit from the current timeline"}
+            aria-label="AI Edit"
+          >
+            <Sparkles size={13} /> <span className="hidden sm:inline">AI Edit</span>
+          </button>
           <button className="btn btn-primary btn-sm ml-1" onClick={() => setShowExport(true)} aria-label="Export">
             <Download size={13} /> <span className="hidden sm:inline">Export</span>
           </button>
         </div>
       </header>
+
+      {aiOpen && (
+        <section className="border-b border-violet-300/15 bg-violet-400/[0.06] px-4 py-3" aria-label="AI Edit panel">
+          <form className="mx-auto flex max-w-5xl flex-wrap items-end gap-2" onSubmit={(event) => void runAiEdit(event)}>
+            <label className="min-w-[240px] flex-1 text-[0.68rem] text-[#c6c4da]">
+              Describe how you want the existing clips edited
+              <textarea
+                className="input mt-1 min-h-16 w-full resize-y rounded-xl"
+                value={aiPrompt}
+                onChange={(event) => setAiPrompt(event.target.value)}
+                placeholder="Give this edit a cinematic violet look, use soft zoom transitions, and slow the opening shots."
+                maxLength={800}
+                required
+                minLength={8}
+                disabled={aiBusy}
+              />
+            </label>
+            <button className="btn btn-primary btn-sm" type="submit" disabled={aiBusy || aiPrompt.trim().length < 8}>
+              {aiBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              {aiBusy ? "Making edit…" : "Apply AI edit"}
+            </button>
+            <button className="icon-btn h-8 w-8" type="button" onClick={() => setAiOpen(false)} aria-label="Close AI Edit">
+              <X size={14} />
+            </button>
+            <p className="w-full text-[0.63rem] text-[#8e8da4]">
+              AI applies speed, transitions, color, and movement to current visual clips. It receives clip names and timings, not the video or audio files. Connect a model in <Link href="/ai" className="underline underline-offset-2">AI Studio</Link>.
+            </p>
+            {aiError && <p className="w-full text-[0.68rem] text-rose-200" role="alert">{aiError}</p>}
+          </form>
+        </section>
+      )}
 
       {missingAssets.length > 0 && (
         <div className="flex items-center gap-2 border-b border-amber-400/20 bg-amber-400/[0.08] px-4 py-1.5 text-[0.7rem] text-amber-200">
@@ -1293,8 +1407,28 @@ export default function EditorWorkspace({
         onClose={() => setShowExport(false)}
         project={activeProject}
         media={mediaRef.current}
+        playhead={playhead}
+        signedIn={signedIn}
         getBlob={async (assetId) => blobsRef.current.get(assetId) ?? (await getMedia(activeProject.id, assetId))}
         onNotify={flash}
+        onPublish={async ({ file, title, caption }) => {
+          if (!signedIn) throw new Error("Sign in before publishing an edit.");
+          const stored = await uploadJson<{ url: string }>("/api/community/upload", file, { scope: "post" });
+          const response = await fetch("/api/community/posts", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              title,
+              body: caption || "Made with the Miraveil editor.",
+              kind: "edit",
+              mediaUrl: stored.url,
+            }),
+          });
+          const payload = (await response.json().catch(() => ({}))) as { error?: string; post?: { id?: string } };
+          if (!response.ok) throw new Error(payload.error || "The edit upload completed, but the post could not be published.");
+          if (!payload.post?.id) throw new Error("The edit was published, but its viewing link was not returned.");
+          return `/community?post=${encodeURIComponent(payload.post.id)}`;
+        }}
       />
     </div>
   );

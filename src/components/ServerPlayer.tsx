@@ -27,22 +27,28 @@ export default function ServerPlayer({
   animeId,
   animeTitle,
   episodeNumber,
+  episodeRef,
   episodeTitle,
   sources,
   resume,
   signedIn,
   subtitleUrl,
   dubAudioUrl,
+  watchPartyId,
+  watchPartyEpisodeId,
 }: {
   animeId: number;
   animeTitle: string;
   episodeNumber: number;
+  episodeRef?: string;
   episodeTitle: string;
   sources: PlayerSource[];
   resume: number;
   signedIn: boolean;
   subtitleUrl?: string | null;
   dubAudioUrl?: string | null;
+  watchPartyId?: string | null;
+  watchPartyEpisodeId?: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -53,16 +59,46 @@ export default function ServerPlayer({
   const didResume = useRef(false);
   const pendingQuality = useRef<{ time: number; play: boolean } | null>(null);
   const countedPlay = useRef(false);
+  const attemptedSourceIds = useRef<Set<string>>(new Set());
   const [sourceIndex, setSourceIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [dub, setDub] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
+  const [sourceNotice, setSourceNotice] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [partyRole, setPartyRole] = useState<"host" | "guest" | null>(null);
+  const [partyError, setPartyError] = useState("");
   const source = sources[sourceIndex] ?? null;
-  const ref = `${animeId}:${episodeNumber}`;
+  const ref = episodeRef || `${animeId}:${episodeNumber}`;
+
+  useEffect(() => {
+    attemptedSourceIds.current.clear();
+    setSourceNotice("");
+  }, [ref]);
+
+  function tryNextSource(failureMessage: string): boolean {
+    const failedSource = sources[sourceIndex];
+    if (failedSource) attemptedSourceIds.current.add(failedSource.id);
+    const nextIndex = sources.findIndex((candidate) => !attemptedSourceIds.current.has(candidate.id));
+    if (nextIndex < 0) {
+      setError(failureMessage);
+      return false;
+    }
+
+    const video = videoRef.current;
+    if (video) {
+      pendingQuality.current = { time: video.currentTime, play: !video.paused };
+      save(true);
+    }
+    attemptedSourceIds.current.add(sources[nextIndex].id);
+    setError("");
+    setSourceNotice(`This source failed. Trying ${sources[nextIndex].quality}.`);
+    setSourceIndex(nextIndex);
+    return true;
+  }
 
   useEffect(() => {
     countedPlay.current = false;
@@ -171,7 +207,7 @@ export default function ServerPlayer({
         hls.on(Hls.Events.MANIFEST_PARSED, () => setError(""));
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (!data.fatal) return;
-          setError(
+          tryNextSource(
             data.type === Hls.ErrorTypes.NETWORK_ERROR
               ? "This HLS stream could not load. Check the stream URL, its CORS rules or your connection, then retry."
               : data.type === Hls.ErrorTypes.MEDIA_ERROR
@@ -188,6 +224,7 @@ export default function ServerPlayer({
     }
 
     const onMeta = () => {
+      setSourceNotice("");
       setDuration(video.duration || 0);
       if (pendingQuality.current) {
         const pending = pendingQuality.current;
@@ -211,7 +248,7 @@ export default function ServerPlayer({
     const onSeeked = () => save(true);
     const onEnded = () => save(true);
     const onError = () =>
-      setError(
+      tryNextSource(
         isHls
           ? "This HLS stream could not load. Check the stream URL, its CORS rules or your connection, then retry."
           : "This source could not play. Try another quality or the original link.",
@@ -241,6 +278,99 @@ export default function ServerPlayer({
   }, [source?.url, resume, signedIn, attempt]);
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (!watchPartyId || !watchPartyEpisodeId || !video || !signedIn) {
+      setPartyRole(null);
+      setPartyError("");
+      return;
+    }
+    const player = video;
+
+    let live = true;
+    let polling = false;
+    let role: "host" | "guest" | null = null;
+    let lastPublish = 0;
+    let pollTimer: number | null = null;
+
+    async function poll() {
+      if (!live || polling) return;
+      polling = true;
+      try {
+        const response = await fetch(`/api/watch-together/${watchPartyId}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Watch party sync is unavailable.");
+        role = data.host ? "host" : "guest";
+        setPartyRole(role);
+        setPartyError("");
+        if (role === "guest") {
+          const updated = Date.parse(data.updatedAt);
+          const elapsed = Number.isFinite(updated) ? Math.max(0, (Date.now() - updated) / 1000) : 0;
+          const target = Math.max(0, Number(data.position) + (data.playing ? elapsed : 0));
+          if (Number.isFinite(target) && Math.abs(player.currentTime - target) > 1.25) {
+            player.currentTime = target;
+          }
+          if (data.playing && player.paused) {
+            void player.play().catch(() => setPartyError("Press Play once to let this browser follow the host."));
+          } else if (!data.playing && !player.paused) {
+            player.pause();
+          }
+        }
+      } catch (err) {
+        if (live) setPartyError(err instanceof Error ? err.message : "Watch party sync is unavailable.");
+      } finally {
+        polling = false;
+      }
+    }
+
+    async function publish(force: boolean) {
+      if (!live || role !== "host") return;
+      const now = Date.now();
+      if (!force && now - lastPublish < 3000) return;
+      lastPublish = now;
+      await fetch(`/api/watch-together/${watchPartyId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ position: player.currentTime, playing: !player.paused }),
+        keepalive: true,
+      }).catch(() => undefined);
+    }
+
+    const onPlay = () => void publish(true);
+    const onPause = () => void publish(true);
+    const onSeeked = () => void publish(true);
+    const onTime = () => void publish(false);
+    player.addEventListener("play", onPlay);
+    player.addEventListener("pause", onPause);
+    player.addEventListener("seeked", onSeeked);
+    player.addEventListener("timeupdate", onTime);
+
+    async function join() {
+      try {
+        const response = await fetch(`/api/watch-together/${watchPartyId}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ episodeId: watchPartyEpisodeId }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Could not join the watch party.");
+        await poll();
+        if (live) pollTimer = window.setInterval(() => void poll(), 1800);
+      } catch (err) {
+        if (live) setPartyError(err instanceof Error ? err.message : "Could not join the watch party.");
+      }
+    }
+    void join();
+    return () => {
+      live = false;
+      if (pollTimer) window.clearInterval(pollTimer);
+      player.removeEventListener("play", onPlay);
+      player.removeEventListener("pause", onPause);
+      player.removeEventListener("seeked", onSeeked);
+      player.removeEventListener("timeupdate", onTime);
+    };
+  }, [signedIn, watchPartyEpisodeId, watchPartyId]);
+
+  useEffect(() => {
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFullscreen);
     return () => document.removeEventListener("fullscreenchange", onFullscreen);
@@ -255,9 +385,11 @@ export default function ServerPlayer({
     const video = videoRef.current;
     if (!video) return;
     pendingQuality.current = { time: video.currentTime, play: !video.paused };
+    attemptedSourceIds.current.clear();
     save(true);
     setSourceIndex(index);
     setError("");
+    setSourceNotice("");
   }
 
   async function toggleFullscreen() {
@@ -357,6 +489,11 @@ export default function ServerPlayer({
           {fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
       </div>
+      {watchPartyId && (
+        <p className="border-t border-white/[0.06] px-3 py-2 text-[0.66rem] text-[#c9c9d8]" role={partyError ? "status" : undefined} data-testid="watch-party-sync-status">
+          {partyError || (partyRole === "host" ? "Watch party live · you control playback." : partyRole === "guest" ? "Watch party live · following the host." : "Connecting to watch party…")}
+        </p>
+      )}
       {resumeNotice && (
         <p className="border-t border-white/[0.06] px-3 py-2 text-[0.68rem] text-[#c9c9d8]" data-testid="resume-notice">
           <Play size={11} className="mr-1 inline" /> {resumeNotice}
@@ -368,10 +505,16 @@ export default function ServerPlayer({
           <button className="ml-auto inline-flex items-center gap-1 text-[#fecdd3]" onClick={() => {
             const video = videoRef.current;
             if (!video) return;
+            attemptedSourceIds.current.clear();
             setError("");
             setAttempt((value) => value + 1);
           }}><RotateCcw size={11} /> Retry</button>
         </div>
+      )}
+      {sourceNotice && (
+        <p className="border-t border-white/[0.06] px-3 py-2 text-[0.68rem] text-[#c9c9d8]" role="status" data-testid="source-fallback-notice">
+          {sourceNotice}
+        </p>
       )}
     </div>
   );

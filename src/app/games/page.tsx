@@ -1,8 +1,32 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Box, Cloud, Gamepad2, MapPin, Moon, Play, Save, Sparkles, Users } from "lucide-react";
 
 export const metadata: Metadata = { title: "Games", description: "Nightfall, an original browser open-world vertical slice." };
+
+const aetherveilArt = [
+  {
+    src: "/game/aetherveil/ensemble-city.png",
+    alt: "Aetherveil key art with characters overlooking a vast neon city at twilight",
+    caption: "A layered skyline, river bridges and warm city lights beneath a cosmic rift.",
+  },
+  {
+    src: "/game/aetherveil/beyond-the-veil.png",
+    alt: "Aetherveil key art showing a traveller above the city with a floating structure in the sky",
+    caption: "A wide city vista with floating architecture and a luminous horizon.",
+  },
+  {
+    src: "/game/aetherveil/characters-at-dusk.png",
+    alt: "Aetherveil characters in the foreground against a futuristic city and elevated train",
+    caption: "Character silhouettes, reflective streets and a blend of traditional and futuristic forms.",
+  },
+  {
+    src: "/game/aetherveil/floating-city-at-twilight.png",
+    alt: "Aetherveil ensemble above a neon floating city at sunset",
+    caption: "Twilight blues and violets balanced by peach sky and warm windows.",
+  },
+];
 
 export default function GamesPage() {
   return (
@@ -85,6 +109,32 @@ export default function GamesPage() {
               <span className="chip">Roadmap: full city</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="mt-8 panel overflow-hidden p-5 sm:p-6" aria-labelledby="aetherveil-art-title">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="eyebrow">Supplied key art · visual direction</p>
+            <h2 id="aetherveil-art-title" className="display mt-2 text-3xl">Aetherveil — Beyond the Veil</h2>
+            <p className="mt-2 max-w-2xl text-[0.75rem] leading-relaxed text-[#a6a6b8]">
+              These references set the target palette, scale, architecture and atmosphere. They are concept artwork,
+              not screenshots from the playable Nightfall game above.
+            </p>
+          </div>
+          <Link href="/games/nightfall" className="btn btn-primary btn-sm shrink-0">
+            <Play size={13} /> Play the existing game
+          </Link>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {aetherveilArt.map((art) => (
+            <figure key={art.src} className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/30">
+              <div className="relative aspect-video">
+                <Image src={art.src} alt={art.alt} fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
+              </div>
+              <figcaption className="px-3 py-2 text-[0.66rem] leading-relaxed text-[#a6a6b8]">{art.caption}</figcaption>
+            </figure>
+          ))}
         </div>
       </section>
 
