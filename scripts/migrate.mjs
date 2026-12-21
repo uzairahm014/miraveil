@@ -16,12 +16,36 @@ if (!connection) {
   process.exit(0);
 }
 
-const client = new Client({
-  connectionString: connection,
-  ssl: /neon\.tech|supabase|sslmode=require|render\.com|amazonaws\.com/.test(connection)
-    ? { rejectUnauthorized: false }
-    : undefined,
-});
+function makeClient() {
+  return new Client({
+    connectionString: connection,
+    ssl: /neon\.tech|supabase|sslmode=require|render\.com|amazonaws\.com/.test(connection)
+      ? { rejectUnauthorized: false }
+      : undefined,
+  });
+}
+
+/** Neon endpoints scale to zero. Wake the database before failing a build. */
+async function connectWithRetry() {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 8; attempt += 1) {
+    const candidate = makeClient();
+    try {
+      await candidate.connect();
+      await candidate.query("SELECT 1");
+      return candidate;
+    } catch (error) {
+      lastError = error;
+      await candidate.end().catch(() => undefined);
+      if (attempt === 8) break;
+      console.log(`Database not ready (attempt ${attempt}/8): ${error.message}. Retrying in 6s...`);
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+    }
+  }
+  throw lastError ?? new Error("Could not connect to the database.");
+}
+
+let client = null;
 
 function chunk(rows, size) {
   const out = [];
@@ -51,7 +75,7 @@ async function insertRows(table, rows) {
 }
 
 async function main() {
-  await client.connect();
+  client = await connectWithRetry();
   console.log("Connected to the hosted database.");
 
   await client.query(fs.readFileSync(SCHEMA, "utf8"));
@@ -106,6 +130,6 @@ async function main() {
 
 main().catch(async (error) => {
   console.error("Migration failed:", error.message);
-  await client.end().catch(() => undefined);
+  await client?.end().catch(() => undefined);
   process.exit(1);
 });
