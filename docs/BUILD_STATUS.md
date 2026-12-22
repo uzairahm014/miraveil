@@ -1,5 +1,15 @@
 # Build status
 
+## UI revamp and provider check — 2026-12-22
+
+- Shared design system rebuilt in `src/app/globals.css`: slow aurora beam, glass panels, gradient primary buttons with a sheen hover, card lift on hover, glass mobile tab dock and a page-enter transition. All existing class names stay valid.
+- `src/components/Shell.tsx`: new brand lockup, glass search pill, avatar chip, glass drawer and floating mobile tabs. Every nav route, link and `data-testid` is unchanged.
+- `src/components/AuthForm.tsx`: split-screen sign-in and sign-up. The anime city hero art fills the desktop panel and a compact strip on phones. Glass form card, password show/hide button. Same endpoints, fields and redirect logic.
+- `src/app/page.tsx`: new hero with spotlight card, stats row and an 8-tile feature bento grid.
+- Fixed `.input` padding overriding Tailwind `pl-9`/`pr-9`; the anime search icon overlapped its placeholder on phones. Base input padding now sits in `@layer base`.
+- Streaming provider audit: `https://anivexa-api.vercel.app/` returned HTTP 402 `DEPLOYMENT_DISABLED` on 2026-12-22. The existing `/anime` Stream tab is left intact, but it has no working authorised provider. No unlicensed embed host was added.
+- Checks: `npm run typecheck` pass; `npm run build` pass; local smoke 49/49; Playwright screenshots at 1440×900 and 390×844 for 12 desktop and 8 phone routes. No horizontal overflow and no page errors on those routes.
+
 ## Supplied archive update — 2026-12-12
 
 - `npm ci`: passed; 118 packages installed, 0 reported vulnerabilities.

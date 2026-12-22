@@ -83,6 +83,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <ViewportFit />
         <div className="world" aria-hidden>
+          <div className="world-beam" />
           <div className="aurora a1" />
           <div className="aurora a2" />
           <div className="aurora a3" />

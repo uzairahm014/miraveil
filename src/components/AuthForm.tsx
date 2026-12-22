@@ -3,7 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Loader2, LockKeyhole, Mail, AtSign, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  LockKeyhole,
+  Mail,
+  AtSign,
+  UserRound,
+  Sparkles,
+  ShieldCheck,
+  Play,
+} from "lucide-react";
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
@@ -15,6 +27,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
       : "/";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", handle: "", displayName: "" });
 
   function set(key: keyof typeof form, value: string) {
@@ -53,145 +66,195 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     }
   }
 
+  const isLogin = mode === "login";
+
   return (
-    <div className="mx-auto grid min-h-screen w-full max-w-6xl items-center gap-8 px-4 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-      <div className="relative hidden min-h-[640px] overflow-hidden rounded-[28px] border border-white/10 lg:block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/auth-hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#05050a] via-[#05050a]/25 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-8">
-          <p className="eyebrow">After dark</p>
-          <h2 className="display mt-2 text-4xl leading-tight">
-            Your world.
-            <br />
-            After dark.
-          </h2>
-          <p className="mt-3 max-w-xs text-[0.82rem] leading-relaxed text-white/60">
-            Anime, manga, the editor, the city and your companion. One account opens all of it.
+    <div className="auth-stage">
+      <div className="auth-shell">
+        {/* Visual panel (desktop) */}
+        <div className="auth-visual hidden lg:block" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/auth-hero.jpg" alt="" className="art" fetchPriority="high" />
+          <div className="auth-visual-frame" />
+          <div className="auth-visual-copy">
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <span className="brand-tile">
+                <img src="/brand/mark.svg" alt="" />
+              </span>
+              <span>
+                <span className="wordmark block text-[0.7rem] text-white">Miraveil</span>
+                <span className="mt-1 block text-[0.55rem] uppercase tracking-[0.22em] text-[#b9b9cc]">after dark</span>
+              </span>
+            </div>
+            <h2 className="display mt-6 text-[clamp(2.6rem,4vw,3.8rem)] leading-[0.9]">
+              Your world.
+              <span className="serif block text-gradient">After dark.</span>
+            </h2>
+            <p className="mt-4 max-w-sm text-[0.84rem] leading-relaxed text-[#d0d0de]">
+              Anime, manga, the editor, wallpapers, music, the neon city and your AI companion. One account opens all of
+              it.
+            </p>
+            <div className="auth-feature-list mt-5">
+              <span className="chip"><Play size={11} /> Anime</span>
+              <span className="chip">Manga</span>
+              <span className="chip"><Sparkles size={11} /> Editor</span>
+              <span className="chip">Companion</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Form column */}
+        <div className="mx-auto w-full max-w-[440px]">
+          {/* Compact hero (phone + tablet) */}
+          <div className="relative mb-5 overflow-hidden rounded-[24px] border border-white/10 lg:hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/auth-hero.jpg" alt="" className="h-40 w-full object-cover object-[68%_30%] sm:h-48" />
+            <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(4,4,10,0.96),rgba(4,4,10,0.25)_55%,transparent)]" />
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+              <div>
+                <p className="eyebrow text-[0.56rem]">After dark</p>
+                <p className="display mt-1 text-[1.7rem] leading-none">
+                  Your world. <span className="serif text-gradient">After dark.</span>
+                </p>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <span className="brand-tile shrink-0">
+                <img src="/brand/mark.svg" alt="" />
+              </span>
+            </div>
+          </div>
+
+          <div className="mb-6 text-center lg:mb-7">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/mark.svg" alt="" className="mx-auto hidden h-14 w-14 lg:block" />
+            <p className="eyebrow mt-4 lg:mt-5">{isLogin ? "Welcome back" : "Join the night side"}</p>
+            <h1 className="display mt-2.5 text-[clamp(2.3rem,5vw,3rem)]">
+              {isLogin ? "Step back in." : "Make it yours."}
+            </h1>
+            <p className="mx-auto mt-3 max-w-sm text-[0.83rem] leading-relaxed text-[#b0b1c6]">
+              {isLogin
+                ? "Your library, watch progress, editor projects and messages are waiting."
+                : "Every feature is free. No card, no timer, no locked tabs."}
+            </p>
+          </div>
+
+          <form onSubmit={submit} className="auth-card" data-testid="auth-form">
+            {!isLogin && (
+              <div className="mb-3.5 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block">Display name</span>
+                  <span className="auth-input-wrap">
+                    <UserRound size={15} />
+                    <input
+                      className="input"
+                      value={form.displayName}
+                      onChange={(e) => set("displayName", e.target.value)}
+                      placeholder="Rin"
+                      maxLength={40}
+                      autoComplete="name"
+                      required
+                    />
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block">Handle</span>
+                  <span className="auth-input-wrap">
+                    <AtSign size={15} />
+                    <input
+                      className="input no-toggle"
+                      value={form.handle}
+                      onChange={(e) => set("handle", e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                      placeholder="rin_afterdark"
+                      maxLength={20}
+                      autoComplete="username"
+                      required
+                    />
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <label className="mb-3.5 block">
+              <span className="mb-1.5 block">Email</span>
+              <span className="auth-input-wrap">
+                <Mail size={15} />
+                <input
+                  type="email"
+                  className="input no-toggle"
+                  value={form.email}
+                  onChange={(e) => set("email", e.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  required
+                />
+              </span>
+            </label>
+
+            <label className="mb-4 block">
+              <span className="mb-1.5 block">Password</span>
+              <span className="auth-input-wrap">
+                <LockKeyhole size={15} />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  className="input"
+                  value={form.password}
+                  onChange={(e) => set("password", e.target.value)}
+                  placeholder={!isLogin ? "At least 8 characters" : "Your password"}
+                  autoComplete={isLogin ? "current-password" : "new-password"}
+                  minLength={8}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-peek"
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </span>
+            </label>
+
+            {error && (
+              <p
+                role="alert"
+                className="mb-3 rounded-xl border border-[#f87171]/30 bg-[#f87171]/10 px-3 py-2 text-[0.76rem] text-[#fca5a5]"
+              >
+                {error}
+              </p>
+            )}
+
+            <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+              {busy ? "Opening…" : isLogin ? "Sign in" : "Create account"}
+            </button>
+
+            <p className="mt-4 text-center text-[0.75rem] text-[#b0b1c6]">
+              {isLogin ? (
+                <>
+                  New here?{" "}
+                  <Link href="/signup" className="align-middle font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white">
+                    Create an account
+                  </Link>
+                </>
+              ) : (
+                <>
+                  Already have an account?{" "}
+                  <Link href="/login" className="align-middle font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white">
+                    Sign in
+                  </Link>
+                </>
+              )}
+            </p>
+          </form>
+
+          <p className="mx-auto mt-4 flex max-w-sm items-start justify-center gap-1.5 text-center text-[0.66rem] leading-relaxed text-[#a9a9c0]">
+            <ShieldCheck size={12} className="mt-0.5 shrink-0" />
+            Sessions are HTTP-only cookies. Passwords use scrypt hashing. Miraveil never stores a password in plain text.
           </p>
         </div>
-      </div>
-
-      <div className="w-full max-w-md justify-self-center">
-        <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/10 lg:hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/auth-hero.jpg" alt="" className="h-44 w-full object-cover object-top" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#05050a] to-transparent" />
-        </div>
-
-      <div className="mb-7 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/mark.svg" alt="" className="mx-auto h-14 w-14" />
-        <p className="eyebrow mt-4">{mode === "login" ? "Welcome back" : "Join the night side"}</p>
-        <h1 className="display mt-2 text-4xl">
-          {mode === "login" ? "Step back in." : "Make it yours."}
-        </h1>
-        <p className="mt-3 text-[0.82rem] leading-relaxed text-[#8b8b9e]">
-          {mode === "login"
-            ? "Your library, watch progress, editor projects and messages are waiting."
-            : "Every feature is free. No card, no timer, no locked tabs."}
-        </p>
-      </div>
-
-      <form onSubmit={submit} className="glass rounded-2xl p-5 sm:p-6">
-        {mode === "signup" && (
-          <div className="mb-3 grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1.5 block">Display name</span>
-              <span className="relative block">
-                <UserRound size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
-                <input
-                  className="input pl-9"
-                  style={{ paddingLeft: "2.25rem" }}
-                  value={form.displayName}
-                  onChange={(e) => set("displayName", e.target.value)}
-                  placeholder="Rin"
-                  maxLength={40}
-                  required
-                />
-              </span>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block">Handle</span>
-              <span className="relative block">
-                <AtSign size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
-                <input
-                  className="input pl-9"
-                  style={{ paddingLeft: "2.25rem" }}
-                  value={form.handle}
-                  onChange={(e) => set("handle", e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-                  placeholder="rin_afterdark"
-                  maxLength={20}
-                  required
-                />
-              </span>
-            </label>
-          </div>
-        )}
-
-        <label className="mb-3 block">
-          <span className="mb-1.5 block">Email</span>
-          <span className="relative block">
-            <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
-            <input
-              type="email"
-              className="input pl-9"
-              style={{ paddingLeft: "2.25rem" }}
-              value={form.email}
-              onChange={(e) => set("email", e.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              required
-            />
-          </span>
-        </label>
-
-        <label className="mb-4 block">
-          <span className="mb-1.5 block">Password</span>
-          <span className="relative block">
-            <LockKeyhole size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6f7083]" />
-            <input
-              type="password"
-              className="input pl-9"
-              style={{ paddingLeft: "2.25rem" }}
-              value={form.password}
-              onChange={(e) => set("password", e.target.value)}
-              placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              minLength={8}
-              required
-            />
-          </span>
-        </label>
-
-        {error && <p className="mb-3 rounded-lg border border-[#f87171]/30 bg-[#f87171]/10 px-3 py-2 text-[0.75rem] text-[#fca5a5]">{error}</p>}
-
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
-          {busy ? "Opening…" : mode === "login" ? "Sign in" : "Create account"}
-        </button>
-
-        <p className="mt-4 text-center text-[0.75rem] text-[#8b8b9e]">
-          {mode === "login" ? (
-            <>
-              New here?{" "}
-              <Link href="/signup" className="text-white underline decoration-white/30 underline-offset-4">
-                Create an account
-              </Link>
-            </>
-          ) : (
-            <>
-              Already have an account?{" "}
-              <Link href="/login" className="text-white underline decoration-white/30 underline-offset-4">
-                Sign in
-              </Link>
-            </>
-          )}
-        </p>
-      </form>
-      <p className="mt-4 text-center text-[0.66rem] leading-relaxed text-[#61627a]">
-        Sessions are HTTP-only cookies. Passwords use scrypt hashing. Miraveil never stores a password in plain text.
-      </p>
       </div>
     </div>
   );

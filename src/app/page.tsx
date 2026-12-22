@@ -227,7 +227,7 @@ async function HomePageWithDatabase() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
       />
       {/* hero */}
-      <section className="relative -mx-[clamp(1rem,3vw,2.5rem)] min-h-[78vh] overflow-hidden border-b border-white/[0.06]">
+      <section className="hero-stage -mx-[clamp(1rem,3vw,2.5rem)]">
         <div className="absolute inset-0">
           {/* Original brand art. It matches the neon city and avoids borrowed
               anime key art in the largest surface on the site. */}
@@ -241,27 +241,32 @@ async function HomePageWithDatabase() {
             sizes="(max-width: 640px) 100vw, 50vw"
             placeholder="blur"
             blurDataURL="data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAAAQBACdASoUAAsAPu1iqk4ppaQiMAgBMB2JQBOmUABpxRiVaB36TCqQAAD+9CIumHIxMSNPYWmJ9IhAqQtZrA2P47GMijC2tybJQxi2J0JbUcmdK7hPE7jKkkrVOsRL5eL0l/l2niktXl+5+mDQBeIAboAAAA=="
-            className="h-full w-full object-cover object-center"
+            className="h-full w-full object-cover object-center opacity-65"
           />
           <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.82)_42%,rgba(5,5,10,0.18)_78%),linear-gradient(0deg,#05050a_2%,rgba(5,5,10,0.3)_48%,transparent_72%)] sm:bg-[linear-gradient(90deg,#05050a_4%,rgba(5,5,10,0.85)_38%,rgba(5,5,10,0.2)_75%),linear-gradient(0deg,#05050a_2%,transparent_45%)]" />
         </div>
 
-        <div className="relative mx-auto flex min-h-[78vh] max-w-[1560px] flex-col justify-between gap-10 px-[clamp(1rem,3vw,2.5rem)] pb-8 pt-[10vh]">
+        <div className="hero-beam-line" aria-hidden />
+        <div className="hero-grid-lines" aria-hidden />
+        <div className="hero-orbs o1" aria-hidden />
+        <div className="hero-orbs o2" aria-hidden />
+
+        <div className="relative z-[2] mx-auto grid max-w-[1600px] gap-10 px-[clamp(1rem,3vw,2.5rem)] pb-16 pt-[11vh] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center">
           <div className="max-w-3xl">
             <div className="mb-2">
               <MemberCounter initial={initialMembers} variant="hero" />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="chip">Manga Studio · open</span>
-              <span className="chip">Original platform · build 0.1</span>
+              <span className="chip"><Sparkles size={11} /> Manga Studio · open</span>
+              <span className="chip">Every feature free</span>
             </div>
 
-            <h1 className="display mt-6 text-[clamp(3.2rem,9vw,7.6rem)] leading-[0.88]">
+            <h1 className="display hero-title mt-6">
               Your world
               <span className="serif block text-gradient">after dark.</span>
             </h1>
 
-            <p className="mt-6 max-w-xl text-[clamp(0.9rem,1.1vw,1.02rem)] leading-relaxed text-[#b9b9c9]">
+            <p className="hero-lead mt-6">
               Anime, manga, a real editing studio, moving wallpapers, a social world, original music, a playable
               neon city and an AI workspace. One account. One night.
             </p>
@@ -282,51 +287,98 @@ async function HomePageWithDatabase() {
               <ShareRow path="/" title="Miraveil — your world after dark" text="Anime, manga, an editor and a companion room. Come and look." compact />
             </div>
 
-            <div className="mt-8 hidden gap-6 text-[0.7rem] text-[#8b8b9e] sm:flex">
-              <span><strong className="text-white">{counts.anime}</strong> anime</span>
-              <span><strong className="text-white">{counts.manga}</strong> manga</span>
-              <span><strong className="text-white">{counts.wallpapers.toLocaleString("en-GB")}</strong> wallpapers</span>
-              <span><strong className="text-white">{tracks.length}</strong> original tracks</span>
+            <div className="hero-stat-row mt-9">
+              <span><strong>{counts.anime}</strong><span>anime titles</span></span>
+              <span><strong>{counts.manga}</strong><span>manga series</span></span>
+              <span><strong>{counts.wallpapers.toLocaleString("en-GB")}</strong><span>wallpapers</span></span>
+              <span><strong>{tracks.length}</strong><span>original tracks</span></span>
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div className="panel w-full max-w-sm p-4">
-              <p className="eyebrow flex items-center gap-1.5"><Sparkles size={11} /> Create</p>
-              <p className="display mt-2 text-2xl">Your studio.</p>
-              <p className="mt-1 text-[0.7rem] leading-relaxed text-[#8b8b9e]">
-                Make your own manga, cut a video, upload a wallpaper or post to the community. Open to everyone.
-              </p>
-              <Link href="/studio/manga" className="btn btn-primary btn-sm mt-3">Open Manga Studio</Link>
-            </div>
-
-            {spotlight && (
-              <Link
-                href={`/anime/${spotlight.id}`}
-                className="group glass flex max-w-md items-center gap-3 rounded-2xl p-2.5 pr-4 transition-transform hover:-translate-y-0.5"
-              >
-                {spotlight.cover && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={spotlight.cover} alt="" className="h-[72px] w-12 rounded-lg object-cover" />
-                )}
-                <div className="min-w-0">
-                  <p className="eyebrow text-[0.58rem]">Tonight&apos;s spotlight</p>
-                  <p className="mt-1 truncate text-[0.86rem] font-medium">
-                    {spotlight.title_english || spotlight.title}
-                  </p>
-                  <p className="mt-0.5 text-[0.66rem] text-[#8b8b9e]">
-                    {[spotlight.year, spotlight.format?.replaceAll("_", " "), spotlight.score ? `${spotlight.score}%` : null]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
+          <div className="relative">
+            {spotlight ? (
+              <div className="hero-spotlight glass">
+                <Link href={`/anime/${spotlight.id}`} className="group block">
+                  <div className="relative h-60 overflow-hidden rounded-[18px] bg-[#0b0c14] sm:h-72">
+                    {(spotlight.banner || spotlight.cover) && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={spotlight.banner || spotlight.cover || ""}
+                        alt=""
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(4,4,10,0.96)_2%,rgba(4,4,10,0.25)_52%,rgba(4,4,10,0.05))]" />
+                    <span className="chip chip-accent absolute left-3 top-3">
+                      <Sparkles size={11} /> Tonight&apos;s spotlight
+                    </span>
+                    <span className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white text-black shadow-[0_10px_30px_rgba(0,0,0,0.45)] transition-transform duration-300 group-hover:scale-110">
+                      <Play size={15} fill="currentColor" />
+                    </span>
+                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                      <p className="display text-[clamp(1.3rem,2.2vw,1.8rem)] leading-tight text-white">
+                        {spotlight.title_english || spotlight.title}
+                      </p>
+                      <p className="mt-1.5 text-[0.72rem] text-[#d0d0de]">
+                        {[spotlight.year, spotlight.format?.replaceAll("_", " "), spotlight.score ? `${spotlight.score}%` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                  </div>
+                </Link>
+                <div className="mt-3 flex flex-wrap items-center gap-2 px-0.5 pb-0.5">
+                  <Link href="/studio/manga" className="btn btn-primary btn-sm flex-1">
+                    <Sparkles size={12} /> Open Manga Studio
+                  </Link>
+                  <Link href="/anime" className="btn btn-sm">
+                    Full catalogue <ArrowRight size={12} />
+                  </Link>
                 </div>
-                <span className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 transition-colors group-hover:bg-white group-hover:text-black">
-                  <Play size={13} fill="currentColor" />
-                </span>
-              </Link>
+              </div>
+            ) : (
+              <div className="panel p-6">
+                <p className="eyebrow flex items-center gap-1.5"><Sparkles size={11} /> Create</p>
+                <p className="display mt-2 text-2xl">Your studio.</p>
+                <p className="mt-1 text-[0.74rem] leading-relaxed text-[#b0b1c6]">
+                  Make your own manga, cut a video, upload a wallpaper or post to the community. Open to everyone.
+                </p>
+                <Link href="/studio/manga" className="btn btn-primary btn-sm mt-3">Open Manga Studio</Link>
+              </div>
             )}
           </div>
         </div>
+      </section>
+
+      {/* feature bento */}
+      <section className="feature-bento mt-8" aria-label="Explore Miraveil">
+        {[
+          { icon: Clapperboard, title: "Anime", body: "Catalogue, seasons and official provider links.", href: "/anime", glow: "rgba(139,92,246,0.7)" },
+          { icon: BookOpen, title: "Manga", body: "Read, track progress and publish your own.", href: "/manga", glow: "rgba(34,211,238,0.6)" },
+          { icon: Scissors, title: "Editor", body: "Multi-track editing with real video export.", href: "/editor", glow: "rgba(232,121,249,0.6)" },
+          { icon: Waves, title: "Wallpapers", body: "Static and live walls. Use your own themes.", href: "/wallpapers", glow: "rgba(79,124,255,0.7)" },
+          { icon: Gamepad2, title: "Nightfall", body: "The playable neon city slice.", href: "/games/nightfall", glow: "rgba(251,191,36,0.55)" },
+          { icon: Heart, title: "Companion", body: "Your 3D buddy, her wardrobe and room.", href: "/ai/companion", glow: "rgba(244,114,182,0.6)" },
+          { icon: Music2, title: "Music", body: "Original night-signal tracks that keep playing.", href: "/music", glow: "rgba(52,211,153,0.55)" },
+          { icon: Users, title: "Community", body: "Post, follow, comment and message.", href: "/community", glow: "rgba(167,139,250,0.65)" },
+        ].map((tile) => {
+          const TileIcon = tile.icon;
+          return (
+            <Link
+              key={tile.title}
+              href={tile.href}
+              className="bento-tile group"
+              style={{ "--tile-glow": tile.glow } as React.CSSProperties}
+            >
+              <span className="bento-icon"><TileIcon size={17} /></span>
+              <p className="mt-3 text-[0.9rem] font-semibold text-white">{tile.title}</p>
+              <p className="mt-1 text-[0.71rem] leading-relaxed text-[#b0b1c6]">{tile.body}</p>
+              <span className="mt-2.5 inline-flex items-center gap-1 text-[0.6rem] font-medium uppercase tracking-[0.16em] text-[#a9a9c0] transition-colors group-hover:text-white">
+                Open <ArrowRight size={11} />
+              </span>
+            </Link>
+          );
+        })}
       </section>
 
       {continueWatching.length > 0 && (

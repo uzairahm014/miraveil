@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, Search, X, ArrowUpRight } from "lucide-react";
+import { Menu, Search, X, ArrowUpRight, Sparkles } from "lucide-react";
 import { NAV_GROUPS, MOBILE_NAV } from "@/lib/brand";
 import { ICONS } from "@/lib/nav-icons";
 import type { PublicUser } from "@/lib/types";
@@ -33,6 +33,26 @@ function ActiveLink({
   );
 }
 
+function BrandLockup({ compact = false }: { compact?: boolean }) {
+  return (
+    <Link href="/" className="group flex items-center gap-2.5" aria-label="Miraveil home">
+      <span className="brand-tile transition-transform duration-300 group-hover:scale-105">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/mark.svg" alt="" />
+      </span>
+      {!compact && (
+        <span className="min-w-0">
+          <span className="wordmark block text-[0.74rem] leading-none text-white">Miraveil</span>
+          <span className="mt-1.5 flex items-center gap-1.5 text-[0.55rem] font-medium uppercase tracking-[0.22em] text-[#a9a9c0]">
+            <span className="inline-block h-1 w-1 rounded-full bg-[color:var(--t-accent-2)] shadow-[0_0_8px_var(--t-accent-2)]" />
+            after dark
+          </span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export default function Shell({
   user,
   initialMembers,
@@ -58,13 +78,26 @@ export default function Shell({
     setSearch(false);
   }, [pathname]);
 
+  // Lock the page behind the mobile drawer so the menu does not scroll the site.
+  useEffect(() => {
+    if (!drawer) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [drawer]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearch(true);
       }
-      if (event.key === "Escape") setSearch(false);
+      if (event.key === "Escape") {
+        setSearch(false);
+        setDrawer(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -75,7 +108,7 @@ export default function Shell({
     <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
   ) : (
     <div
-      className="flex h-8 w-8 items-center justify-center rounded-full text-[0.7rem] font-semibold text-white"
+      className="flex h-8 w-8 items-center justify-center rounded-full text-[0.7rem] font-semibold text-[#06060c]"
       style={{ background: "linear-gradient(135deg, var(--t-accent), var(--t-accent-2))" }}
     >
       {(user?.displayName ?? "?").slice(0, 1).toUpperCase()}
@@ -92,16 +125,9 @@ export default function Shell({
     <>
       <div className="app-frame">
         <aside className="side-rail">
-          <Link href="/" className="mb-5 flex items-center gap-2.5 px-2">
-            <span className="relative grid h-9 w-9 place-items-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/mark.svg" alt="" className="h-9 w-9" />
-            </span>
-            <span>
-              <span className="wordmark block text-[0.72rem] leading-none">Miraveil</span>
-              <span className="mt-1 block text-[0.57rem] tracking-[0.18em] text-[#5f6074] uppercase">after dark</span>
-            </span>
-          </Link>
+          <div className="px-2 pb-4 pt-1">
+            <BrandLockup />
+          </div>
 
           <nav aria-label="Main">
             {NAV_GROUPS.map((group) => (
@@ -114,21 +140,25 @@ export default function Shell({
             ))}
           </nav>
 
-          <div className="mt-8 px-1">
-            <div className="panel p-3.5">
+          <div className="mt-7 px-1">
+            <div className="panel panel-hover overflow-hidden p-3.5" style={{ borderRadius: 18 }}>
               <div className="flex items-center justify-between">
-                <span className="tag">Creator Studio</span>
-                <span className="text-[0.7rem] text-[#c9c9d8]">Open</span>
+                <span className="tag inline-flex items-center gap-1.5">
+                  <Sparkles size={11} /> Creator Studio
+                </span>
+                <span className="rounded-full border border-[color:color-mix(in_srgb,var(--t-accent-2)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--t-accent-2)_14%,transparent)] px-2 py-0.5 text-[0.56rem] font-semibold uppercase tracking-[0.14em] text-[color:color-mix(in_srgb,var(--t-accent-2)_70%,white)]">
+                  Open
+                </span>
               </div>
-              <p className="mt-2 text-[0.73rem] leading-relaxed text-[#9292a6]">
+              <p className="mt-2.5 text-[0.73rem] leading-relaxed text-[#b0b1c6]">
                 Make your own manga, edits and wallpapers. Your work saves to your account.
               </p>
-              <Link href="/studio/manga" className="btn btn-sm mt-3 w-full">
+              <Link href="/studio/manga" className="btn btn-sm mt-3.5 w-full" style={{ borderRadius: 12 }}>
                 Open Manga Studio <ArrowUpRight size={13} />
               </Link>
             </div>
-            <div className="mt-4 flex items-center justify-between px-2 text-[0.65rem] text-[#55566a]">
-              <span>v0.2</span>
+            <div className="mt-4 flex items-center justify-between px-2 text-[0.62rem] text-[#8e8fa6]">
+              <span>v0.2 · Miraveil</span>
               <span>© Miraveil</span>
             </div>
           </div>
@@ -139,33 +169,40 @@ export default function Shell({
             <button className="icon-btn lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
               <Menu size={18} />
             </button>
-            <Link href="/" className="flex items-center gap-2 lg:hidden">
-              <span className="wordmark text-[0.7rem]">Miraveil</span>
-            </Link>
+            <div className="lg:hidden">
+              <BrandLockup compact />
+            </div>
 
             <button
+              type="button"
               onClick={() => setSearch(true)}
-              className="ml-auto flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-2 text-left text-[0.78rem] text-[#8b8b9e] transition-colors hover:border-white/20 hover:text-white sm:max-w-sm"
+              className="search-pill ml-auto sm:max-w-md lg:ml-0"
+              aria-label="Search Miraveil"
             >
-              <Search size={15} />
+              <Search size={15} className="shrink-0" />
               <span className="truncate">Search anime, manga, creators, wallpapers…</span>
-              <kbd className="ml-auto hidden rounded border border-white/10 px-1.5 py-0.5 text-[0.6rem] text-[#6f7083] sm:block">
+              <kbd className="ml-auto hidden rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[0.6rem] text-[#a9a9c0] sm:block">
                 ⌘K
               </kbd>
             </button>
 
-            <div className="ml-auto flex items-center gap-2.5">
+            <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
               {user ? (
                 <>
                   <NotificationBell />
                   {user.role === "owner" ? (
-                    <Link href="/admin" className="chip chip-accent" data-testid="admin-link">
+                    <Link href="/admin" className="chip chip-accent hidden sm:inline-flex" data-testid="admin-link">
                       Admin
                     </Link>
                   ) : null}
-                  <Link href={`/u/${user.handle}`} className="hidden items-center gap-2 text-[0.78rem] text-[#c9c9d8] sm:flex">
-                    {avatar}
-                    <span className="max-w-[110px] truncate">{user.displayName}</span>
+                  <Link
+                    href={`/u/${user.handle}`}
+                    className="hidden items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3.5 text-[0.78rem] text-[#e2e2ee] transition-colors hover:border-white/25 hover:bg-white/[0.08] sm:flex"
+                  >
+                    <span className="rounded-full p-[1.5px]" style={{ background: "linear-gradient(135deg, var(--t-accent), var(--t-accent-2))" }}>
+                      {avatar}
+                    </span>
+                    <span className="max-w-[110px] truncate font-medium">{user.displayName}</span>
                   </Link>
                 </>
               ) : (
@@ -181,12 +218,21 @@ export default function Shell({
             </div>
           </header>
 
-          <main className="page">{children}</main>
+          <main className="page" key={pathname}>
+            <div className="page-enter">{children}</div>
+          </main>
           {pathname !== "/" && !pathname.startsWith("/admin") ? (
             <footer className="site-footer" data-testid="site-footer">
               <div className="site-footer-inner">
-                <span>© {new Date().getFullYear()} Miraveil · Your world after dark.</span>
-                <Link href="/download" className="text-[0.7rem] text-[#8b8b9e] underline decoration-white/15 underline-offset-4 hover:text-white">
+                <span className="inline-flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/mark.svg" alt="" className="h-5 w-5 opacity-80" />
+                  © {new Date().getFullYear()} Miraveil · Your world after dark.
+                </span>
+                <Link
+                  href="/download"
+                  className="text-[0.7rem] text-[#b8b9ce] underline decoration-white/15 underline-offset-4 transition-colors hover:text-white"
+                >
                   Download
                 </Link>
                 <MemberCounter initial={initialMembers} />
@@ -199,19 +245,11 @@ export default function Shell({
       <nav className="mobile-tabs" aria-label="Mobile">
         {MOBILE_NAV.map((item) => {
           const Icon = ICONS[item.icon];
-          const active = pathname === item.href;
+          const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"));
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.6rem]"
-              style={{ color: active ? "white" : "#7c7d90" }}
-            >
-              <span
-                className="grid h-8 w-12 place-items-center rounded-full transition-colors"
-                style={{ background: active ? "color-mix(in srgb, var(--t-accent) 22%, transparent)" : "transparent" }}
-              >
-                <Icon size={18} strokeWidth={1.8} />
+            <Link key={item.href} href={item.href} className="mobile-tab" data-active={active}>
+              <span className="mobile-tab-icon">
+                <Icon size={18} strokeWidth={1.9} />
               </span>
               {item.label}
             </Link>
@@ -220,16 +258,21 @@ export default function Shell({
       </nav>
 
       {drawer && (
-        <div className="fixed inset-0 z-[70] lg:hidden">
-          <button className="absolute inset-0 bg-black/70 backdrop-blur-sm" aria-label="Close menu" onClick={() => setDrawer(false)} />
-          <div className="relative flex h-full w-[86%] max-w-xs flex-col overflow-y-auto border-r border-white/10 bg-[#08090f] p-4">
-            <div className="flex items-center justify-between px-1 pb-3">
-              <span className="wordmark text-[0.72rem]">Miraveil</span>
-              <button className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close menu">
+        <div className="fixed inset-0 z-[70] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/70 backdrop-blur-md"
+            aria-label="Close menu"
+            onClick={() => setDrawer(false)}
+          />
+          <div className="sheet-enter relative flex h-full w-[88%] max-w-[330px] flex-col overflow-y-auto border-r border-white/10 bg-[linear-gradient(170deg,rgba(17,18,30,0.98),rgba(6,7,13,0.99))] p-4 shadow-[24px_0_80px_rgba(0,0,0,0.6)]">
+            <div className="flex items-center justify-between px-1 pb-4 pt-1">
+              <BrandLockup />
+              <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close menu">
                 <X size={17} />
               </button>
             </div>
-            <nav>
+            <nav aria-label="Mobile main">
               {NAV_GROUPS.map((group) => (
                 <div key={group.label}>
                   <div className="nav-group-label">{group.label}</div>
@@ -241,12 +284,19 @@ export default function Shell({
             </nav>
             <div className="mt-auto pt-6">
               {user ? (
-                <Link href={`/u/${user.handle}`} className="flex items-center gap-2.5 rounded-xl border border-white/10 p-3">
+                <Link
+                  href={`/u/${user.handle}`}
+                  className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3"
+                  onClick={() => setDrawer(false)}
+                >
                   {avatar}
-                  <span className="text-sm">{user.displayName}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{user.displayName}</span>
+                    <span className="block truncate text-[0.68rem] text-[#a9a9c0]">@{user.handle}</span>
+                  </span>
                 </Link>
               ) : (
-                <Link href="/login" className="btn btn-primary w-full">
+                <Link href="/login" className="btn btn-primary w-full" onClick={() => setDrawer(false)}>
                   Sign in
                 </Link>
               )}

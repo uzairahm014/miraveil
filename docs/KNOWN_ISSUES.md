@@ -1,5 +1,12 @@
 # Known issues
 
+## Update — 2026-12-22
+
+- **Anivexa API is offline.** `https://anivexa-api.vercel.app/` returns HTTP 402 `DEPLOYMENT_DISABLED`. The legacy AnimeVault Stream tab on `/anime` uses it, so it cannot resolve episodes right now. The supplied `animevault-project 4` folder holds no embedded stream URLs, only environment keys.
+- **Unlicensed embeds were not enabled.** Several third-party embed hosts appear in the supplied AnimeVault code (anixo.buzz, vidnest.fun, vidsrc.cc, vidlink.pro, tryembed.us.cc). They are not authorised sources, so this pass did not test or extend them. In-page playback stays limited to files and HLS sources the operator has the right to use.
+- **UI revamp coverage.** Screenshots were reviewed for login, sign-up, home, anime catalogue, wallpapers, editor, manga, games and the companion page. Community, messages, music and settings were checked for load, heading, horizontal overflow and console errors only.
+- **Embedded AnimeVault Stream and Manga tabs** keep their own red styling inside `/anime` and `/manga`. They were left unchanged to avoid altering supplied features.
+
 1. **Object storage is optional.** Account data uses the configured database. Upload bytes use the SSD media node, local storage in a standalone install, or S3-compatible storage when its bucket, endpoint and keys are set. Vercel's local filesystem is not durable; production must configure the node or object storage for uploads above the 200 MB database fallback.
 2. **There is no universal licensed anime feed.** The supplied template also has a placeholder playback URL (`https://example.com`), so it cannot return video. AniList/Jikan provide catalog metadata, not episode files or redistribution rights. Admins can publish episodes from media they have rights to distribute; viewers then play those published episodes without uploading files. Uploads support up to 30 GB with SSD-node/S3 storage and 200 MB without it. VTT/SRT subtitles and a separate dub audio file can be attached to an episode. The player can play uploaded MP4/WebM/MOV and authorized HLS sources, but official provider pages remain external and may be region- or account-restricted.
 3. **No batch episode downloads.** Anime episodes and films cannot be redistributed. The downloads pipeline covers originals, clips, music, generated images and user uploads.
