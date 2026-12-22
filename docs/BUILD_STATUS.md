@@ -8,7 +8,8 @@
 - `src/app/page.tsx`: new hero with spotlight card, stats row and an 8-tile feature bento grid.
 - Fixed `.input` padding overriding Tailwind `pl-9`/`pr-9`; the anime search icon overlapped its placeholder on phones. Base input padding now sits in `@layer base`.
 - Streaming provider audit: `https://anivexa-api.vercel.app/` returned HTTP 402 `DEPLOYMENT_DISABLED` on 2026-12-22. The existing `/anime` Stream tab is left intact, but it has no working authorised provider. No unlicensed embed host was added.
-- Checks: `npm run typecheck` pass; `npm run build` pass; local smoke 49/49; Playwright screenshots at 1440×900 and 390×844 for 12 desktop and 8 phone routes. No horizontal overflow and no page errors on those routes.
+- Checks: `npm run typecheck` pass; `npm run build` pass; local smoke 49/49; Playwright screenshots at 1440×900 and 390×844 for 12 desktop and 8 phone routes. No horizontal overflow and no page errors on those routes, except four pre-existing 400 responses from `/_next/image` for the Aetherveil art on `/games`.
+- Audit fixes in the same pass: the page transition is now opacity-only with no lingering transform or filter, so fixed overlays (editor, Nightfall game, readers, dialogs) fill the viewport again. `body` uses `overflow-x: clip`, so the top bar sticks while scrolling. The mobile drawer now traps Tab focus and returns focus to the menu button on close.
 
 ## Supplied archive update — 2026-12-12
 

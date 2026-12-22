@@ -7,12 +7,13 @@
 | `npm run typecheck` | Pass, 0 errors |
 | `npm run build` | Pass |
 | Local smoke `npm run smoke` | Pass, 49/49 (includes gate redirects, signup, session, watchlist, progress, theme, ZIP) |
-| Desktop Playwright 1440×900, 12 routes | 200 on every route, no horizontal overflow, no page errors on tested routes |
+| Desktop Playwright 1440×900, 12 routes | 200 on every route, no horizontal overflow. No page errors, except four pre-existing 400 responses from `/_next/image` for the Aetherveil art on `/games` |
 | Phone Playwright 390×844, 8 routes | 200 on every route, no horizontal overflow, no page errors |
 | Login + signup UI | Screenshots reviewed; hint text and link sit on one line; password show/hide button present |
 | Hero, bento grid, spotlight | Screenshots reviewed on desktop and phone |
 | Anime search on phone | Icon no longer overlaps the placeholder (padding 36px) |
 | Anivexa API `https://anivexa-api.vercel.app/` | HTTP 402 `DEPLOYMENT_DISABLED` — not usable |
+| Audit fixes | Page transition no longer traps fixed overlays (editor, Nightfall, readers, dialogs fill the viewport); top bar sticks on scroll; mobile drawer traps focus and restores it on close |
 
 Run: 2026-12-09, Windows 11, Node 26.13.0. Database: hosted Neon Postgres (schema v3).
 

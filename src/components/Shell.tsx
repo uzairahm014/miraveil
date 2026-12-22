@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, Search, X, ArrowUpRight, Sparkles } from "lucide-react";
 import { NAV_GROUPS, MOBILE_NAV } from "@/lib/brand";
 import { ICONS } from "@/lib/nav-icons";
@@ -67,6 +67,7 @@ export default function Shell({
   const pathname = usePathname() || "/";
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
 
   const allHrefs = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
   const best = allHrefs
@@ -78,13 +79,42 @@ export default function Shell({
     setSearch(false);
   }, [pathname]);
 
-  // Lock the page behind the mobile drawer so the menu does not scroll the site.
+  // Mobile drawer: lock page scroll, move focus into the panel, keep Tab inside
+  // it (it is a modal dialog) and return focus to the menu button on close.
   useEffect(() => {
     if (!drawer) return;
-    const previous = document.body.style.overflow;
+    const panel = drawerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
+    const focusables = () =>
+      Array.from(
+        panel?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [],
+      ).filter((el) => el.offsetParent !== null);
+    focusables()[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = Boolean(active && panel?.contains(active));
+      if (event.shiftKey) {
+        if (!inside || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.body.style.overflow = previous;
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown, true);
+      previousFocus?.focus?.();
     };
   }, [drawer]);
 
@@ -265,7 +295,11 @@ export default function Shell({
             aria-label="Close menu"
             onClick={() => setDrawer(false)}
           />
-          <div className="sheet-enter relative flex h-full w-[88%] max-w-[330px] flex-col overflow-y-auto border-r border-white/10 bg-[linear-gradient(170deg,rgba(17,18,30,0.98),rgba(6,7,13,0.99))] p-4 shadow-[24px_0_80px_rgba(0,0,0,0.6)]">
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            className="sheet-enter relative flex h-full w-[88%] max-w-[330px] flex-col overflow-y-auto border-r border-white/10 bg-[linear-gradient(170deg,rgba(17,18,30,0.98),rgba(6,7,13,0.99))] p-4 shadow-[24px_0_80px_rgba(0,0,0,0.6)]"
+          >
             <div className="flex items-center justify-between px-1 pb-4 pt-1">
               <BrandLockup />
               <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close menu">

@@ -53,7 +53,7 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip;
   min-height: 100vh;
 }
 
@@ -246,13 +246,6 @@ textarea {
 
 .text-gradient {
   background: linear-gradient(102deg, #ffffff 6%, color-mix(in srgb, var(--t-accent-2) 88%, white) 48%, color-mix(in srgb, var(--t-accent) 88%, white) 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.text-gradient-violet {
-  background: linear-gradient(100deg, #e9d5ff, var(--t-accent) 45%, var(--t-accent-2));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -615,8 +608,11 @@ label { font-size: 0.78rem; color: #b4b4c8; }
   width: 100%;
 }
 
+/* Opacity only, and no fill after the animation: a lingering transform or
+   filter on this wrapper would trap every fixed overlay (editor, game,
+   readers, dialogs) inside the page box. */
 .page-enter {
-  animation: page-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: page-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .sheet-enter {
   animation: sheet-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -627,8 +623,8 @@ label { font-size: 0.78rem; color: #b4b4c8; }
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .member-counter {
