@@ -6,6 +6,7 @@ import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildWorld, type World } from "./world";
 import { buildCat, buildCharacter, makeQuestMarker, type CatRig, type CharacterRig, type Pose } from "./character";
+import { buildVrmRig } from "./vrmRig";
 import { ITEM_NAMES, INTERIOR_ANCHORS, NPCS, NPC_BY_ID, ZONES, formatClock, questText, scheduleAt } from "./data";
 import {
   addItem,
@@ -19,7 +20,7 @@ import {
   talkBonus,
   zoneLabel,
 } from "./state";
-import type { CharacterAppearance, DialogueOption, DialogueView, GameSave, GameSettings, HudSnapshot, NpcDef, ZoneId } from "./types";
+import { avatarById, type CharacterAppearance, type DialogueOption, type DialogueView, type GameSave, type GameSettings, type HudSnapshot, type NpcDef, type ZoneId } from "./types";
 
 const MOVE_KEYS: Record<string, string> = {
   KeyW: "forward",
@@ -51,6 +52,12 @@ export class NightfallEngine {
   private smaa: SMAAPass;
   private world: World;
   private player: CharacterRig;
+  /** Soft fill light that follows the player so the character reads in the night street. */
+  private playerFill: THREE.PointLight;
+  private vrmToken = 0;
+  private playerIsVrm = false;
+  private avatarLoading = false;
+  private avatarError = "";
   private npcRigs = new Map<string, CharacterRig>();
   private markers = new Map<string, THREE.Sprite>();
   private cat: CatRig;
@@ -141,6 +148,10 @@ export class NightfallEngine {
 
     this.player = buildCharacter(this.save.appearance);
     this.scene.add(this.player.group);
+    this.playerFill = new THREE.PointLight(0xcfe0ff, 4.5, 7, 2);
+    this.playerFill.position.set(0, 2.3, 0.4);
+    this.scene.add(this.playerFill);
+    this.loadSelectedAvatar();
 
     for (const npc of NPCS) {
       const rig = buildCharacter(npc.look);
@@ -173,7 +184,7 @@ export class NightfallEngine {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(640, 640), 0.7, 0.55, 0.72);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(640, 640), 0.38, 0.42, 0.84);
     this.composer.addPass(this.bloom);
     this.smaa = new SMAAPass();
     this.composer.addPass(this.smaa);
@@ -320,10 +331,10 @@ export class NightfallEngine {
     const quality = settings.quality;
     this.world.setQuality(quality);
     this.world.setTime(this.save.minutes, this.weather);
-    this.bloom.strength = quality === "low" ? 0.42 : quality === "high" ? 0.88 : 0.7;
+    this.bloom.strength = quality === "low" ? 0.2 : quality === "high" ? 0.5 : 0.38;
     this.smaa.enabled = quality !== "low";
     this.renderer.shadowMap.enabled = quality !== "low";
-    this.renderer.toneMappingExposure = quality === "low" ? 1.02 : 1.12;
+    this.renderer.toneMappingExposure = quality === "low" ? 1.02 : 1.14;
     const counts = { low: 900, medium: 1800, high: 3000 };
     if (this.rainCount !== counts[quality]) {
       this.rebuildRain(counts[quality]);
@@ -628,6 +639,7 @@ export class NightfallEngine {
     this.walkPhase += dt * this.moveSpeed;
     this.player.update(this.elapsed, this.moveSpeed, this.playerGrounded, this.sprinting, "stand", dt);
     this.save.player.yaw = this.player.group.rotation.y;
+    this.playerFill.position.set(this.player.group.position.x, this.player.group.position.y + 2.3, this.player.group.position.z + 0.45);
 
     // camera
     const target = new THREE.Vector3(this.player.group.position.x, this.player.group.position.y + 1.35, this.player.group.position.z);
@@ -986,6 +998,9 @@ export class NightfallEngine {
       quality: this.save.settings.quality,
       settings: { ...this.save.settings },
       signedIn: this.signedIn,
+      avatarLoading: this.avatarLoading,
+      usingAvatar: this.playerIsVrm,
+      avatarError: this.avatarError,
     };
   }
 
@@ -1010,6 +1025,7 @@ export class NightfallEngine {
     this.paused = true;
     this.npcZone.clear();
     this.applySettings();
+    this.rebuildPlayer();
     this.teleportToZone("street", this.save.player.x, this.save.player.z, this.save.player.yaw, true);
     this.world.setTime(this.save.minutes, this.weather);
     try {
@@ -1054,10 +1070,54 @@ export class NightfallEngine {
 
   /** Change the player's look and rebuild the 3D character in place. */
   setAppearance(patch: Partial<CharacterAppearance>): CharacterAppearance {
+    const prevAvatar = this.save.appearance.avatarId || "";
     this.save.appearance = sanitiseAppearance({ ...this.save.appearance, ...patch });
+    const nextAvatar = this.save.appearance.avatarId || "";
+    if (prevAvatar === nextAvatar && nextAvatar !== "" && this.playerIsVrm) {
+      // A Worlds avatar is live: height scales it; colour options belong to the Nightfall runner.
+      this.player.group.scale.setScalar(this.save.appearance.height / 1.76);
+      this.persistLocal();
+      return this.save.appearance;
+    }
     this.rebuildPlayer();
     this.persistLocal();
     return this.save.appearance;
+  }
+
+  /** Stream the selected Worlds avatar in as the player. The runner stays visible until it is ready. */
+  private loadSelectedAvatar() {
+    const token = ++this.vrmToken;
+    const avatar = avatarById(this.save.appearance.avatarId);
+    this.playerIsVrm = false;
+    this.avatarError = "";
+    this.avatarLoading = Boolean(avatar);
+    if (!avatar) return;
+    let rig: CharacterRig | null = null;
+    rig = buildVrmRig(avatar.file, this.save.appearance.height, (ok) => {
+      if (token !== this.vrmToken || this.destroyed) {
+        rig?.dispose();
+        return;
+      }
+      this.avatarLoading = false;
+      if (!ok || !rig) {
+        this.avatarError = "This avatar could not load. The Nightfall runner stays on.";
+        return;
+      }
+      this.swapPlayerRig(rig);
+    });
+  }
+
+  private swapPlayerRig(rig: CharacterRig) {
+    const position = this.player.group.position.clone();
+    const rotation = this.player.group.rotation.clone();
+    this.scene.remove(this.player.group);
+    this.player.dispose();
+    this.player = rig;
+    this.player.group.position.copy(position);
+    this.player.group.rotation.copy(rotation);
+    this.player.group.scale.setScalar(this.save.appearance.height / 1.76);
+    this.scene.add(this.player.group);
+    this.playerIsVrm = true;
   }
 
   private rebuildPlayer() {
@@ -1068,7 +1128,9 @@ export class NightfallEngine {
     this.player = buildCharacter(this.save.appearance);
     this.player.group.position.copy(position);
     this.player.group.rotation.copy(rotation);
+    this.player.group.scale.setScalar(1);
     this.scene.add(this.player.group);
+    this.loadSelectedAvatar();
   }
 
   toggleMutePublic() {
@@ -1224,6 +1286,7 @@ export class NightfallEngine {
 
   dispose() {
     this.destroyed = true;
+    this.vrmToken += 1;
     cancelAnimationFrame(this.raf);
     for (const remove of this.removers) remove();
     this.world.dispose();

@@ -1,3 +1,5 @@
+import { WORLD_CHARACTERS } from "@/app/worlds/lib/types";
+
 export type ZoneId = "street" | "cafe" | "lobby" | "konbini";
 
 export type Quality = "low" | "medium" | "high";
@@ -32,7 +34,16 @@ export type GameSave = {
 export const HAIR_STYLES = ["short", "bob", "ponytail", "bun", "long", "spiky", "twin", "wolf"] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
+/** The same CC0 avatars you can wear in Miraveil Worlds, usable as the Nightfall player model. */
+export const CHARACTER_AVATARS = WORLD_CHARACTERS.map(({ id, name, file, thumb, note }) => ({ id, name, file, thumb, note }));
+
+export function avatarById(id: string | null | undefined) {
+  return CHARACTER_AVATARS.find((avatar) => avatar.id === id) ?? null;
+}
+
 export type CharacterAppearance = {
+  /** Empty means the colour-customisable Nightfall runner. Otherwise a Miraveil Worlds avatar id. */
+  avatarId?: string;
   skin: number;
   hair: number;
   eye?: number;
@@ -137,4 +148,9 @@ export type HudSnapshot = {
   quality: Quality;
   settings: GameSettings;
   signedIn: boolean;
+  /** True while a Worlds VRM avatar is being streamed into the game. */
+  avatarLoading: boolean;
+  /** True when the visible player model is a Worlds avatar rather than the Nightfall runner. */
+  usingAvatar: boolean;
+  avatarError: string;
 };

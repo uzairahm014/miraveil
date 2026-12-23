@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Menu, Search, X, ArrowUpRight, Sparkles } from "lucide-react";
+import { Menu, Search, X, ArrowUpRight, Sparkles, Megaphone, DownloadCloud, Check } from "lucide-react";
 import { NAV_GROUPS, MOBILE_NAV } from "@/lib/brand";
 import { ICONS } from "@/lib/nav-icons";
 import type { PublicUser } from "@/lib/types";
@@ -91,20 +91,24 @@ export default function Shell({
   }, [pathname]);
 
   const [hasUpdate, setHasUpdate] = useState(false);
+  const [updateCard, setUpdateCard] = useState<{ version: string; title: string; date: string } | null>(null);
   useEffect(() => {
     let dead = false;
     const check = async () => {
       try {
         const response = await fetch("/api/updates", { cache: "no-store" });
         if (!response.ok) return;
-        const data = (await response.json()) as { latest?: string };
+        const data = (await response.json()) as { latest?: string; entries?: { version: string; title: string; date: string }[] };
         let seen: string | null = null;
         try {
           seen = localStorage.getItem("miraveil.updates.seen");
         } catch {
           seen = null;
         }
-        if (!dead && data.latest) setHasUpdate(seen !== data.latest);
+        if (dead || !data.latest) return;
+        setHasUpdate(seen !== data.latest);
+        const top = data.entries?.find((entry) => entry.version === data.latest) ?? data.entries?.[0];
+        if (top) setUpdateCard({ version: data.latest, title: top.title, date: top.date });
       } catch {
         /* ignore */
       }
@@ -117,6 +121,19 @@ export default function Shell({
       window.removeEventListener("miraveil:update-installed", onInstalled);
     };
   }, [pathname]);
+
+  const installUpdate = () => {
+    const version = updateCard?.version;
+    if (!version) return;
+    try {
+      localStorage.setItem("miraveil.updates.seen", version);
+    } catch {
+      /* storage blocked: reload still applies the update */
+    }
+    setHasUpdate(false);
+    window.dispatchEvent(new CustomEvent("miraveil:update-installed", { detail: { version } }));
+    window.setTimeout(() => window.location.reload(), 350);
+  };
 
   // Mobile drawer: lock page scroll, move focus into the panel, keep Tab inside
   // it (it is a modal dialog) and return focus to the menu button on close.
@@ -198,6 +215,47 @@ export default function Shell({
             <BrandLockup />
           </div>
 
+          <div className="mb-3 px-1">
+            <div
+              className="rounded-2xl border p-3"
+              style={{
+                borderColor: hasUpdate ? "color-mix(in srgb, var(--t-accent-2) 45%, transparent)" : "rgba(255,255,255,0.08)",
+                background: hasUpdate ? "color-mix(in srgb, var(--t-accent-2) 9%, rgba(255,255,255,0.03))" : "rgba(255,255,255,0.03)",
+              }}
+              data-testid="sidebar-update"
+              data-update-state={hasUpdate ? "available" : "installed"}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="tag inline-flex items-center gap-1.5">
+                  <Megaphone size={11} /> Latest update
+                </span>
+                <span className="text-[0.56rem] font-semibold uppercase tracking-[0.12em] text-[#a9a9c0]" data-testid="sidebar-update-version">
+                  v{updateCard?.version ?? "2.4.0"}
+                </span>
+              </div>
+              <p className="mt-1.5 line-clamp-2 text-[0.7rem] font-semibold leading-snug text-white" data-testid="sidebar-update-title">
+                {updateCard?.title ?? "Updates from this computer and chat"}
+              </p>
+              <p className="mt-0.5 text-[0.56rem] text-[#8e8fa6]">
+                {updateCard ? `${updateCard.date} · this computer + chat` : "Every change shows up here first."}
+              </p>
+              <div className="mt-2 flex items-center gap-1.5">
+                {hasUpdate ? (
+                  <button type="button" className="btn btn-sm flex-1 justify-center" onClick={installUpdate} data-testid="sidebar-update-install">
+                    <DownloadCloud size={12} /> Update now
+                  </button>
+                ) : (
+                  <span className="chip flex-1 justify-center text-[0.58rem]" data-testid="sidebar-update-installed">
+                    <Check size={11} /> Up to date
+                  </span>
+                )}
+                <Link href="/updates" className="btn btn-sm justify-center" data-testid="sidebar-update-link">
+                  Details
+                </Link>
+              </div>
+            </div>
+          </div>
+
           <nav aria-label="Main">
             {NAV_GROUPS.map((group) => (
               <div key={group.label}>
@@ -209,7 +267,7 @@ export default function Shell({
             ))}
           </nav>
 
-          <div className="mt-7 px-1">
+          <div className="mt-5 px-1">
             <div className="panel panel-hover overflow-hidden p-3.5" style={{ borderRadius: 18 }}>
               <div className="flex items-center justify-between">
                 <span className="tag inline-flex items-center gap-1.5">
@@ -227,7 +285,7 @@ export default function Shell({
               </Link>
             </div>
             <div className="mt-4 flex items-center justify-between px-2 text-[0.62rem] text-[#8e8fa6]">
-              <span>v0.2 · Miraveil</span>
+              <span>v{updateCard?.version ?? "2.4.0"} · Miraveil</span>
               <span>© Miraveil</span>
             </div>
           </div>

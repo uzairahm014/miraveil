@@ -45,7 +45,8 @@ export default function GamesPage() {
           </h1>
           <p className="mt-5 max-w-xl text-[0.9rem] leading-relaxed text-[#b9b9c9]">
             An original third-person open-world vertical slice in a neon district. Explore, talk to residents with daily
-            routines, take the main quest, buy dinner and keep a cat. Runs in the browser on WebGL.
+            routines, take the main quest, buy dinner and keep a cat. Build your own look or play as a Miraveil Worlds
+            anime avatar. Runs in the browser on WebGL.
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
             <Link href="/games/nightfall" className="btn btn-primary btn-lg"><Play size={16} /> Play now</Link>
@@ -73,6 +74,8 @@ export default function GamesPage() {
               { icon: Save, title: "Persistent saves", body: "Signed-in saves live in hosted Postgres. Guests save to this browser." },
               { icon: Sparkles, title: "Quests and money", body: "One main quest, side activities, a shop, inventory and a pet cat." },
               { icon: Box, title: "Original assets", body: "A Blender script builds original props and a character base. No copied game assets." },
+              { icon: Users, title: "Your character", body: "Deep customisation: 8 hair styles, skin, hair, eye, jacket, trouser and accent colours, height and 5 accessories. Quick looks and Shuffle help you start." },
+              { icon: Sparkles, title: "Worlds avatars in Nightfall", body: "Wear Shibu, Shino, Cat Eye, Lady Koi or Cool Heart — the CC0 anime avatars from Miraveil Worlds — as your playable character in the ward." },
             ].map((item) => {
               const Icon = item.icon;
               return (

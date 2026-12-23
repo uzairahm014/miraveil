@@ -257,7 +257,7 @@ export function buildWorld(): World {
       map: texture,
       emissiveMap: texture,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 1,
+      emissiveIntensity: 0.5,
       color: new THREE.Color(variant % 2 === 0 ? 0x11151f : 0x0d1119),
       roughness: 0.72,
       metalness: 0.18,
@@ -380,10 +380,10 @@ export function buildWorld(): World {
   root.add(moon);
 
   // ---------- lights ----------
-  const hemi = new THREE.HemisphereLight(0x8899ff, 0x090a10, 0.6);
+  const hemi = new THREE.HemisphereLight(0x8899ff, 0x0d0f18, 0.85);
   root.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0x9fb8ff, 0.7);
+  const sun = new THREE.DirectionalLight(0x9fb8ff, 0.85);
   sun.position.set(-20, 40, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);

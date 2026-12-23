@@ -8,6 +8,7 @@ import {
   CloudRain,
   Coins,
   Cpu,
+  Dices,
   Expand,
   Heart,
   HelpCircle,
@@ -28,7 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { NightfallEngine } from "@/game/engine";
-import { HAIR_STYLES, type CharacterAppearance, type HairStyle, type HudSnapshot, type Quality } from "@/game/types";
+import { CHARACTER_AVATARS, HAIR_STYLES, avatarById, type CharacterAppearance, type HairStyle, type HudSnapshot, type Quality } from "@/game/types";
 import { MAP_LABELS, ZONES } from "@/game/data";
 
 const COLOUR_GROUPS: { key: keyof CharacterAppearance; label: string; swatches: number[] }[] = [
@@ -58,6 +59,20 @@ const TOGGLES: { key: keyof CharacterAppearance; label: string }[] = [
   { key: "apron", label: "Apron" },
   { key: "scarf", label: "Scarf" },
 ];
+
+/** One-tap looks for the Nightfall runner; picking one also switches back from a Worlds avatar. */
+const PRESETS: { name: string; look: Partial<CharacterAppearance> }[] = [
+  { name: "Neon runner", look: { hairStyle: "short", skin: 0xf2c8a0, hair: 0x2f7fd6, eye: 0x21c7a8, jacket: 0x1b1d29, pants: 0x141824, accent: 0x22d3ee, headphones: true, glasses: false, cap: false, apron: false, scarf: false } },
+  { name: "Sakura dusk", look: { hairStyle: "ponytail", skin: 0xffe0c4, hair: 0xb43a5a, eye: 0xf472b6, jacket: 0xd9d6cf, pants: 0x3b2a5a, accent: 0xf472b6, headphones: false, glasses: false, cap: false, apron: false, scarf: true } },
+  { name: "Midnight tech", look: { hairStyle: "bob", skin: 0xe8b894, hair: 0x14151f, eye: 0xc4b5fd, jacket: 0x141824, pants: 0x23283b, accent: 0x8b5cf6, headphones: true, glasses: true, cap: false, apron: false, scarf: false } },
+  { name: "Festival night", look: { hairStyle: "twin", skin: 0xf2c8a0, hair: 0x8a5a2b, eye: 0xf59e0b, jacket: 0x9b2c2c, pants: 0x141824, accent: 0xfbbf24, headphones: false, glasses: false, cap: false, apron: false, scarf: true } },
+  { name: "Street classic", look: { hairStyle: "spiky", skin: 0xd49a72, hair: 0xf0e6d2, eye: 0x2a2030, jacket: 0x1b1d29, pants: 0x4a3b2c, accent: 0xef4444, headphones: false, glasses: false, cap: true, apron: false, scarf: false } },
+  { name: "Cafe shift", look: { hairStyle: "long", skin: 0xffe0c4, hair: 0x4d2f22, eye: 0x6b4423, jacket: 0x3b2a5a, pants: 0x23283b, accent: 0x34d399, headphones: false, glasses: false, cap: false, apron: true, scarf: false } },
+];
+
+function randomFrom<T>(list: readonly T[]): T {
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 function hex(value: number): string {
   return `#${Math.max(0, Math.min(0xffffff, value)).toString(16).padStart(6, "0")}`;
@@ -118,24 +133,51 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
         engineRef.current = engine;
 
         let restored = false;
+        let serverSave: unknown = null;
+        let serverSavedAt: unknown = null;
+        let localSave: unknown = null;
         if (signedIn) {
           try {
             const response = await fetch("/api/game/save", { cache: "no-store" });
             if (response.ok) {
-              const data = (await response.json()) as { save?: unknown };
-              if (data.save && engine.restore(data.save)) restored = true;
+              const data = (await response.json()) as { save?: unknown; savedAt?: unknown };
+              serverSave = data.save ?? null;
+              // savedAt at the top level is the real write time; the copy inside the save is refreshed on read.
+              serverSavedAt = data.savedAt ?? null;
             }
           } catch {
             /* the local save is the fallback */
           }
         }
-        if (!restored) {
-          try {
-            const raw = localStorage.getItem("miraveil.nightfall.save");
-            if (raw && engine.restore(JSON.parse(raw))) restored = true;
-          } catch {
-            /* ignore a corrupt local save */
+        try {
+          const raw = localStorage.getItem("miraveil.nightfall.save");
+          if (raw) localSave = JSON.parse(raw) as unknown;
+        } catch {
+          /* ignore a corrupt local save */
+        }
+        // The newest copy wins: a look or avatar change made a moment ago must not
+        // be replaced by an older save from the server.
+        const parseStamp = (value: unknown) => {
+          const time = typeof value === "string" ? Date.parse(value) : NaN;
+          return Number.isFinite(time) ? time : -Infinity;
+        };
+        const localStamp = parseStamp((localSave as { savedAt?: unknown } | null)?.savedAt);
+        const serverStamp = parseStamp(serverSavedAt);
+        const preferLocal = Boolean(localSave) && (!serverSave || localStamp > serverStamp);
+        const candidates = (preferLocal ? [localSave, serverSave] : [serverSave, localSave]).filter(Boolean);
+        for (const candidate of candidates) {
+          if (engine.restore(candidate)) {
+            restored = true;
+            break;
           }
+        }
+        if (restored && signedIn && preferLocal && localSave) {
+          // Sync the newer local copy (for example a fresh avatar pick) back to the account.
+          void fetch("/api/game/save", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ save: localSave }),
+          }).catch(() => undefined);
         }
         if (disposed) {
           engine.dispose();
@@ -390,6 +432,25 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
     [refresh],
   );
 
+  const shuffleLook = useCallback(() => {
+    const swatches = (key: keyof CharacterAppearance) => COLOUR_GROUPS.find((group) => group.key === key)?.swatches ?? [0];
+    setLook({
+      avatarId: "",
+      hairStyle: randomFrom(HAIR_STYLES),
+      skin: randomFrom(swatches("skin")),
+      hair: randomFrom(swatches("hair")),
+      eye: randomFrom(swatches("eye")),
+      jacket: randomFrom(swatches("jacket")),
+      pants: randomFrom(swatches("pants")),
+      accent: randomFrom(swatches("accent")),
+      glasses: Math.random() > 0.6,
+      headphones: Math.random() > 0.4,
+      cap: Math.random() > 0.75,
+      apron: false,
+      scarf: Math.random() > 0.65,
+    });
+  }, [setLook]);
+
   const restart = useCallback(() => {
     if (!window.confirm("Start the night over? Your current progress will be replaced.")) return;
     void startFresh();
@@ -546,6 +607,11 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                 <HelpCircle size={15} /> How to play
               </button>
             </div>
+            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[0.7rem] text-[#a6a6b8]" data-testid="nightfall-current-look">
+              <Sparkles size={12} className="text-[color:var(--t-accent-2)]" />
+              Playing as <strong className="text-white">{avatarById(snapshot?.appearance.avatarId)?.name ?? "Nightfall runner"}</strong>
+              <span>· {avatarById(snapshot?.appearance.avatarId) ? "Miraveil Worlds anime avatar" : "custom runner with your colours, hair and outfit"}</span>
+            </p>
             <p className="mt-4 text-[0.66rem] text-[#61627a]">
               {hasSave
                 ? signedIn
@@ -883,6 +949,75 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
               <p className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-[0.64rem] leading-relaxed text-[#9a9ab0]">
                 Changes appear on your character at once. The look saves with your game, to your account when signed in.
               </p>
+              <div data-testid="customizer-model">
+                <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Character model</p>
+                <p className="mt-1 text-[0.6rem] leading-relaxed text-[#8b8b9e]">
+                  Wear the colour-customisable Nightfall runner, or bring one of your Miraveil Worlds anime avatars into the ward.
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {[{ id: "", name: "Nightfall runner", note: "Full colour customisation" }, ...CHARACTER_AVATARS].map((avatar) => {
+                    const active = (snapshot.appearance.avatarId || "") === avatar.id;
+                    return (
+                      <button
+                        key={avatar.id || "runner"}
+                        type="button"
+                        data-avatar={avatar.id || "runner"}
+                        aria-pressed={active}
+                        onClick={() => setLook({ avatarId: avatar.id })}
+                        className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors"
+                        style={{
+                          borderColor: active ? "color-mix(in srgb, var(--t-accent) 65%, transparent)" : "rgba(255,255,255,0.1)",
+                          background: active ? "color-mix(in srgb, var(--t-accent) 18%, transparent)" : "rgba(255,255,255,0.03)",
+                        }}
+                        title={avatar.note}
+                      >
+                        {"thumb" in avatar && avatar.thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={avatar.thumb} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-md object-cover" />
+                        ) : (
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-white/[0.06] text-[color:var(--t-accent-2)]"><Sparkles size={14} /></span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate text-[0.68rem] font-medium text-white">{avatar.name}</span>
+                          <span className="block truncate text-[0.55rem] text-[#8b8b9e]">{(avatar.note || "").split("·")[0].trim()}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {snapshot.avatarLoading && (
+                  <p className="mt-1.5 text-[0.62rem] text-[color:var(--t-accent-2)]" data-testid="avatar-loading" role="status">Streaming your Worlds avatar into Nightfall…</p>
+                )}
+                {snapshot.avatarError && (
+                  <p className="mt-1.5 text-[0.62rem] text-[#fca5a5]" role="status">{snapshot.avatarError}</p>
+                )}
+                {snapshot.appearance.avatarId && snapshot.usingAvatar && (
+                  <p className="mt-1.5 text-[0.6rem] leading-relaxed text-[#8b8b9e]" data-testid="avatar-active">
+                    Your Miraveil Worlds avatar is live in Nightfall. Hair, colour and accessory options below apply to the Nightfall runner — pick Nightfall runner to use them.
+                  </p>
+                )}
+              </div>
+              <div data-testid="customizer-presets">
+                <div className="flex items-center justify-between">
+                  <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Quick looks</p>
+                  <button type="button" onClick={shuffleLook} data-testid="look-random" className="inline-flex items-center gap-1 text-[0.62rem] text-[color:var(--t-accent-2)] underline underline-offset-2">
+                    <Dices size={11} /> Shuffle
+                  </button>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      data-testid="look-preset"
+                      onClick={() => setLook({ ...preset.look, avatarId: "" })}
+                      className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[0.64rem] text-[#d4d4e2] transition-colors hover:border-white/30 hover:bg-white/[0.09]"
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div>
                 <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Hair style</p>
                 <div className="mt-2 grid grid-cols-4 gap-1.5">

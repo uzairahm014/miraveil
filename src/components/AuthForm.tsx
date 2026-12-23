@@ -10,6 +10,7 @@ import {
   Clapperboard,
   Eye,
   EyeOff,
+  Gamepad2,
   Loader2,
   LockKeyhole,
   Mail,
@@ -310,13 +311,25 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <span><Play size={12} /> Anime + manga</span>
               <span><Clapperboard size={12} /> Editor</span>
               <span><Sparkles size={12} /> AI studio</span>
-              <span><Star size={12} /> Miraveil Worlds</span>
+              <span><Star size={12} /> Worlds</span>
+              <span><Gamepad2 size={12} /> Nightfall</span>
+            </div>
+            <div className="auth-visual-crew" data-testid="auth-crew">
+              <div className="auth-crew-faces">
+                {["shibu", "shino", "cat-eye", "lady-koi", "cool-heart"].map((face) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={face} src={`/models/thumbs/${face}.jpg`} alt="" loading="lazy" />
+                ))}
+              </div>
+              <span>
+                <b>5 anime avatars</b> · your look in Miraveil Worlds and Nightfall
+              </span>
             </div>
           </div>
 
           <div className="auth-visual-stats" aria-hidden="true">
             <div><strong>4K</strong><span>live upscale</span></div>
-            <div><strong>3D</strong><span>neon city</span></div>
+            <div><strong>3D</strong><span>2 worlds</span></div>
             <div><strong>24/7</strong><span>AI companion</span></div>
           </div>
 

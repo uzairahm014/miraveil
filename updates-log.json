@@ -1,7 +1,25 @@
 {
   "updatedAt": "2026-12-23T18:53:02.588Z",
-  "latest": "2.3.0",
+  "latest": "2.4.0",
   "entries": [
+    {
+      "version": "2.4.0",
+      "title": "Your anime avatar in Nightfall, updates in the sidebar, sleeker sign-in",
+      "date": "2026-12-23",
+      "summary": "Wear Shibu, Shino, Cat Eye, Lady Koi or Cool Heart as your playable character in Nightfall. Quick looks and Shuffle make the customiser faster. The sidebar now shows the latest update with an Update now button. Nightfall bloom and lighting are calmer, and the sign-in and sign-up pages have a finer finish.",
+      "features": [
+        "Nightfall: play as your Miraveil Worlds anime avatar (5 CC0 VRM characters) with real 3D models, procedural walk, run and jump animation, blinking and live height scaling. The Nightfall runner stays as the full-colour custom option.",
+        "Character customiser: quick looks (Neon runner, Sakura dusk, Midnight tech, Festival night, Street classic, Cafe shift) and a Shuffle button on top of the 8 hair styles, 6 colour groups, height and 5 accessories.",
+        "Nightfall visuals: lower bloom, softer window glow, brighter ambient light and a soft fill light that follows the player so your character reads clearly in the night street.",
+        "Sidebar: a Latest update card shows the newest version, title and date from this computer and chat, with Update now and Details. The version footer no longer says v0.2.",
+        "Sign-in and sign-up: new avatar strip, finer labels and dividers, animated card entrance, keyboard focus rings and reduced-motion support on top of the 2.2.0 split layout.",
+        "Games page: lists the deeper customiser and the Worlds avatars in Nightfall.",
+        "Restarting the Nightfall story now also resets the player model to the saved default look.",
+        "Nightfall loads the newest save between this computer and your account, so a fresh look or avatar pick is not overwritten by an older save. A newer local copy syncs back to the account.",
+        "4K stays inside the episode player as the backend real-time upscaler; there is still no separate 4K Upscaler tab."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.3.0",
       "title": "Sakura District, real episode streams fixed, daily missions and Worlds leaderboard",

@@ -1,4 +1,4 @@
-import { HAIR_STYLES, type CharacterAppearance, type GameSave, type GameSettings, type HairStyle, type Inventory, type Quality, type ZoneId } from "./types";
+import { HAIR_STYLES, avatarById, type CharacterAppearance, type GameSave, type GameSettings, type HairStyle, type Inventory, type Quality, type ZoneId } from "./types";
 import { NPCS, ZONES, questText, scheduleAt, weatherAt } from "./data";
 
 export const START_MINUTES = 20 * 60 + 30;
@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 export const DEFAULT_APPEARANCE: CharacterAppearance = {
+  avatarId: "",
   skin: 0xe8b894,
   hair: 0x171b2a,
   eye: 0x7c5cff,
@@ -40,6 +41,7 @@ export function sanitiseAppearance(input: unknown): CharacterAppearance {
   const base = DEFAULT_APPEARANCE;
   const colour = (value: unknown, fallback: number) => hexToNumber(value) ?? fallback;
   return {
+    avatarId: typeof raw.avatarId === "string" && avatarById(raw.avatarId) ? raw.avatarId : "",
     skin: colour(raw.skin, base.skin),
     hair: colour(raw.hair, base.hair),
     eye: colour(raw.eye, base.eye ?? 0x7c5cff),
