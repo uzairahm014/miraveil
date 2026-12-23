@@ -165,14 +165,17 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
         const serverStamp = parseStamp(serverSavedAt);
         const preferLocal = Boolean(localSave) && (!serverSave || localStamp > serverStamp);
         const candidates = (preferLocal ? [localSave, serverSave] : [serverSave, localSave]).filter(Boolean);
+        let restoredFromLocal = false;
         for (const candidate of candidates) {
           if (engine.restore(candidate)) {
             restored = true;
+            restoredFromLocal = candidate === localSave;
             break;
           }
         }
-        if (restored && signedIn && preferLocal && localSave) {
+        if (restored && restoredFromLocal && signedIn && localSave) {
           // Sync the newer local copy (for example a fresh avatar pick) back to the account.
+          // Only a copy the engine accepted is sent, never a corrupt local save.
           void fetch("/api/game/save", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -450,6 +453,9 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
       scarf: Math.random() > 0.65,
     });
   }, [setLook]);
+
+  // Runner-only controls (hair, colours, accessories) fade out while a Worlds avatar is live.
+  const runnerOnly = snapshot?.usingAvatar ? { opacity: 0.45, pointerEvents: "none" as const } : undefined;
 
   const restart = useCallback(() => {
     if (!window.confirm("Start the night over? Your current progress will be replaced.")) return;
@@ -1018,7 +1024,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                   ))}
                 </div>
               </div>
-              <div>
+              <div style={runnerOnly} aria-disabled={Boolean(snapshot.usingAvatar)} data-testid="runner-hair">
                 <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Hair style</p>
                 <div className="mt-2 grid grid-cols-4 gap-1.5">
                   {HAIR_STYLES.map((style) => (
@@ -1042,7 +1048,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                 const raw = snapshot.appearance[group.key];
                 const value = typeof raw === "number" ? raw : 0;
                 return (
-                  <div key={group.key}>
+                  <div key={group.key} style={runnerOnly} aria-disabled={Boolean(snapshot.usingAvatar)}>
                     <div className="flex items-center justify-between">
                       <p className="text-[0.72rem] font-medium text-[#c9c9d8]">{group.label}</p>
                       <label className="flex items-center gap-1.5 text-[0.6rem] text-[#8b8b9e]">
@@ -1091,7 +1097,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                   data-testid="look-height"
                 />
               </label>
-              <div>
+              <div style={runnerOnly} aria-disabled={Boolean(snapshot.usingAvatar)} data-testid="runner-accessories">
                 <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Accessories</p>
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   {TOGGLES.map((toggle) => {

@@ -33,13 +33,10 @@ type Rot = { x: number; y: number; z: number };
  * A playable Miraveil Worlds avatar for Nightfall. Streams a CC0 VRM model,
  * drops the arms out of the T-pose and drives the humanoid bones with a light
  * procedural idle / walk / run / jump cycle, so no animation clips are needed.
- * `group.scale` is left to the caller (Nightfall uses it for character height).
+ * `group.scale` is left to the caller (Nightfall scales the wrapper for character height),
+ * so the model inside is always the same 1.66 m tall. Height is applied in one place only.
  */
-export function buildVrmRig(
-  file: string,
-  heightMeters: number,
-  onReady: (ok: boolean) => void,
-): CharacterRig {
+export function buildVrmRig(file: string, onReady: (ok: boolean) => void): CharacterRig {
   const group = new THREE.Group();
   let vrm: VrmLike | null = null;
   let bones: Bones | null = null;
@@ -117,12 +114,10 @@ export function buildVrmRig(
       if (!loaded) throw new Error("This file is not a VRM avatar.");
       const utils = VRMUtils as unknown as {
         removeUnnecessaryVertices?: (o: THREE.Object3D) => void;
-        removeUnnecessaryJoints?: (o: THREE.Object3D) => void;
         combineSkeletons?: (o: THREE.Object3D) => void;
       };
       try {
         utils.removeUnnecessaryVertices?.(gltf.scene);
-        utils.removeUnnecessaryJoints?.(gltf.scene);
         utils.combineSkeletons?.(gltf.scene);
       } catch {
         /* optional cleanup */
@@ -132,7 +127,7 @@ export function buildVrmRig(
       loaded.scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(loaded.scene);
       const size = box.getSize(new THREE.Vector3());
-      const targetHeight = 1.66 * (heightMeters / 1.76);
+      const targetHeight = 1.66;
       if (size.y > 0.01) loaded.scene.scale.setScalar(targetHeight / size.y);
       loaded.scene.updateMatrixWorld(true);
       const framed = new THREE.Box3().setFromObject(loaded.scene);
@@ -211,7 +206,7 @@ export function buildVrmRig(
     }
     blinkValue = Math.max(0, blinkValue - step * 7);
     try {
-      vrm.expressionManager?.setValue("blink", blinkValue > 0.45 ? 1 : 0);
+      vrm.expressionManager?.setValue("blink", Math.min(1, Math.max(0, blinkValue)));
     } catch {
       /* model has no blink expression */
     }

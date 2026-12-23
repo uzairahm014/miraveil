@@ -92,6 +92,7 @@ export default function Shell({
 
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updateCard, setUpdateCard] = useState<{ version: string; title: string; date: string } | null>(null);
+  const [updateResolved, setUpdateResolved] = useState(false);
   useEffect(() => {
     let dead = false;
     const check = async () => {
@@ -110,7 +111,10 @@ export default function Shell({
         const top = data.entries?.find((entry) => entry.version === data.latest) ?? data.entries?.[0];
         if (top) setUpdateCard({ version: data.latest, title: top.title, date: top.date });
       } catch {
-        /* ignore */
+        /* the card stays in its checking state and offers the Updates tab */
+      } finally {
+        // Only claim "Up to date" after the update log has answered.
+        if (!dead) setUpdateResolved(true);
       }
     };
     void check();
@@ -223,30 +227,34 @@ export default function Shell({
                 background: hasUpdate ? "color-mix(in srgb, var(--t-accent-2) 9%, rgba(255,255,255,0.03))" : "rgba(255,255,255,0.03)",
               }}
               data-testid="sidebar-update"
-              data-update-state={hasUpdate ? "available" : "installed"}
+              data-update-state={!updateResolved ? "checking" : hasUpdate ? "available" : updateCard ? "installed" : "unknown"}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="tag inline-flex items-center gap-1.5">
                   <Megaphone size={11} /> Latest update
                 </span>
                 <span className="text-[0.56rem] font-semibold uppercase tracking-[0.12em] text-[#a9a9c0]" data-testid="sidebar-update-version">
-                  v{updateCard?.version ?? "2.4.0"}
+                  {updateCard ? `v${updateCard.version}` : updateResolved ? "" : "…"}
                 </span>
               </div>
               <p className="mt-1.5 line-clamp-2 text-[0.7rem] font-semibold leading-snug text-white" data-testid="sidebar-update-title">
-                {updateCard?.title ?? "Updates from this computer and chat"}
+                {updateCard?.title ?? (updateResolved ? "Updates from this computer and chat" : "Checking for updates…")}
               </p>
               <p className="mt-0.5 text-[0.56rem] text-[#8e8fa6]">
-                {updateCard ? `${updateCard.date} · this computer + chat` : "Every change shows up here first."}
+                {updateCard ? `${updateCard.date} · this computer + chat` : updateResolved ? "Open the Updates tab to see changes." : "Asking this computer for the latest version."}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                {hasUpdate ? (
+                {updateResolved && hasUpdate ? (
                   <button type="button" className="btn btn-sm flex-1 justify-center" onClick={installUpdate} data-testid="sidebar-update-install">
                     <DownloadCloud size={12} /> Update now
                   </button>
-                ) : (
+                ) : updateResolved && updateCard ? (
                   <span className="chip flex-1 justify-center text-[0.58rem]" data-testid="sidebar-update-installed">
                     <Check size={11} /> Up to date
+                  </span>
+                ) : (
+                  <span className="chip flex-1 justify-center text-[0.58rem]">
+                    {updateResolved ? "Open Updates" : "Checking…"}
                   </span>
                 )}
                 <Link href="/updates" className="btn btn-sm justify-center" data-testid="sidebar-update-link">
@@ -285,7 +293,7 @@ export default function Shell({
               </Link>
             </div>
             <div className="mt-4 flex items-center justify-between px-2 text-[0.62rem] text-[#8e8fa6]">
-              <span>v{updateCard?.version ?? "2.4.0"} · Miraveil</span>
+              <span>{updateCard ? `v${updateCard.version} · ` : ""}Miraveil</span>
               <span>© Miraveil</span>
             </div>
           </div>

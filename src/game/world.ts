@@ -257,7 +257,7 @@ export function buildWorld(): World {
       map: texture,
       emissiveMap: texture,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.5,
+      emissiveIntensity: 1.08,
       color: new THREE.Color(variant % 2 === 0 ? 0x11151f : 0x0d1119),
       roughness: 0.72,
       metalness: 0.18,
@@ -380,10 +380,10 @@ export function buildWorld(): World {
   root.add(moon);
 
   // ---------- lights ----------
-  const hemi = new THREE.HemisphereLight(0x8899ff, 0x0d0f18, 0.85);
+  const hemi = new THREE.HemisphereLight(0x8899ff, 0x0d0f18, 0.62);
   root.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0x9fb8ff, 0.85);
+  const sun = new THREE.DirectionalLight(0x9fb8ff, 0.3);
   sun.position.set(-20, 40, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -919,15 +919,15 @@ export function buildWorld(): World {
 
   // ---------- time of day ----------
   const skyKeys = [
-    { h: 0, top: 0x03040c, bottom: 0x0c1020, hemi: 0x5a6bff, hemiI: 0.32, sun: 0x7f96d8, sunI: 0.18 },
-    { h: 5, top: 0x050713, bottom: 0x18223a, hemi: 0x6b7bd8, hemiI: 0.4, sun: 0x8aa4e8, sunI: 0.25 },
+    { h: 0, top: 0x03040c, bottom: 0x0c1020, hemi: 0x5a6bff, hemiI: 0.62, sun: 0x7f96d8, sunI: 0.3 },
+    { h: 5, top: 0x050713, bottom: 0x18223a, hemi: 0x6b7bd8, hemiI: 0.68, sun: 0x8aa4e8, sunI: 0.34 },
     { h: 6.5, top: 0x2b2447, bottom: 0xf08a5d, hemi: 0xffa57a, hemiI: 0.72, sun: 0xffb27a, sunI: 1.2 },
     { h: 9, top: 0x4c8dd9, bottom: 0xcde7ff, hemi: 0xcfe8ff, hemiI: 1.25, sun: 0xfff3da, sunI: 2.1 },
     { h: 14, top: 0x3c7bd4, bottom: 0xbfe1ff, hemi: 0xcfe8ff, hemiI: 1.4, sun: 0xfff6e5, sunI: 2.4 },
     { h: 17.5, top: 0x3b3766, bottom: 0xff9d6e, hemi: 0xffb083, hemiI: 0.95, sun: 0xffc28b, sunI: 1.5 },
     { h: 19.5, top: 0x150f2b, bottom: 0xb64b6b, hemi: 0x9b7bff, hemiI: 0.55, sun: 0xff9a8a, sunI: 0.45 },
-    { h: 22, top: 0x04050e, bottom: 0x11172a, hemi: 0x6e7bff, hemiI: 0.38, sun: 0x879bd9, sunI: 0.22 },
-    { h: 24, top: 0x03040c, bottom: 0x0c1020, hemi: 0x5a6bff, hemiI: 0.32, sun: 0x7f96d8, sunI: 0.18 },
+    { h: 22, top: 0x04050e, bottom: 0x11172a, hemi: 0x6e7bff, hemiI: 0.68, sun: 0x879bd9, sunI: 0.34 },
+    { h: 24, top: 0x03040c, bottom: 0x0c1020, hemi: 0x5a6bff, hemiI: 0.62, sun: 0x7f96d8, sunI: 0.3 },
   ];
 
   function sampleKeys(hour: number) {
@@ -950,9 +950,9 @@ export function buildWorld(): World {
       top: new THREE.Color(0x03040c),
       bottom: new THREE.Color(0x0c1020),
       hemi: new THREE.Color(0x5a6bff),
-      hemiI: 0.32,
+      hemiI: 0.62,
       sun: new THREE.Color(0x7f96d8),
-      sunI: 0.18,
+      sunI: 0.3,
     };
   }
 
@@ -984,7 +984,8 @@ export function buildWorld(): World {
 
     for (const light of streetLights) light.intensity = (3 + nightFactor * 9) * (raining ? 0.85 : 1);
     for (const material of neonMaterials) material.opacity = 0.78 + nightFactor * 0.22;
-    for (const material of windowMaterials) material.emissiveIntensity = 0.32 + nightFactor * 1.15;
+    // Calmer window glow at night: 1.08 at full night (was 1.47) with a higher bloom threshold in the engine.
+    for (const material of windowMaterials) material.emissiveIntensity = 0.2 + nightFactor * 0.88;
 
     const fog = (root.parent as THREE.Scene | null)?.fog as THREE.FogExp2 | undefined;
     if (fog) {

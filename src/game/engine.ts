@@ -6,7 +6,6 @@ import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildWorld, type World } from "./world";
 import { buildCat, buildCharacter, makeQuestMarker, type CatRig, type CharacterRig, type Pose } from "./character";
-import { buildVrmRig } from "./vrmRig";
 import { ITEM_NAMES, INTERIOR_ANCHORS, NPCS, NPC_BY_ID, ZONES, formatClock, questText, scheduleAt } from "./data";
 import {
   addItem,
@@ -1092,19 +1091,32 @@ export class NightfallEngine {
     this.avatarError = "";
     this.avatarLoading = Boolean(avatar);
     if (!avatar) return;
-    let rig: CharacterRig | null = null;
-    rig = buildVrmRig(avatar.file, this.save.appearance.height, (ok) => {
-      if (token !== this.vrmToken || this.destroyed) {
-        rig?.dispose();
-        return;
-      }
+    const fail = () => {
+      if (token !== this.vrmToken || this.destroyed) return;
       this.avatarLoading = false;
-      if (!ok || !rig) {
-        this.avatarError = "This avatar could not load. The Nightfall runner stays on.";
-        return;
-      }
-      this.swapPlayerRig(rig);
-    });
+      this.avatarError = "This avatar could not load. The Nightfall runner stays on.";
+    };
+    // Load the VRM pipeline only when a Worlds avatar is picked, so runner-only players
+    // do not download three-vrm and GLTFLoader with the Nightfall engine.
+    void import("./vrmRig")
+      .then(({ buildVrmRig }) => {
+        if (token !== this.vrmToken || this.destroyed) return;
+        let rig: CharacterRig | null = null;
+        rig = buildVrmRig(avatar.file, (ok) => {
+          if (token !== this.vrmToken || this.destroyed) {
+            rig?.dispose();
+            return;
+          }
+          this.avatarLoading = false;
+          if (!ok || !rig) {
+            this.avatarError = "This avatar could not load. The Nightfall runner stays on.";
+            return;
+          }
+          // The wrapper owns height: the model inside is a fixed 1.66 m tall.
+          this.swapPlayerRig(rig);
+        });
+      })
+      .catch(fail);
   }
 
   private swapPlayerRig(rig: CharacterRig) {
