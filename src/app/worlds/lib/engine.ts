@@ -6,9 +6,10 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { buildCity, CORRIDOR_X, STREET_HALF, type CityHandle, type Poi } from "./city";
+import type { CityHandle, Poi } from "./city-types";
+import type { DistrictDef } from "./defs";
 import { buildNeonEnvironment } from "./textures";
-import { CityAmbience } from "./audio";
+import { DistrictAmbience } from "./audio";
 import {
   QUALITY_INFO,
   WORLD_CHARACTERS,
@@ -53,10 +54,11 @@ const GRADE_SHADER = {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uResolution: { value: new THREE.Vector2(1, 1) },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uResolution; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uResolution; uniform vec3 uTint; varying vec2 vUv;
     void main(){
       vec2 d = vUv - 0.5;
       float r2 = dot(d, d);
@@ -67,7 +69,7 @@ const GRADE_SHADER = {
       col *= smoothstep(1.05, 0.28, r2 * 1.9);
       float n = fract(sin(dot(vUv * uResolution + uTime, vec2(12.9898, 78.233))) * 43758.5453);
       col += (n - 0.5) * 0.02;
-      gl_FragColor = vec4(col, 1.0);
+      gl_FragColor = vec4(col * uTint, 1.0);
     }`,
 };
 
@@ -97,7 +99,8 @@ export class WorldEngine {
   private clock = new THREE.Clock();
   private city: CityHandle;
   private env: THREE.Texture;
-  private ambience = new CityAmbience();
+  private def: DistrictDef;
+  private ambience: DistrictAmbience;
   private disposed = false;
   private raf = 0;
   private started = false;
@@ -158,16 +161,20 @@ export class WorldEngine {
 
   private removeListeners: (() => void)[] = [];
 
-  constructor(canvas: HTMLCanvasElement, save: WorldSave, emit: (event: WorldEvent) => void) {
+  constructor(canvas: HTMLCanvasElement, save: WorldSave, emit: (event: WorldEvent) => void, def: DistrictDef) {
     this.canvas = canvas;
     this.emit = emit;
+    this.def = def;
+    this.ambience = new DistrictAmbience(def.ambience);
     this.settings = { ...save.settings };
-    this.characterId = save.characterId || "builtin:vivi";
+    this.characterId = save.characterId || WORLD_CHARACTERS[0].id;
     this.collected = new Set(save.shards ?? []);
     this.visited = new Set(save.visited ?? []);
     this.camMode = this.settings.cameraMode;
     this.camYaw = save.yaw ?? 0;
-    this.pos.set(clamp(save.x ?? 0, -CORRIDOR_X + 0.6, CORRIDOR_X - 0.6), 0, clamp(save.z ?? 10, -STREET_HALF + 6, STREET_HALF - 6));
+    const bounds = def.bounds;
+    this.pos.set(clamp(save.x ?? def.spawn.x, -bounds.xMax + 0.6, bounds.xMax - 0.6), 0, clamp(save.z ?? def.spawn.z, bounds.zMin, bounds.zMax));
+    this.camPos.set(this.pos.x, 2.9, this.pos.z + this.camDist);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -177,13 +184,13 @@ export class WorldEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMappingExposure = def.palette.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05030d);
-    this.scene.fog = new THREE.FogExp2(0x0a0720, 0.0068);
+    this.scene.background = new THREE.Color(def.palette.bg);
+    this.scene.fog = new THREE.FogExp2(def.palette.fog, def.palette.fogDensity);
 
     const width = Math.max(1, canvas.clientWidth || window.innerWidth);
     const height = Math.max(1, canvas.clientHeight || window.innerHeight);
@@ -193,7 +200,7 @@ export class WorldEngine {
     this.env = buildNeonEnvironment(this.renderer);
     this.scene.environment = this.env;
 
-    this.city = buildCity(this.scene, { shadows: this.settings.quality !== "low" });
+    this.city = def.buildCity(this.scene, { shadows: this.settings.quality !== "low" });
     this.city.shards.forEach((s) => this.city.setShardCollected(s.id, this.collected.has(s.id)));
 
     this.avatarRoot.position.copy(this.pos);
@@ -202,24 +209,25 @@ export class WorldEngine {
 
     // Soft key light that follows the camera so the avatar keeps its own colours
     // against the dark street. It is not part of the bloom pass.
-    this.keyLight = new THREE.PointLight(0xd9e6ff, 16, 13, 1.8);
-    this.keyLight.position.set(0, 3.6, 14);
+    this.keyLight = new THREE.PointLight(def.palette.keyLight, def.palette.keyLightIntensity, 13, 1.8);
+    this.keyLight.position.set(this.pos.x, 3.6, this.pos.z + 4);
     this.scene.add(this.keyLight);
 
     // post-processing
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.54, 0.58, 0.84);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), def.palette.bloomStrength, def.palette.bloomRadius, def.palette.bloomThreshold);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GRADE_SHADER);
+    (this.grade.uniforms.uTint.value as THREE.Vector3).set(def.gradeTint[0], def.gradeTint[1], def.gradeTint[2]);
     this.composer.addPass(this.grade);
 
     this.applyQuality(this.settings.quality, false);
     this.resize();
     this.bindEvents();
 
-    emit({ type: "loading", progress: 0.05, label: "Building Neon Downtown…" });
+    emit({ type: "loading", progress: 0.05, label: def.loadingLabel });
     // Let the first frame paint before the avatar starts loading.
     requestAnimationFrame(() => {
       if (!this.disposed) void this.loadCharacter(this.characterId);
@@ -304,20 +312,27 @@ export class WorldEngine {
     this.ambience.setMuted(true);
   }
 
-  teleport(spot: "north" | "center" | "south" | "ramen") {
-    const points: Record<string, [number, number]> = {
-      north: [0, -58],
-      center: [0, 6],
-      south: [0, 58],
-      // Just off the ramen planter, inside the Midnight Ramen prompt ring.
-      ramen: [7.4, 13.4],
+  teleport(spot: string) {
+    const fallback = this.def.teleports[this.def.stops[0]?.key ?? ""] ?? {
+      x: this.def.center.x,
+      z: this.def.center.z,
+      toast: this.def.resetToast,
     };
-    const [x, z] = points[spot] ?? points.center;
-    this.pos.set(x, 0, z);
+    const target = this.def.teleports[spot] ?? fallback;
+    this.pos.set(target.x, 0, target.z);
     this.jumpY = 0;
     this.vy = 0;
-    this.camPos.set(x, 3.2, z + this.camDist);
-    this.emit({ type: "toast", text: spot === "ramen" ? "Arrived at Midnight Ramen" : "Loop Line arrived: station stop" });
+    this.camPos.set(target.x, 3.2, target.z + this.camDist);
+    this.emit({ type: "toast", text: target.toast });
+  }
+
+  /** Put the runner back on the district centre point (used by "return" in settings). */
+  warpToCenter() {
+    const c = this.def.center;
+    this.pos.set(c.x, 0, c.z);
+    this.jumpY = 0;
+    this.vy = 0;
+    this.camPos.set(c.x, 3.2, c.z + this.camDist);
   }
 
   markVisited(id: string) {
@@ -391,7 +406,7 @@ export class WorldEngine {
     this.renderer.setPixelRatio(pr);
     this.bloom.enabled = q.bloom;
     this.bloom.strength = q.bloomStrength;
-    this.city.setRainCount(q.rain);
+    this.city.setWeatherCount(q.rain);
     const moon = this.scene.children.find((o) => (o as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight | undefined;
     if (moon) moon.castShadow = q.shadows;
     if (notify) this.emit({ type: "toast", text: `Graphics: ${q.label} — ${q.note}` });
@@ -775,8 +790,9 @@ export class WorldEngine {
 
     // bounds + prop collisions (circle vs AABB)
     const r = 0.42;
-    this.pos.x = clamp(this.pos.x, -CORRIDOR_X, CORRIDOR_X);
-    this.pos.z = clamp(this.pos.z, -STREET_HALF + 6, STREET_HALF - 6);
+    const bounds = this.def.bounds;
+    this.pos.x = clamp(this.pos.x, -bounds.xMax, bounds.xMax);
+    this.pos.z = clamp(this.pos.z, bounds.zMin, bounds.zMax);
     for (const c of this.city.colliders) {
       const nx = clamp(this.pos.x, c.minX, c.maxX);
       const nz = clamp(this.pos.z, c.minZ, c.maxZ);
@@ -803,7 +819,7 @@ export class WorldEngine {
       }
     }
 
-    const targetGround = Math.abs(this.pos.x) > 7.05 ? 0.26 : 0;
+    const targetGround = Math.abs(this.pos.x) > bounds.sidewalkX ? bounds.sidewalkLift : 0;
     this.groundY = damp(this.groundY, targetGround, 12, dt);
 
     // POI proximity
@@ -839,12 +855,13 @@ export class WorldEngine {
 
   private updateCamera(dt: number) {
     if (this.cinematic) {
+      const c = this.def.cinematic;
       const a = this.time * 0.06;
-      const desired = new THREE.Vector3(Math.sin(a) * 2.4, 15.5, 42);
+      const desired = new THREE.Vector3(c.cam[0] + Math.sin(a) * c.sway, c.cam[1], c.cam[2]);
       this.camPos.lerp(desired, 1 - Math.exp(-2.5 * dt));
       this.camera.position.copy(this.camPos);
-      this.camera.lookAt(0, 8.5, -44);
-      this.keyLight.position.set(0, 13, 34);
+      this.camera.lookAt(c.look[0], c.look[1], c.look[2]);
+      this.keyLight.position.set(c.key[0], c.key[1], c.key[2]);
       return;
     }
     const headY = this.groundY + this.jumpY;
@@ -867,8 +884,9 @@ export class WorldEngine {
       target.y + 0.55 + sp * this.camDist,
       target.z + Math.cos(this.camYaw) * cp * this.camDist,
     );
-    desired.x = clamp(desired.x, -CORRIDOR_X + 0.2, CORRIDOR_X - 0.2);
-    desired.z = clamp(desired.z, -STREET_HALF + 2, STREET_HALF + 8);
+    const camBounds = this.def.bounds;
+    desired.x = clamp(desired.x, -camBounds.xMax + 0.2, camBounds.xMax - 0.2);
+    desired.z = clamp(desired.z, camBounds.camZMin, camBounds.camZMax);
     desired.y = Math.max(desired.y, 0.75);
     const k = 1 - Math.exp(-11 * dt);
     this.camPos.lerp(desired, k);

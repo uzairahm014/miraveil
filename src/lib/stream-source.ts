@@ -183,10 +183,28 @@ export async function resolveMuxedSource(
       `https://anime.playapi.cyou/api/stream?id=${anilistId}&ep=${episode}&server=${server}&audio=${audio}`,
       9000,
     );
-    if (!stream?.success || typeof stream.streamUrl !== "string") continue;
-    const hlsUrl = new URL(stream.streamUrl, "https://anime.playapi.cyou/").toString();
-    if (!allowedStreamUrl(hlsUrl)) continue;
-    if (!(await playlistIsMuxed(hlsUrl))) continue;
+    if (!stream?.success) continue;
+    // PlayAPI also returns the direct CDN playlist in rawStreamUrl. The wrapped
+    // streamUrl goes through a third-party proxy that is often down, so try the
+    // direct CDN link first and keep the wrapped link only as a backup.
+    const candidates: string[] = [];
+    for (const raw of [stream.rawStreamUrl, stream.streamUrl]) {
+      if (typeof raw !== "string" || !raw) continue;
+      try {
+        const abs = new URL(raw, "https://anime.playapi.cyou/").toString();
+        if (allowedStreamUrl(abs) && !candidates.includes(abs)) candidates.push(abs);
+      } catch {
+        /* skip a malformed link */
+      }
+    }
+    let hlsUrl: string | null = null;
+    for (const candidate of candidates) {
+      if (await playlistIsMuxed(candidate)) {
+        hlsUrl = candidate;
+        break;
+      }
+    }
+    if (!hlsUrl) continue;
     found = {
       provider: `playapi-${server}`,
       label: playApiLabel(server),

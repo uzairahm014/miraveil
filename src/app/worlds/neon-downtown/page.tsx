@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import NeonDowntown from "./NeonDowntown";
+import WorldClient from "../lib/WorldClient";
 import "../worlds.css";
 
 export const dynamic = "force-dynamic";
@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 };
 
 export default function NeonDowntownPage() {
-  return <NeonDowntown />;
+  return <WorldClient district="neon-downtown" />;
 }

@@ -1,7 +1,26 @@
 {
-  "updatedAt": "2026-12-23T17:41:22.308Z",
-  "latest": "2.2.0",
+  "updatedAt": "2026-12-23T18:53:02.588Z",
+  "latest": "2.3.0",
   "entries": [
+    {
+      "version": "2.3.0",
+      "title": "Sakura District, real episode streams fixed, daily missions and Worlds leaderboard",
+      "date": "2026-12-23",
+      "summary": "Sakura District is now playable, real episode streams play again through the direct CDN playlist, daily missions, Neon Reflex and a real leaderboard arrive, and the Worlds code is rebuilt into a shared engine.",
+      "features": [
+        "Sakura District (District 02) is now playable: a warm spring dusk lantern lane built with Three.js. Cherry trees, lantern strings, a koi stream under a vermilion bridge, a tea house, a dango stall, a yukata gallery, a rickshaw stand, an omikuji shrine and an entrance gate.",
+        "Sakura District has six spots (Hanami Dango Stall, Sakura Tea House, Vermilion Bridge, Yukata Gallery, Rickshaw Stand, Omikuji Shrine), six hidden sakura petals, its own save, its own dusk ambience (breeze, plucks with echo and wind chimes) and a warm colour grade.",
+        "Omikuji Shrine draws real fortunes from five luck levels; your last fortune and total draws are saved.",
+        "Neon Arcade now has a second game: Neon Reflex, a reaction game with a saved best time in milliseconds.",
+        "Daily missions: three missions per district each day, the same for every player on that date. Finish all three and claim one aura badge. Progress is saved with the district and resets at local midnight.",
+        "Worlds leaderboard at /worlds/leaderboard: real saved progress per district (shards, arcade best, reflex best, aura badges, play time and score) with your own rank. No demo rows; an empty board stays empty.",
+        "Real episode streams work again: the HD player now uses the direct CDN playlist that PlayAPI returns (rawStreamUrl) before the wrapped link, so episodes load and the 4K upscaler has real frames to work on. Tested on a real episode at 3840 x 2160.",
+        "Worlds code rebuilt: one shared engine, panels, save hook and mission logic in src/app/worlds/lib, with Neon Downtown kept as its own district definition and scene. Big files split: Neon Downtown component, panels, engine, audio and the new Sakura scene each live in their own module.",
+        "Sakura District is marked playable on /worlds; Rooftop Loft stays marked as not playable yet.",
+        "Not in this update: Rooftop Loft and interiors, friend visits, multiplayer, companion voice and lip-sync, and the non-game apps from the wider list."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.2.0",
       "title": "Miraveil Worlds: Neon Downtown, sleeker sign-in, cleaner previews",
@@ -67,6 +86,6 @@
       "source": "This computer + Freebuff chat"
     }
   ],
-  "syncedAt": "2026-12-23T17:49:45.956Z",
+  "syncedAt": "2026-12-23T18:53:02.636Z",
   "syncedFrom": "this computer"
 }

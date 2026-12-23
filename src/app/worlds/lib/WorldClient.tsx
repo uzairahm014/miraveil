@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import type { Poi } from "./city-types";
+import { DISTRICTS } from "./defs";
 import { WorldEngine } from "./engine";
-import type { Poi } from "./city";
-import { Minimap, PoiPanel, SettingsPanel } from "./panels";
+import Joystick from "./Joystick";
+import { allMissionsDone, normalizeDaily, todayKey } from "./missions";
+import { DailyPanel, Minimap, PoiPanel, SettingsPanel } from "./panels";
+import { useWorldSave } from "./useWorldSave";
 import {
-  defaultSave,
   QUALITY_INFO,
   WORLD_CHARACTERS,
+  type DistrictId,
   type QualityLevel,
   type WorldEvent,
   type WorldHud,
@@ -17,128 +21,52 @@ import {
   type WorldSettings,
 } from "./types";
 
-const STORAGE_KEY = "miraveil.worlds.neon-downtown.v1";
-
-const DEFAULT_HUD: WorldHud = { fps: 0, x: 0, z: 10, facing: Math.PI, speed: 0, shardCount: 0, nearPoiId: null, cinematic: false };
-
+type Mode = "intro" | "loading" | "ready";
 type Toast = { id: number; text: string };
 
-function readLocal(): WorldSave | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<WorldSave>;
-    if (!parsed || parsed.world !== "neon-downtown") return null;
-    return { ...defaultSave(), ...parsed, settings: { ...defaultSave().settings, ...(parsed.settings ?? {}) } } as WorldSave;
-  } catch {
-    return null;
-  }
-}
-
-function writeLocal(save: WorldSave) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
-  } catch {
-    /* storage can be full or blocked */
-  }
-}
-
-function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
-  const baseRef = useRef<HTMLDivElement>(null);
-  const pidRef = useRef<number | null>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
-
-  const update = (ev: React.PointerEvent) => {
-    const base = baseRef.current;
-    if (!base) return;
-    const rect = base.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const max = rect.width * 0.36;
-    let dx = ev.clientX - cx;
-    let dy = ev.clientY - cy;
-    const len = Math.hypot(dx, dy);
-    if (len > max) {
-      dx = (dx / len) * max;
-      dy = (dy / len) * max;
-    }
-    setKnob({ x: dx, y: dy });
-    onMove(dx / max, -dy / max);
-  };
-  const end = (ev: React.PointerEvent) => {
-    if (pidRef.current !== ev.pointerId) return;
-    pidRef.current = null;
-    setKnob({ x: 0, y: 0 });
-    onMove(0, 0);
-  };
-
-  return (
-    <div
-      ref={baseRef}
-      className="mvw-stick"
-      onPointerDown={(ev) => {
-        pidRef.current = ev.pointerId;
-        try {
-          ev.currentTarget.setPointerCapture(ev.pointerId);
-        } catch {
-          /* ignore */
-        }
-        update(ev);
-      }}
-      onPointerMove={(ev) => {
-        if (pidRef.current === ev.pointerId) update(ev);
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      aria-label="Movement joystick"
-    >
-      <i style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
-    </div>
-  );
-}
-
-export default function NeonDowntown() {
+/**
+ * Full-screen 3D district shell shared by every playable district. The
+ * district definition (lib/defs.ts) supplies copy, bounds, scene and palette;
+ * useWorldSave owns persistence; this component wires the engine events to the
+ * HUD, drawers and touch controls.
+ */
+export default function WorldClient({ district }: { district: DistrictId }) {
+  const def = DISTRICTS[district];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<WorldEngine | null>(null);
-  const saveRef = useRef<WorldSave>(defaultSave());
-  const modeRef = useRef<"intro" | "loading" | "ready">("intro");
+  const modeRef = useRef<Mode>("intro");
   const switchingRef = useRef<string | null>(null);
-  const cloudOkRef = useRef(true);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const toastSeq = useRef(0);
 
+  const { save, saveRef, booted, status: saveState, applySave, flushSave, bumpMission, switching, setSwitching } = useWorldSave(def);
+
   const [portalReady, setPortalReady] = useState(false);
-  const [booted, setBooted] = useState(false);
-  const [mode, setMode] = useState<"intro" | "loading" | "ready">("intro");
+  const [mode, setMode] = useState<Mode>("intro");
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState("Preparing the district…");
-  const [save, setSave] = useState<WorldSave>(() => defaultSave());
-  const [hud, setHud] = useState<WorldHud>(DEFAULT_HUD);
+  const [hud, setHud] = useState<WorldHud>({ fps: 0, x: def.spawn.x, z: def.spawn.z, facing: Math.PI, speed: 0, shardCount: 0, nearPoiId: null, cinematic: false });
   const [pois, setPois] = useState<Poi[]>([]);
   const [shardMarks, setShardMarks] = useState<{ id: number; x: number; z: number }[]>([]);
   const [nearPoi, setNearPoi] = useState<Poi | null>(null);
   const [panel, setPanel] = useState<Poi | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [switching, setSwitching] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [introQuality, setIntroQuality] = useState<QualityLevel>("high");
   const [introSound, setIntroSound] = useState(true);
 
   const panelRef = useRef<Poi | null>(null);
   const settingsRef = useRef(false);
+  const dailyRef = useRef(false);
   const photoRef = useRef<string | null>(null);
   panelRef.current = panel;
   settingsRef.current = settingsOpen;
+  dailyRef.current = dailyOpen;
   photoRef.current = photo;
 
-  const overlayOpen = Boolean(panel || settingsOpen || photo);
-
-  /* ---------------------------------------------------------------- */
-  /* persistence                                                       */
-  /* ---------------------------------------------------------------- */
+  const overlayOpen = Boolean(panel || settingsOpen || dailyOpen || photo);
 
   const pushToast = useCallback((text: string) => {
     const id = ++toastSeq.current;
@@ -149,180 +77,60 @@ export default function NeonDowntown() {
     toastTimers.current.push(timer);
   }, []);
 
-  const sendCloud = useCallback((next: WorldSave) => {
-    if (!cloudOkRef.current) return;
-    setSaveState("saving");
-    fetch("/api/worlds/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ world: "neon-downtown", save: next }),
-    })
-      .then((res) => {
-        if (res.status === 401) {
-          cloudOkRef.current = false;
-          setSaveState("idle");
-          return;
-        }
-        if (!res.ok) throw new Error("save failed");
-        setSaveState("saved");
-      })
-      .catch(() => {
-        setSaveState("error");
-      });
-  }, []);
+  /* intro quality/sound follow the loaded save until the world starts */
+  useEffect(() => {
+    if (mode !== "intro") return;
+    setIntroQuality(save.settings.quality);
+    setIntroSound(save.settings.soundOn);
+  }, [mode, save.settings.quality, save.settings.soundOn]);
 
-  const scheduleCloud = useCallback(
-    (next: WorldSave) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => sendCloud(next), 1300);
-    },
-    [sendCloud],
-  );
+  useEffect(() => {
+    if (!booted) return;
+    setHud((h) => ({ ...h, shardCount: saveRef.current.shards.length }));
+  }, [booted, saveRef]);
 
-  const applySave = useCallback(
-    (patch: Partial<WorldSave>, cloud = true) => {
-      const prev = saveRef.current;
-      const next: WorldSave = {
-        ...prev,
-        ...patch,
-        settings: patch.settings ? { ...patch.settings } : prev.settings,
-        savedAt: new Date().toISOString(),
-      };
-      saveRef.current = next;
-      setSave(next);
-      writeLocal(next);
-      if (patch.characterId && patch.characterId !== prev.characterId) {
-        const option = WORLD_CHARACTERS.find((c) => c.id === patch.characterId);
-        switchingRef.current = option?.name ?? null;
-        setSwitching(switchingRef.current);
-        void engineRef.current?.setCharacter(patch.characterId);
-      }
-      if (cloud) scheduleCloud(next);
-    },
-    [scheduleCloud],
-  );
-
-  const flushSave = useCallback(() => {
-    const eng = engineRef.current;
-    const base = saveRef.current;
-    let next = base;
-    if (eng && modeRef.current === "ready") {
-      const snap = eng.getSnapshot();
-      next = {
-        ...base,
-        ...snap,
-        settings: base.settings,
-        drinks: base.drinks,
-        arcadeBest: base.arcadeBest,
-        characterId: snap.characterId ?? base.characterId,
-        savedAt: new Date().toISOString(),
-      } as WorldSave;
-      saveRef.current = next;
-      writeLocal(next);
-    }
-    if (cloudOkRef.current) {
-      try {
-        void fetch("/api/worlds/save", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ world: "neon-downtown", save: next }),
-          keepalive: true,
-        }).catch(() => undefined);
-      } catch {
-        /* ignore */
-      }
-    }
-  }, []);
-
-  // The world is full-screen: mount it on <body> so the site shell (side rail,
-  // top bar, footer) never shows through or sits above the scene.
+  // The world is full-screen: mount it on <body> so the site shell never shows through.
   useEffect(() => {
     setPortalReady(true);
   }, []);
 
-  /* ---------------------------------------------------------------- */
-  /* boot: load local + cloud save                                     */
-  /* ---------------------------------------------------------------- */
-
+  // One owner for pause: the engine is paused whenever any overlay is open.
   useEffect(() => {
-    let cancelled = false;
-    const local = readLocal();
-    const finish = (chosen: WorldSave | null) => {
-      if (cancelled) return;
-      const base = chosen ?? defaultSave();
-      // Older saves may point at an avatar that is no longer in the world roster.
-      if (!WORLD_CHARACTERS.some((c) => c.id === base.characterId)) base.characterId = WORLD_CHARACTERS[0].id;
-      saveRef.current = base;
-      setSave(base);
-      setIntroQuality(base.settings.quality);
-      setIntroSound(base.settings.soundOn);
-      setHud((h) => ({ ...h, shardCount: base.shards.length }));
-      setBooted(true);
-    };
-    finish(local);
-    fetch("/api/worlds/save?world=neon-downtown")
-      .then(async (res) => {
-        if (!res.ok) {
-          if (res.status === 401) cloudOkRef.current = false;
-          return;
-        }
-        const data = (await res.json()) as { save?: Partial<WorldSave> | null; savedAt?: string };
-        if (!data.save) return;
-        const cloudSave: WorldSave = {
-          ...defaultSave(),
-          ...data.save,
-          settings: { ...defaultSave().settings, ...(data.save.settings ?? {}) },
-          savedAt: data.save.savedAt ?? data.savedAt,
-        } as WorldSave;
-        const current = saveRef.current;
-        const cloudTime = Date.parse(cloudSave.savedAt ?? "") || 0;
-        const localTime = Date.parse(current.savedAt ?? "") || 0;
-        if (cloudTime > localTime && !cancelled) {
-          saveRef.current = cloudSave;
-          setSave(cloudSave);
-          setIntroQuality(cloudSave.settings.quality);
-          setIntroSound(cloudSave.settings.soundOn);
-          setHud((h) => ({ ...h, shardCount: cloudSave.shards.length }));
-          writeLocal(cloudSave);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    engineRef.current?.setPaused(overlayOpen);
+  }, [overlayOpen]);
 
   /* ---------------------------------------------------------------- */
-  /* engine events                                                     */
+  /* panel handlers                                                    */
   /* ---------------------------------------------------------------- */
 
   const openPanel = useCallback(
     (poi: Poi) => {
       setSettingsOpen(false);
+      setDailyOpen(false);
       setPanel(poi);
-      engineRef.current?.setPaused(true);
       engineRef.current?.markVisited(poi.id);
       const prev = saveRef.current;
-      if (!prev.visited.includes(poi.id)) applySave({ visited: [...prev.visited, poi.id] });
+      if (!prev.visited.includes(poi.id)) {
+        applySave({ visited: [...prev.visited, poi.id] });
+        bumpMission("visit", 1);
+      }
     },
-    [applySave],
+    [applySave, bumpMission, saveRef],
   );
 
-  const closePanel = useCallback(() => {
-    setPanel(null);
-    if (!photoRef.current && !settingsRef.current) engineRef.current?.setPaused(false);
-  }, []);
-
+  const closePanel = useCallback(() => setPanel(null), []);
   const openSettings = useCallback(() => {
     setPanel(null);
+    setDailyOpen(false);
     setSettingsOpen(true);
-    engineRef.current?.setPaused(true);
   }, []);
-
-  const closeSettings = useCallback(() => {
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const openDaily = useCallback(() => {
+    setPanel(null);
     setSettingsOpen(false);
-    if (!panelRef.current && !photoRef.current) engineRef.current?.setPaused(false);
+    setDailyOpen(true);
   }, []);
+  const closeDaily = useCallback(() => setDailyOpen(false), []);
 
   const takePhoto = useCallback(() => {
     const data = engineRef.current?.capturePhoto();
@@ -333,13 +141,30 @@ export default function NeonDowntown() {
     setPhoto(data);
     const prev = saveRef.current;
     applySave({ photoCount: prev.photoCount + 1 });
-    engineRef.current?.setPaused(true);
-  }, [applySave, pushToast]);
+    bumpMission("photo", 1);
+  }, [applySave, bumpMission, pushToast, saveRef]);
 
-  const closePhoto = useCallback(() => {
-    setPhoto(null);
-    if (!panelRef.current && !settingsRef.current) engineRef.current?.setPaused(false);
-  }, []);
+  const closePhoto = useCallback(() => setPhoto(null), []);
+
+  const claimDaily = useCallback(() => {
+    const cur = saveRef.current;
+    const today = todayKey();
+    const daily = normalizeDaily(cur.daily, today);
+    if (daily.claimed) {
+      pushToast("Today's badge is already claimed. New missions arrive tomorrow.");
+      return;
+    }
+    if (!allMissionsDone(def.id, daily)) {
+      pushToast("Finish all three missions first.");
+      return;
+    }
+    applySave({ badges: cur.badges + 1, daily: { ...daily, claimed: true } });
+    pushToast("Daily badge claimed · +1 aura badge");
+  }, [applySave, def.id, pushToast, saveRef]);
+
+  /* ---------------------------------------------------------------- */
+  /* engine events                                                     */
+  /* ---------------------------------------------------------------- */
 
   const handleEvent = (event: WorldEvent) => {
     switch (event.type) {
@@ -357,11 +182,11 @@ export default function NeonDowntown() {
           eng?.start();
           const s = saveRef.current.settings;
           if (s.soundOn) eng?.startAudio(s.volume);
-          if (!pois.length && eng) {
+          if (eng) {
             setPois(eng.getPois());
             setShardMarks(eng.getShardPositions());
           }
-          pushToast("Welcome to Neon Downtown. Follow the street lights.");
+          pushToast(def.welcome);
         } else if (switchingRef.current) {
           const snap = eng?.getSnapshot();
           if (snap?.characterId && snap.characterId !== saveRef.current.characterId) {
@@ -392,8 +217,10 @@ export default function NeonDowntown() {
       case "shard": {
         const shards = engineRef.current?.getShards() ?? [...new Set([...saveRef.current.shards, event.id])];
         applySave({ shards });
-        pushToast(`Neon shard recovered · ${event.count}/6`);
-        if (event.count >= 6) pushToast("All 6 neon shards recovered. Neon Downtown complete.");
+        bumpMission("shard", 1);
+        const noun = `${def.shardNoun[0].toUpperCase()}${def.shardNoun.slice(1)}`;
+        pushToast(`${noun} recovered · ${event.count}/${def.shardCount}`);
+        if (event.count >= def.shardCount) pushToast(def.shardComplete);
         break;
       }
       case "camera": {
@@ -421,14 +248,13 @@ export default function NeonDowntown() {
     if (!canvas || engineRef.current) return;
     const settings: WorldSettings = { ...saveRef.current.settings, quality: introQuality, soundOn: introSound };
     saveRef.current = { ...saveRef.current, settings };
-    setSave(saveRef.current);
-    writeLocal(saveRef.current);
+    applySave({ settings }, false);
     modeRef.current = "loading";
     setMode("loading");
     setProgress(0.03);
-    setLabel("Lighting the signs…");
+    setLabel(def.loadingLabel);
     try {
-      engineRef.current = new WorldEngine(canvas, saveRef.current, (event) => handleEventRef.current(event));
+      engineRef.current = new WorldEngine(canvas, saveRef.current, (event) => handleEventRef.current(event), def);
       // Debug handle for QA only when the page is opened with ?debug=1; removed when the world closes.
       if (new URLSearchParams(window.location.search).has("debug")) {
         (window as unknown as { __mvWorld?: WorldEngine }).__mvWorld = engineRef.current;
@@ -447,13 +273,21 @@ export default function NeonDowntown() {
   };
 
   const updateFromPanel = (patch: Partial<WorldSave>) => {
+    if (patch.characterId && patch.characterId !== saveRef.current.characterId) {
+      const option = WORLD_CHARACTERS.find((c) => c.id === patch.characterId);
+      switchingRef.current = option?.name ?? null;
+      setSwitching(switchingRef.current);
+      applySave(patch);
+      void engineRef.current?.setCharacter(patch.characterId);
+      return;
+    }
     applySave(patch);
   };
 
   const resetPosition = () => {
-    engineRef.current?.teleport("center");
-    applySave({ x: 0, z: 6 });
-    pushToast("Returned to Center Crossing");
+    engineRef.current?.warpToCenter();
+    applySave({ x: def.center.x, z: def.center.z });
+    pushToast(def.resetToast);
   };
 
   // Esc closes the topmost overlay.
@@ -462,19 +296,21 @@ export default function NeonDowntown() {
       if (ev.key !== "Escape") return;
       if (photoRef.current) closePhoto();
       else if (settingsRef.current) closeSettings();
+      else if (dailyRef.current) closeDaily();
       else if (panelRef.current) closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closePanel, closePhoto, closeSettings]);
+  }, [closeDaily, closePanel, closePhoto, closeSettings]);
 
   // Periodic + page-hide autosave.
   useEffect(() => {
     if (mode !== "ready") return;
-    const timer = setInterval(() => flushSave(), 15000);
-    const onHide = () => flushSave();
+    const persist = () => flushSave(engineRef.current?.getSnapshot() ?? null);
+    const timer = setInterval(persist, 15000);
+    const onHide = () => persist();
     const onVis = () => {
-      if (document.visibilityState === "hidden") flushSave();
+      if (document.visibilityState === "hidden") persist();
     };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVis);
@@ -482,14 +318,13 @@ export default function NeonDowntown() {
       clearInterval(timer);
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVis);
-      flushSave();
+      persist();
     };
   }, [mode, flushSave]);
 
   // Dispose on unmount.
   useEffect(() => {
     return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       for (const t of toastTimers.current) clearTimeout(t);
       toastTimers.current = [];
       engineRef.current?.dispose();
@@ -504,34 +339,31 @@ export default function NeonDowntown() {
 
   const resumeInfo = save.shards.length > 0 || save.playtimeSec > 30;
   const charName = WORLD_CHARACTERS.find((c) => c.id === save.characterId)?.name ?? WORLD_CHARACTERS[0].name;
+  const dailyClaimable = !normalizeDaily(save.daily, todayKey()).claimed && allMissionsDone(def.id, normalizeDaily(save.daily, todayKey()));
 
   const world = (
     <div className="mvw-root" data-worlds-overlay={overlayOpen ? "open" : undefined}>
-      <canvas ref={canvasRef} className="mvw-canvas" aria-label="Neon Downtown interactive 3D district" />
+      <canvas ref={canvasRef} className="mvw-canvas" aria-label={def.canvasLabel} />
 
       {!booted && (
         <div className="mvw-loading">
           <div className="mvw-loading-inner">
             <div className="mvw-eyebrow">Miraveil Worlds</div>
-            <h2>Opening Neon Downtown…</h2>
+            <h2>Opening {def.name}…</h2>
           </div>
         </div>
       )}
 
       {booted && mode === "intro" && (
-        <div className="mvw-intro">
+        <div className="mvw-intro" style={{ "--mvw-bg": `url("${def.backdrop}")` } as CSSProperties}>
           <div className="mvw-intro-card">
-            <div className="mvw-eyebrow">Miraveil Worlds · District 01 · Playable</div>
-            <h1>Neon Downtown</h1>
-            <div className="mvw-jp">ネオン・ダウンタウン</div>
-            <p>
-              A rain-soaked Japanese night district built in real-time 3D. Walk the neon street as your own anime runner, recover six
-              hidden neon shards, visit six spots — ramen counter, arcade, station, viewpoint, vending and the holo gallery — then take a
-              photo of the skyline.
-            </p>
+            <div className="mvw-eyebrow">{def.eyebrow}</div>
+            <h1>{def.name}</h1>
+            <div className="mvw-jp">{def.jp}</div>
+            <p>{def.intro}</p>
             {resumeInfo && (
               <div className="mvw-save-line">
-                Resuming save · {save.shards.length}/6 shards · {Math.floor(save.playtimeSec / 60)} min played · {charName}
+                Resuming save · {save.shards.length}/{def.shardCount} {def.id === "sakura-district" ? "petals" : "shards"} · {Math.floor(save.playtimeSec / 60)} min played · {charName}
               </div>
             )}
 
@@ -558,16 +390,16 @@ export default function NeonDowntown() {
             </div>
 
             <div className="mvw-enter-row">
-              <button type="button" className="mvw-btn" onClick={enterWorld}>Enter Neon Downtown →</button>
+              <button type="button" className="mvw-btn" onClick={enterWorld}>Enter {def.name} →</button>
               <button
                 type="button"
-                className={`mvw-btn mvw-btn-ghost`}
+                className="mvw-btn mvw-btn-ghost"
                 onClick={() => setIntroSound((v) => !v)}
                 aria-pressed={introSound}
               >
                 Sound: {introSound ? "On" : "Off"}
               </button>
-              <span className="mvw-enter-note">Runs on your device with Three.js, WebGL and CC0 VRM avatars.<br />Avatar: {charName} — change it at the Holo Gallery in-world.</span>
+              <span className="mvw-enter-note">{def.introNote}<br />Avatar: {charName} — {def.avatarNote}</span>
             </div>
           </div>
         </div>
@@ -576,7 +408,7 @@ export default function NeonDowntown() {
       {mode === "loading" && (
         <div className="mvw-loading">
           <div className="mvw-loading-inner">
-            <div className="mvw-eyebrow">Neon Downtown · ネオン・ダウンタウン</div>
+            <div className="mvw-eyebrow">{def.loadingSub}</div>
             <h2>Loading the district</h2>
             <div className="mvw-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.round(Math.max(4, progress * 100))}%` }} /></div>
             <small>{label} · {Math.round(progress * 100)}%</small>
@@ -588,37 +420,41 @@ export default function NeonDowntown() {
         <>
           <header className="mvw-top">
             <div className="mvw-top-left">
-              <Link href="/worlds" className="mvw-brand mvw-glass" onClick={flushSave} title="Back to Miraveil Worlds">
-                <span aria-hidden="true">←</span> Worlds <em>Neon Downtown</em>
+              <Link href="/worlds" className="mvw-brand mvw-glass" onClick={() => flushSave(engineRef.current?.getSnapshot() ?? null)} title="Back to Miraveil Worlds">
+                <span aria-hidden="true">←</span> Worlds <em>{def.name}</em>
               </Link>
-              <span className="mvw-pill mvw-glass mvw-hide-sm"><i /> Rain · 23:40</span>
+              <span className="mvw-pill mvw-glass mvw-hide-sm"><i /> {def.timeline}</span>
               {hud.cinematic && <span className="mvw-pill mvw-glass cine"><i /> Cinematic camera</span>}
             </div>
             <div className="mvw-top-right">
-              <span className="mvw-pill mvw-glass" title="Neon shards recovered">◆ {hud.shardCount}/6</span>
+              <span className="mvw-pill mvw-glass" title={def.id === "sakura-district" ? "Sakura petals recovered" : "Neon shards recovered"}>◆ {hud.shardCount}/{def.shardCount}</span>
               <span className="mvw-pill mvw-glass mvw-hide-sm" title="Frames per second">{hud.fps} FPS</span>
               <span className="mvw-pill mvw-glass mvw-hide-sm" title="Progress is saved automatically">
                 {saveState === "saving" ? "Saving…" : saveState === "error" ? "Saved locally" : "Auto-save"}
               </span>
+              <button type="button" className="mvw-icon-btn mvw-glass" data-testid="daily-open" title="Daily missions" aria-label="Daily missions" onClick={openDaily} style={{ position: "relative" }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></svg>
+                {dailyClaimable && <i style={{ position: "absolute", top: 6, right: 6, width: 8, height: 8, borderRadius: 999, background: "#f472b6", boxShadow: "0 0 10px #f472b6" }} />}
+              </button>
               <button type="button" className="mvw-icon-btn mvw-glass" title="World settings" aria-label="World settings" onClick={openSettings}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg>
               </button>
               <button type="button" className="mvw-icon-btn mvw-glass" title="Take photo" aria-label="Take photo" onClick={takePhoto}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.4" /></svg>
               </button>
-              <Link href="/worlds" className="mvw-icon-btn mvw-glass" title="Exit to Miraveil Worlds" aria-label="Exit to Miraveil Worlds" onClick={flushSave}>
+              <Link href="/worlds" className="mvw-icon-btn mvw-glass" title="Exit to Miraveil Worlds" aria-label="Exit to Miraveil Worlds" onClick={() => flushSave(engineRef.current?.getSnapshot() ?? null)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5" /><path d="M5 12h11" /></svg>
               </Link>
             </div>
           </header>
 
-          <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} shardsAt={shardMarks} />
+          <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} shardsAt={shardMarks} def={def} />
 
           <div className="mvw-hint mvw-glass">
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> interact · <b>C</b> camera · drag to look · scroll to zoom
           </div>
 
-          {nearPoi && !panel && !settingsOpen && !photo && (
+          {nearPoi && !overlayOpen && (
             <button type="button" className="mvw-prompt" onClick={() => engineRef.current?.requestInteract()}>
               <span className="mvw-kbd">E</span>
               <span>
@@ -670,6 +506,7 @@ export default function NeonDowntown() {
       {panel && (
         <aside className="mvw-drawer" role="dialog" aria-label={panel.title}>
           <PoiPanel
+            def={def}
             poi={panel}
             save={save}
             hud={hud}
@@ -680,20 +517,28 @@ export default function NeonDowntown() {
             onUpdate={updateFromPanel}
             onPhoto={takePhoto}
             onOpenSettings={openSettings}
+            onMission={bumpMission}
           />
+        </aside>
+      )}
+
+      {dailyOpen && (
+        <aside className="mvw-drawer" role="dialog" aria-label="Daily missions">
+          <DailyPanel def={def} save={save} onClose={closeDaily} onToast={pushToast} onClaim={claimDaily} />
         </aside>
       )}
 
       {settingsOpen && (
         <aside className="mvw-drawer" role="dialog" aria-label="World settings">
           <SettingsPanel
+            def={def}
             settings={save.settings}
             save={save}
             saveState={saveState}
             onSettings={changeSettings}
             onClose={closeSettings}
             onSaveNow={() => {
-              flushSave();
+              flushSave(engineRef.current?.getSnapshot() ?? null);
               pushToast("Progress saved");
             }}
             onResetPosition={resetPosition}
@@ -706,7 +551,7 @@ export default function NeonDowntown() {
           <div style={{ width: "min(1000px, 100%)", display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
               <div>
-                <div className="mvw-eyebrow">Neon Downtown · Photo mode</div>
+                <div className="mvw-eyebrow">{def.photoEyebrow}</div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: "#fff" }}>Your shot of the district</div>
               </div>
               <button type="button" className="mvw-icon-btn mvw-glass" onClick={closePhoto} aria-label="Close photo">
@@ -714,9 +559,9 @@ export default function NeonDowntown() {
               </button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo} alt="Screenshot of Neon Downtown" style={{ width: "100%", maxHeight: "72vh", objectFit: "contain", borderRadius: 16, border: "1px solid rgba(255,255,255,0.16)", background: "#05030d" }} />
+            <img src={photo} alt={def.photoAlt} style={{ width: "100%", maxHeight: "72vh", objectFit: "contain", borderRadius: 16, border: "1px solid rgba(255,255,255,0.16)", background: "#05030d" }} />
             <div className="mvw-btn-row" style={{ marginTop: 0 }}>
-              <a className="mvw-btn" href={photo} download={`miraveil-neon-downtown-${Date.now()}.jpg`}>Download JPEG</a>
+              <a className="mvw-btn" href={photo} download={`${def.photoFilePrefix}-${Date.now()}.jpg`}>Download JPEG</a>
               <button type="button" className="mvw-btn mvw-btn-ghost" onClick={closePhoto}>Back to the street</button>
             </div>
           </div>

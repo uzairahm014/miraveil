@@ -1,0 +1,196 @@
+import type * as THREE from "three";
+import { buildNeonCity } from "./city-neon";
+import { buildSakuraCity } from "./city-sakura";
+import type { CityBuildOpts, CityHandle } from "./city-types";
+import type { DistrictId } from "./types";
+
+export type TeleportDef = { x: number; z: number; toast: string };
+export type StopDef = { key: string; name: string; note: string };
+
+/** Everything that differs between districts. Shared code reads only this. */
+export type DistrictDef = {
+  id: DistrictId;
+  districtNo: string;
+  name: string;
+  jp: string;
+  storageKey: string;
+  /** Photo shown behind the intro card, from /public/worlds. */
+  backdrop: string;
+  eyebrow: string;
+  timeline: string;
+  intro: string;
+  loadingLabel: string;
+  loadingSub: string;
+  welcome: string;
+  canvasLabel: string;
+  shardNoun: string;
+  shardComplete: string;
+  shardCount: number;
+  photoEyebrow: string;
+  photoAlt: string;
+  photoFilePrefix: string;
+  avatarNote: string;
+  introNote: string;
+  bounds: {
+    xMax: number;
+    zMin: number;
+    zMax: number;
+    sidewalkX: number;
+    sidewalkLift: number;
+    camZMin: number;
+    camZMax: number;
+  };
+  spawn: { x: number; z: number };
+  center: { x: number; z: number };
+  resetLabel: string;
+  resetToast: string;
+  teleports: Record<string, TeleportDef>;
+  stops: StopDef[];
+  cinematic: { cam: [number, number, number]; look: [number, number, number]; key: [number, number, number]; sway: number };
+  palette: {
+    bg: number;
+    fog: number;
+    fogDensity: number;
+    exposure: number;
+    bloomStrength: number;
+    bloomRadius: number;
+    bloomThreshold: number;
+    keyLight: number;
+    keyLightIntensity: number;
+  };
+  gradeTint: [number, number, number];
+  ambience: "rain" | "sakura";
+  ambienceNote: string;
+  map: { xScale: number; zScale: number; zCenter: number; xHalf: number; zHalf: number; footLeft: string; streetTop: string };
+  buildCity: (scene: THREE.Scene, opts: CityBuildOpts) => CityHandle;
+};
+
+const NEON_DEF: DistrictDef = {
+  id: "neon-downtown",
+  districtNo: "District 01",
+  name: "Neon Downtown",
+  jp: "ネオン・ダウンタウン",
+  storageKey: "miraveil.worlds.neon-downtown.v1",
+  backdrop: "/worlds/neon-downtown.jpg",
+  eyebrow: "Miraveil Worlds · District 01 · Playable",
+  timeline: "Rain · 23:40",
+  intro:
+    "A rain-soaked Japanese night district built in real-time 3D. Walk the neon street as your own anime runner, recover six hidden neon shards, visit six spots — ramen counter, arcade, station, viewpoint, vending and the holo gallery — then take a photo of the skyline.",
+  loadingLabel: "Building Neon Downtown…",
+  loadingSub: "Neon Downtown · ネオン・ダウンタウン",
+  welcome: "Welcome to Neon Downtown. Follow the street lights.",
+  canvasLabel: "Neon Downtown interactive 3D district",
+  shardNoun: "neon shard",
+  shardComplete: "All 6 neon shards recovered. Neon Downtown complete.",
+  shardCount: 6,
+  photoEyebrow: "Neon Downtown · Photo mode",
+  photoAlt: "Screenshot of Neon Downtown",
+  photoFilePrefix: "miraveil-neon-downtown",
+  avatarNote: "change it at the Holo Gallery in-world.",
+  introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars.",
+  bounds: { xMax: 11.4, zMin: -72, zMax: 72, sidewalkX: 7.05, sidewalkLift: 0.26, camZMin: -76, camZMax: 86 },
+  spawn: { x: 0, z: 10 },
+  center: { x: 0, z: 6 },
+  resetLabel: "Return to crossing",
+  resetToast: "Returned to Center Crossing",
+  teleports: {
+    north: { x: 0, z: -58, toast: "Loop Line arrived: station stop" },
+    center: { x: 0, z: 6, toast: "Loop Line arrived: station stop" },
+    south: { x: 0, z: 58, toast: "Loop Line arrived: station stop" },
+    // Just off the ramen planter, inside the Midnight Ramen prompt ring.
+    ramen: { x: 7.4, z: 13.4, toast: "Arrived at Midnight Ramen" },
+  },
+  stops: [
+    { key: "south", name: "South Gate", note: "Smart Vending · Skyline Viewpoint" },
+    { key: "center", name: "Center Crossing", note: "Midnight Ramen · Neon Arcade" },
+    { key: "ramen", name: "Midnight Ramen", note: "Step off at the ramen counter" },
+    { key: "north", name: "North Gate", note: "Loop Line Station · Holo Gallery" },
+  ],
+  cinematic: { cam: [0, 15.5, 42], look: [0, 8.5, -44], key: [0, 13, 34], sway: 2.4 },
+  palette: {
+    bg: 0x05030d,
+    fog: 0x0a0720,
+    fogDensity: 0.0068,
+    exposure: 0.98,
+    bloomStrength: 0.54,
+    bloomRadius: 0.58,
+    bloomThreshold: 0.84,
+    keyLight: 0xd9e6ff,
+    keyLightIntensity: 16,
+  },
+  gradeTint: [1, 1, 1],
+  ambience: "rain",
+  ambienceNote: "Rain, low city hum and a slow synth pad",
+  map: { xScale: 3.1, zScale: 1.5, zCenter: 0, xHalf: 11.4, zHalf: 78, footLeft: "SOUTH", streetTop: "N" },
+  buildCity: buildNeonCity,
+};
+
+const SAKURA_DEF: DistrictDef = {
+  id: "sakura-district",
+  districtNo: "District 02",
+  name: "Sakura District",
+  jp: "桜地区",
+  storageKey: "miraveil.worlds.sakura-district.v1",
+  backdrop: "/worlds/sakura-district.jpg",
+  eyebrow: "Miraveil Worlds · District 02 · Playable",
+  timeline: "Dusk · 18:20",
+  intro:
+    "A warm spring dusk under the cherry trees. Walk the lantern lane as your own anime runner, cross the vermilion bridge over the koi stream, recover six hidden sakura petals, visit the dango stall, tea house, yukata gallery, rickshaw stand and the omikuji shrine, then take a photo of the blossoms.",
+  loadingLabel: "Planting the cherry trees…",
+  loadingSub: "Sakura District · 桜地区",
+  welcome: "Welcome to Sakura District. Follow the lanterns to the shrine.",
+  canvasLabel: "Sakura District interactive 3D district",
+  shardNoun: "sakura petal",
+  shardComplete: "All 6 sakura petals recovered. Sakura District complete.",
+  shardCount: 6,
+  photoEyebrow: "Sakura District · Photo mode",
+  photoAlt: "Screenshot of Sakura District",
+  photoFilePrefix: "miraveil-sakura-district",
+  avatarNote: "change it at the Yukata Gallery in-world.",
+  introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars.",
+  bounds: { xMax: 10.6, zMin: -58, zMax: 66, sidewalkX: 6.3, sidewalkLift: 0.22, camZMin: -64, camZMax: 80 },
+  spawn: { x: 0, z: 38 },
+  center: { x: 0, z: 32 },
+  resetLabel: "Return to the bridge lane",
+  resetToast: "Returned to the bridge lane",
+  teleports: {
+    south: { x: 0, z: 52, toast: "Rickshaw arrived: South Gate" },
+    bridge: { x: 0, z: 31.2, toast: "Rickshaw arrived: Vermilion Bridge" },
+    tea: { x: 3.4, z: -6, toast: "Rickshaw arrived: Sakura Tea House" },
+    shrine: { x: 0, z: -44.2, toast: "Rickshaw arrived: Omikuji Shrine" },
+  },
+  stops: [
+    { key: "south", name: "South Gate", note: "Dango stall · lantern lane" },
+    { key: "bridge", name: "Vermilion Bridge", note: "Koi stream · photo spot" },
+    { key: "tea", name: "Sakura Tea House", note: "Step off at the tea house" },
+    { key: "shrine", name: "Omikuji Shrine", note: "Fortunes at the north shrine" },
+  ],
+  cinematic: { cam: [0, 11.5, 34], look: [0, 4.6, -40], key: [0, 10, 26], sway: 2.0 },
+  palette: {
+    bg: 0x2a1b3d,
+    fog: 0x7a4a63,
+    fogDensity: 0.0072,
+    exposure: 1.02,
+    bloomStrength: 0.36,
+    bloomRadius: 0.62,
+    bloomThreshold: 0.78,
+    keyLight: 0xffd9c2,
+    keyLightIntensity: 11,
+  },
+  gradeTint: [1.05, 0.99, 0.97],
+  ambience: "sakura",
+  ambienceNote: "Dusk breeze, wind chimes and a soft koto-like melody",
+  map: { xScale: 3.11, zScale: 1.68, zCenter: 4, xHalf: 10.6, zHalf: 66, footLeft: "SOUTH GATE", streetTop: "N" },
+  buildCity: buildSakuraCity,
+};
+
+export const DISTRICTS: Record<DistrictId, DistrictDef> = {
+  "neon-downtown": NEON_DEF,
+  "sakura-district": SAKURA_DEF,
+};
+
+export const DISTRICT_IDS: DistrictId[] = ["neon-downtown", "sakura-district"];
+
+export function getDistrict(id: string): DistrictDef {
+  return DISTRICTS[id as DistrictId] ?? NEON_DEF;
+}

@@ -1,0 +1,45 @@
+import type * as THREE from "three";
+
+/** Every kind of place a district can have. Panels pick their content by kind. */
+export type PoiKind =
+  | "ramen"
+  | "arcade"
+  | "station"
+  | "viewpoint"
+  | "vending"
+  | "gallery"
+  | "dango"
+  | "tea"
+  | "fortune"
+  | "rickshaw"
+  | "bridge";
+
+export type Poi = {
+  id: string;
+  title: string;
+  subtitle: string;
+  kind: PoiKind;
+  x: number;
+  z: number;
+  color: string;
+  radius: number;
+};
+
+export type Shard = { id: number; x: number; y: number; z: number };
+
+export type Collider = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+/** What a district scene builder returns to the engine. */
+export type CityHandle = {
+  colliders: Collider[];
+  pois: Poi[];
+  shards: Shard[];
+  shardMeshes: THREE.Mesh[];
+  setShardCollected(id: number, collected: boolean): void;
+  /** Rain drops for Neon Downtown, falling petals for Sakura District. 0 turns the effect off. */
+  setWeatherCount(count: number): void;
+  update(t: number, dt: number, cameraPos: THREE.Vector3): void;
+  dispose(): void;
+};
+
+export type CityBuildOpts = { shadows: boolean };

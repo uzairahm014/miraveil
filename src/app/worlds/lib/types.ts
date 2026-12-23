@@ -1,7 +1,8 @@
-import type { Poi } from "./city";
+import type { Poi } from "./city-types";
 
 export type QualityLevel = "low" | "medium" | "high" | "ultra";
 export type CameraMode = "third" | "first";
+export type DistrictId = "neon-downtown" | "sakura-district";
 
 export type WorldSettings = {
   quality: QualityLevel;
@@ -11,17 +12,34 @@ export type WorldSettings = {
   reducedMotion: boolean;
 };
 
+export type MissionEvent = "shard" | "visit" | "order" | "arcade" | "reflex" | "photo" | "fortune";
+
+/** Daily missions state. Resets when the local date changes. */
+export type DailySave = {
+  date: string;
+  progress: Record<string, number>;
+  claimed: boolean;
+};
+
 export type WorldSave = {
   version: 1;
-  world: "neon-downtown";
+  world: DistrictId;
   characterId: string;
   x: number;
   z: number;
   yaw: number;
   shards: number[];
   visited: string[];
+  /** Orders placed at the ramen counter, vending machine, tea house or dango stall. */
   drinks: number;
   arcadeBest: number;
+  /** Best Neon Reflex reaction time in milliseconds. 0 means no completed run yet. */
+  reflexBest: number;
+  fortunes: number;
+  fortuneLuck: string;
+  /** Aura badges claimed from completed daily missions. Shown on the leaderboard. */
+  badges: number;
+  daily: DailySave;
   playtimeSec: number;
   photoCount: number;
   settings: WorldSettings;
@@ -51,9 +69,9 @@ export const WORLD_CHARACTERS: CharacterOption[] = [
 ];
 
 export const QUALITY_INFO: Record<QualityLevel, { label: string; note: string; pixelRatio: number; bloom: boolean; bloomStrength: number; shadows: boolean; rain: number }> = {
-  low: { label: "Low", note: "Best speed · no bloom, no rain, no shadows", pixelRatio: 0.7, bloom: false, bloomStrength: 0, shadows: false, rain: 0 },
-  medium: { label: "Medium", note: "Balanced · bloom, rain, no shadows", pixelRatio: 1.0, bloom: true, bloomStrength: 0.42, shadows: false, rain: 1600 },
-  high: { label: "High", note: "Full look · bloom, rain, soft shadows", pixelRatio: 1.35, bloom: true, bloomStrength: 0.54, shadows: true, rain: 3200 },
+  low: { label: "Low", note: "Best speed · no bloom, no weather effect, no shadows", pixelRatio: 0.7, bloom: false, bloomStrength: 0, shadows: false, rain: 0 },
+  medium: { label: "Medium", note: "Balanced · bloom, weather effect, no shadows", pixelRatio: 1.0, bloom: true, bloomStrength: 0.42, shadows: false, rain: 1600 },
+  high: { label: "High", note: "Full look · bloom, weather effect, soft shadows", pixelRatio: 1.35, bloom: true, bloomStrength: 0.54, shadows: true, rain: 3200 },
   ultra: { label: "Ultra", note: "Maximum detail for strong GPUs", pixelRatio: 2.0, bloom: true, bloomStrength: 0.64, shadows: true, rain: 5200 },
 };
 
@@ -65,18 +83,23 @@ export const DEFAULT_SETTINGS: WorldSettings = {
   reducedMotion: false,
 };
 
-export function defaultSave(): WorldSave {
+export function defaultSave(world: DistrictId = "neon-downtown", spawn: { x: number; z: number } = { x: 0, z: 10 }): WorldSave {
   return {
     version: 1,
-    world: "neon-downtown",
+    world,
     characterId: "builtin:shibu",
-    x: 0,
-    z: 10,
+    x: spawn.x,
+    z: spawn.z,
     yaw: 0,
     shards: [],
     visited: [],
     drinks: 0,
     arcadeBest: 0,
+    reflexBest: 0,
+    fortunes: 0,
+    fortuneLuck: "",
+    badges: 0,
+    daily: { date: "", progress: {}, claimed: false },
     playtimeSec: 0,
     photoCount: 0,
     settings: { ...DEFAULT_SETTINGS },

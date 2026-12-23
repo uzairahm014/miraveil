@@ -16,36 +16,11 @@ import {
   type ShopStyle,
 } from "./textures";
 
-export type PoiKind = "ramen" | "arcade" | "station" | "viewpoint" | "vending" | "gallery";
+import type { CityBuildOpts, CityHandle, Collider, Poi, Shard } from "./city-types";
+export type { CityHandle, Collider, Poi, Shard } from "./city-types";
 
-export type Poi = {
-  id: string;
-  title: string;
-  subtitle: string;
-  kind: PoiKind;
-  x: number;
-  z: number;
-  color: string;
-  radius: number;
-};
-
-export type Shard = { id: number; x: number; y: number; z: number };
-
-export type Collider = { minX: number; maxX: number; minZ: number; maxZ: number };
-
-export type CityHandle = {
-  colliders: Collider[];
-  pois: Poi[];
-  shards: Shard[];
-  shardMeshes: THREE.Mesh[];
-  setShardCollected(id: number, collected: boolean): void;
-  setRainCount(count: number): void;
-  update(t: number, dt: number, cameraPos: THREE.Vector3): void;
-  dispose(): void;
-};
-
-export const STREET_HALF = 78;
-export const CORRIDOR_X = 11.4;
+const STREET_HALF = 78;
+const CORRIDOR_X = 11.4;
 
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -101,7 +76,7 @@ function glowPlane(colour: string, w: number, h: number, opacity: number, tex: T
   return m;
 }
 
-export function buildCity(scene: THREE.Scene, opts: { shadows: boolean }): CityHandle {
+export function buildNeonCity(scene: THREE.Scene, opts: CityBuildOpts): CityHandle {
   const group = new THREE.Group();
   group.name = "neon-downtown-city";
   scene.add(group);
@@ -1086,7 +1061,7 @@ export function buildCity(scene: THREE.Scene, opts: { shadows: boolean }): CityH
       const m = shardMeshes[id];
       if (m) m.visible = !collected;
     },
-    setRainCount(count) {
+    setWeatherCount(count) {
       rainCount = Math.max(0, Math.min(RAIN_MAX, Math.floor(count)));
       rainGeo.setDrawRange(0, rainCount * 2);
       rain.visible = rainCount > 0;
