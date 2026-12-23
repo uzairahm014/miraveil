@@ -232,13 +232,18 @@ export async function getFeaturedLive(): Promise<WallpaperCardData | null> {
 
 export type CategoryRail = { category: string; count: number; thumb: string | null };
 
-export async function getCategoryRails(limit = 8): Promise<CategoryRail[]> {
+export async function getCategoryRails(limit = 8, excludeIds: string[] = []): Promise<CategoryRail[]> {
+  // Rail art must not copy a wallpaper that is already visible on the page
+  // (hero or first grid page): pick the top wallpaper that is not shown there.
+  const skip = excludeIds.filter((id) => typeof id === "string" && id.length > 0 && id.length < 80).slice(0, 80);
+  const skipClause = skip.length ? `AND x.id NOT IN (${skip.map(() => "?").join(",")})` : "";
   return all<{ category: string; count: number; thumb: string | null }>(
     `SELECT w.category AS category, COUNT(*) AS count,
-       (SELECT thumb_url FROM wallpapers x WHERE x.category = w.category AND x.thumb_url IS NOT NULL
+       (SELECT thumb_url FROM wallpapers x WHERE x.category = w.category AND x.thumb_url IS NOT NULL ${skipClause}
         ORDER BY x.featured DESC, x.likes DESC LIMIT 1) AS thumb
      FROM wallpapers w WHERE w.mature = 0 AND w.kind = 'live' AND w.category != ''
      GROUP BY w.category ORDER BY count DESC LIMIT ?`,
+    ...skip,
     limit,
   );
 }

@@ -715,3 +715,12 @@ CREATE TABLE IF NOT EXISTS app_usage (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, app, day)
 );
+
+-- Saved state for Miraveil Worlds sessions.
+CREATE TABLE IF NOT EXISTS world_saves (
+  user_id TEXT NOT NULL,
+  world TEXT NOT NULL,
+  save TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, world)
+);

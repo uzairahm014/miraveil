@@ -1,7 +1,28 @@
 {
-  "updatedAt": "2026-12-23T23:30:00.000Z",
-  "latest": "2.1.0",
+  "updatedAt": "2026-12-23T17:41:22.308Z",
+  "latest": "2.2.0",
   "entries": [
+    {
+      "version": "2.2.0",
+      "title": "Miraveil Worlds: Neon Downtown, sleeker sign-in, cleaner previews",
+      "date": "2026-12-23",
+      "summary": "The first playable 3D district arrives, the login and signup pages get a premium refresh, and repeated previews are removed from Home and Live Wallpapers.",
+      "features": [
+        "Miraveil Worlds: a new section with the first playable 3D district, Neon Downtown, rendered live with Three.js (WebGL): a rain-soaked Japanese night street with neon signs, shopfronts, an elevated loop train, wet road reflections, cars, holograms and a skyline.",
+        "Walk the district in third or first person with WASD / arrow keys or the touch joystick. Shift sprints, Space jumps, E interacts, C switches camera, drag to look around and the wheel zooms.",
+        "Five CC0 VRM avatars with their original outfits and real bones: walking, sprinting, jumping, blinking and idle breathing. Change character at the Holo Gallery.",
+        "Six places to stop: Midnight Ramen (menu orders), Neon Arcade (Higher / Lower card game with a saved best streak), Loop Line Station (fast travel), Skyline Viewpoint (cinematic camera and photo mode), Smart Vending and the Holo Gallery (avatar picker and credits).",
+        "Six hidden neon shards to collect, a live district map, photo mode with JPEG download, and on-screen toasts for every action.",
+        "Graphics presets Low / Medium / High / Ultra change resolution, bloom, rain and shadows live. World Settings also has a sound toggle, volume slider, camera switch and reduced-motion option.",
+        "World progress saves automatically: position, avatar, shards, visited spots, orders, best arcade streak, photos and settings. Signed-in players sync to their Miraveil account, with a browser save as backup.",
+        "New login and signup look: glass gradient-border card, animated backdrop, gradient submit button, refreshed artwork panel with live stats and a Miraveil Worlds feature chip.",
+        "Home no longer repeats the same anime in more than one row, and the Nightfall section uses its own art.",
+        "Live Wallpapers no longer shows the hero wallpaper again as the first grid card, and collection rail art no longer repeats wallpapers already visible on the page.",
+        "4K upscaling stays on the anime episode player as a backend-style feature handled by your own computer during playback; the separate upscaler tab remains removed.",
+        "Not in this update: more city districts, Babylon.js games, companion voice and lip-sync, and multiplayer. The Worlds page marks unbuilt districts as not playable."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.1.0",
       "title": "Safe controls under the player, Anime Intelligence and Anime Detective",
@@ -46,6 +67,6 @@
       "source": "This computer + Freebuff chat"
     }
   ],
-  "syncedAt": "2026-12-23T16:43:40.653Z",
+  "syncedAt": "2026-12-23T17:49:45.956Z",
   "syncedFrom": "this computer"
 }

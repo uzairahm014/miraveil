@@ -149,9 +149,9 @@ async function HomePageWithDatabase() {
       get(
         `SELECT * FROM anime WHERE published = 1${animeScope} AND banner IS NOT NULL AND cover IS NOT NULL ORDER BY (COALESCE(score, 60) * COALESCE(popularity, 0)) DESC LIMIT 1`,
       ),
-      all(`SELECT * FROM anime WHERE published = 1${animeScope} ORDER BY popularity DESC LIMIT 14`),
-      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND status = 'RELEASING' ORDER BY popularity DESC LIMIT 14`),
-      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND format = 'MOVIE' ORDER BY score DESC LIMIT 14`),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} ORDER BY popularity DESC LIMIT 22`),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND status = 'RELEASING' ORDER BY popularity DESC LIMIT 24`),
+      all(`SELECT * FROM anime WHERE published = 1${animeScope} AND format = 'MOVIE' ORDER BY score DESC LIMIT 24`),
       all<WallpaperRow>(
         "SELECT id, title, kind, category, thumb_url, video_url, source_url, origin FROM wallpapers WHERE kind = 'static' ORDER BY featured DESC, created_at DESC LIMIT 4",
       ),
@@ -173,9 +173,26 @@ async function HomePageWithDatabase() {
     ]);
 
   const spotlight = spotlightRow ? rowToAnime(spotlightRow) : null;
-  const trending: Anime[] = trendingRows.map(rowToAnime);
-  const airing: Anime[] = airingRows.map(rowToAnime);
-  const films: Anime[] = filmRows.map(rowToAnime);
+  // Each title appears once on the home page. Without this, the spotlight title
+  // repeated in "Trending now" and the same card showed up in several rows.
+  const seenPreviewIds = new Set<number>();
+  if (spotlight) seenPreviewIds.add(spotlight.id);
+  const uniqueRow = (rows: Record<string, unknown>[], limit: number): Anime[] => {
+    const out: Anime[] = [];
+    for (const row of rows) {
+      const item = rowToAnime(row);
+      if (seenPreviewIds.has(item.id)) continue;
+      seenPreviewIds.add(item.id);
+      out.push(item);
+      if (out.length >= limit) break;
+    }
+    return out;
+  };
+  const spotlightCard = spotlight;
+  const trending: Anime[] = uniqueRow(trendingRows, 14);
+  const airing: Anime[] = uniqueRow(airingRows, 14);
+  const films: Anime[] = uniqueRow(filmRows, 14);
+  void spotlightCard;
   const [animeCount, mangaCount, wallpaperCount, liveCount] = countRows;
 
   const counts = {
@@ -544,7 +561,7 @@ async function HomePageWithDatabase() {
       <section className="relative mt-12 overflow-hidden rounded-3xl border border-white/[0.08]">
         <div className="absolute inset-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/wallpapers/static/neon-street.jpg" alt="" className="h-full w-full object-cover" />
+          <img src="/brand/hero-night-city.jpg" alt="" className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-[linear-gradient(90deg,#05050a_2%,rgba(5,5,10,0.85)_45%,rgba(5,5,10,0.2)),linear-gradient(0deg,#05050a,transparent_55%)]" />
         </div>
         <div className="relative grid gap-6 p-6 sm:p-9 lg:grid-cols-[1fr_auto] lg:items-end">

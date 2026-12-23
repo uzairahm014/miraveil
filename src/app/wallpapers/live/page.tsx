@@ -45,10 +45,9 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
   const user = await getSessionUser();
-  const [counts, facets, rails, featured, list] = await Promise.all([
+  const [counts, facets, featured, list] = await Promise.all([
     kindCounts(),
     getFacets("live"),
-    getCategoryRails(10),
     getFeaturedLive(),
     listWallpapers({
       q,
@@ -74,6 +73,15 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
   const baseQuery = query.toString();
 
   const heroItem: WallpaperCardData | null = featured;
+  // The featured preview is already on screen in the hero. Do not show the same
+  // wallpaper a second time as the first card of the library grid.
+  const heroInList = Boolean(heroItem && list.items.some((item) => item.id === heroItem.id));
+  const gridList = heroItem && heroInList
+    ? { ...list, items: list.items.filter((item) => item.id !== heroItem.id), total: Math.max(0, list.total - 1) }
+    : list;
+  // Category rail art must not repeat the hero or anything in the first grid page.
+  const mapShownElsewhere = [...gridList.items.map((item) => item.id), ...(heroItem ? [heroItem.id] : [])];
+  const rails = await getCategoryRails(10, mapShownElsewhere);
 
   return (
     <div className="pb-10">
@@ -148,7 +156,7 @@ export default async function LiveWallpapersPage({ searchParams }: { searchParam
         </Suspense>
 
         <WallpaperGrid
-          initial={list}
+          initial={gridList}
           baseQuery={baseQuery}
           signedIn={Boolean(user)}
           emptyTitle="No live wallpapers match that view."

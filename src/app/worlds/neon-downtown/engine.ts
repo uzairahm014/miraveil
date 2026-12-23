@@ -1,0 +1,937 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { buildCity, CORRIDOR_X, STREET_HALF, type CityHandle, type Poi } from "./city";
+import { buildNeonEnvironment } from "./textures";
+import { CityAmbience } from "./audio";
+import {
+  QUALITY_INFO,
+  WORLD_CHARACTERS,
+  type CameraMode,
+  type QualityLevel,
+  type WorldEvent,
+  type WorldSave,
+  type WorldSettings,
+} from "./types";
+
+type VrmLike = {
+  scene: THREE.Group;
+  update(dt: number): void;
+  humanoid?: { getNormalizedBoneNode(name: string): THREE.Object3D | null };
+  expressionManager?: { setValue(name: string, weight: number): void };
+  lookAt?: { target?: THREE.Object3D | null };
+};
+
+type BoneSet = {
+  hips: THREE.Object3D | null;
+  spine: THREE.Object3D | null;
+  chest: THREE.Object3D | null;
+  neck: THREE.Object3D | null;
+  head: THREE.Object3D | null;
+  leftUpperArm: THREE.Object3D | null;
+  rightUpperArm: THREE.Object3D | null;
+  leftLowerArm: THREE.Object3D | null;
+  rightLowerArm: THREE.Object3D | null;
+  leftUpperLeg: THREE.Object3D | null;
+  rightUpperLeg: THREE.Object3D | null;
+  leftLowerLeg: THREE.Object3D | null;
+  rightLowerLeg: THREE.Object3D | null;
+  leftFoot: THREE.Object3D | null;
+  rightFoot: THREE.Object3D | null;
+};
+
+type Base = { x: number; y: number; z: number };
+type BoneBase = Partial<Record<keyof BoneSet, Base>>;
+
+const GRADE_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uTime: { value: 0 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uResolution; varying vec2 vUv;
+    void main(){
+      vec2 d = vUv - 0.5;
+      float r2 = dot(d, d);
+      vec3 col;
+      col.r = texture2D(tDiffuse, vUv + d * 0.0018).r;
+      col.g = texture2D(tDiffuse, vUv).g;
+      col.b = texture2D(tDiffuse, vUv - d * 0.0018).b;
+      col *= smoothstep(1.05, 0.28, r2 * 1.9);
+      float n = fract(sin(dot(vUv * uResolution + uTime, vec2(12.9898, 78.233))) * 43758.5453);
+      col += (n - 0.5) * 0.02;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+};
+
+function clamp(v: number, a: number, b: number) {
+  return Math.max(a, Math.min(b, v));
+}
+
+function lerpAngle(a: number, b: number, t: number) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+function damp(current: number, target: number, lambda: number, dt: number) {
+  return current + (target - current) * (1 - Math.exp(-lambda * dt));
+}
+
+export class WorldEngine {
+  private canvas: HTMLCanvasElement;
+  private emit: (event: WorldEvent) => void;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private grade: ShaderPass;
+  private clock = new THREE.Clock();
+  private city: CityHandle;
+  private env: THREE.Texture;
+  private ambience = new CityAmbience();
+  private disposed = false;
+  private raf = 0;
+  private started = false;
+  private paused = false;
+  private time = 0;
+  private playtime = 0;
+  private frames = 0;
+  private fpsTime = 0;
+  private fps = 60;
+  private hudTime = 0;
+  private photoCount = 0;
+
+  // settings + save
+  private settings: WorldSettings;
+  private characterId: string;
+  private collected: Set<number>;
+  private visited: Set<string>;
+
+  // player
+  private pos = new THREE.Vector3(0, 0, 10);
+  private groundY = 0;
+  private jumpY = 0;
+  private vy = 0;
+  private onGround = true;
+  private jumpRequested = false;
+  private facing = Math.PI;
+  private moveSpeed = 0;
+  private moveBlend = 0;
+  private walkPhase = 0;
+  private keys = new Set<string>();
+  private touchMove = { x: 0, y: 0 };
+  private touchSprint = false;
+
+  // camera
+  private camYaw = 0;
+  private camPitch = 0.2;
+  private camDist = 5.4;
+  private camPos = new THREE.Vector3(0, 2.9, 15.6);
+  private camMode: CameraMode = "third";
+  private cinematic = false;
+  private dragging = false;
+  private lastPointer = { x: 0, y: 0 };
+  private pointerId: number | null = null;
+
+  // avatar
+  private avatarRoot = new THREE.Group();
+  private vrm: VrmLike | null = null;
+  private bones: BoneSet | null = null;
+  private boneBase: BoneBase = {};
+  private loadToken = 0;
+  private blinkTimer = 2;
+  private blinkValue = 0;
+  private errorToastShown = false;
+
+  // proximity
+  private nearPoi: Poi | null = null;
+  private keyLight: THREE.PointLight;
+
+  private removeListeners: (() => void)[] = [];
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    save: WorldSave,
+    emit: (event: WorldEvent) => void,
+    onDisposeNeeded?: () => void,
+  ) {
+    this.canvas = canvas;
+    this.emit = emit;
+    this.settings = { ...save.settings };
+    this.characterId = save.characterId || "builtin:vivi";
+    this.collected = new Set(save.shards ?? []);
+    this.visited = new Set(save.visited ?? []);
+    this.camMode = this.settings.cameraMode;
+    this.camYaw = save.yaw ?? 0;
+    this.pos.set(clamp(save.x ?? 0, -CORRIDOR_X + 0.6, CORRIDOR_X - 0.6), 0, clamp(save.z ?? 10, -STREET_HALF + 6, STREET_HALF - 6));
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x05030d);
+    this.scene.fog = new THREE.FogExp2(0x0a0720, 0.0068);
+
+    const width = Math.max(1, canvas.clientWidth || window.innerWidth);
+    const height = Math.max(1, canvas.clientHeight || window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 700);
+    this.camera.position.copy(this.camPos);
+
+    this.env = buildNeonEnvironment(this.renderer);
+    this.scene.environment = this.env;
+
+    this.city = buildCity(this.scene, { shadows: this.settings.quality !== "low" });
+    this.city.shards.forEach((s) => this.city.setShardCollected(s.id, this.collected.has(s.id)));
+
+    this.avatarRoot.position.copy(this.pos);
+    this.avatarRoot.rotation.y = this.facing;
+    this.scene.add(this.avatarRoot);
+
+    // Soft key light that follows the camera so the avatar keeps its own colours
+    // against the dark street. It is not part of the bloom pass.
+    this.keyLight = new THREE.PointLight(0xd9e6ff, 16, 13, 1.8);
+    this.keyLight.position.set(0, 3.6, 14);
+    this.scene.add(this.keyLight);
+
+    // post-processing
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.54, 0.58, 0.84);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.grade = new ShaderPass(GRADE_SHADER);
+    this.composer.addPass(this.grade);
+
+    this.applyQuality(this.settings.quality, false);
+    this.resize();
+    this.bindEvents();
+    void onDisposeNeeded;
+
+    emit({ type: "loading", progress: 0.05, label: "Building Neon Downtown…" });
+    // Let the first frame paint before the avatar starts loading.
+    requestAnimationFrame(() => {
+      if (!this.disposed) void this.loadCharacter(this.characterId);
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* public controls                                                     */
+  /* ------------------------------------------------------------------ */
+
+  start() {
+    if (this.started || this.disposed) return;
+    this.started = true;
+    this.clock.start();
+    this.loop();
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    if (!paused) this.clock.getDelta();
+  }
+
+  setMove(x: number, y: number) {
+    this.touchMove.x = clamp(x, -1, 1);
+    this.touchMove.y = clamp(y, -1, 1);
+    if (this.cinematic && Math.hypot(x, y) > 0.2) this.setCinematic(false);
+  }
+
+  setSprint(on: boolean) {
+    this.touchSprint = on;
+  }
+
+  requestJump() {
+    this.jumpRequested = true;
+  }
+
+  requestInteract() {
+    if (this.nearPoi && !this.paused) this.emit({ type: "interact", poi: this.nearPoi });
+  }
+
+  setCameraMode(mode: CameraMode) {
+    this.camMode = mode;
+    this.settings.cameraMode = mode;
+    if (this.vrm) this.avatarRoot.visible = mode === "third";
+    this.emit({ type: "camera", mode });
+  }
+
+  toggleCameraMode() {
+    this.setCameraMode(this.camMode === "third" ? "first" : "third");
+  }
+
+  setCinematic(on: boolean) {
+    this.cinematic = on;
+    this.emit({ type: "toast", text: on ? "Cinematic camera on · press C or move to exit" : "Cinematic camera off" });
+  }
+
+  setQuality(quality: QualityLevel) {
+    this.settings.quality = quality;
+    this.applyQuality(quality, true);
+    this.resize();
+  }
+
+  setSettings(settings: WorldSettings) {
+    const prev = this.settings;
+    this.settings = { ...settings };
+    if (settings.cameraMode !== this.camMode) this.setCameraMode(settings.cameraMode);
+    if (settings.quality !== prev.quality) this.setQuality(settings.quality);
+    if (settings.soundOn !== prev.soundOn || settings.volume !== prev.volume) {
+      if (settings.soundOn) this.startAudio(settings.volume);
+      else this.stopAudio();
+    }
+    if (settings.reducedMotion && !prev.reducedMotion) this.camDist = Math.min(this.camDist, 5.4);
+  }
+
+  startAudio(volume: number) {
+    this.ambience.start();
+    this.ambience.setMuted(false);
+    this.ambience.setVolume(volume);
+  }
+
+  stopAudio() {
+    this.ambience.setMuted(true);
+  }
+
+  teleport(spot: "north" | "center" | "south" | "ramen") {
+    const points: Record<string, [number, number]> = {
+      north: [0, -58],
+      center: [0, 6],
+      south: [0, 58],
+      ramen: [8.4, 14],
+    };
+    const [x, z] = points[spot] ?? points.center;
+    this.pos.set(x, 0, z);
+    this.jumpY = 0;
+    this.vy = 0;
+    this.camPos.set(x, 3.2, z + this.camDist);
+    this.emit({ type: "toast", text: spot === "ramen" ? "Arrived at Midnight Ramen" : "Loop Line arrived: station stop" });
+  }
+
+  markVisited(id: string) {
+    this.visited.add(id);
+  }
+
+  addDrink() {
+    // Drinks live in the React save; nothing to simulate here.
+  }
+
+  getVisited(): string[] {
+    return [...this.visited];
+  }
+
+  getShards(): number[] {
+    return [...this.collected];
+  }
+
+  getPois(): Poi[] {
+    return this.city.pois;
+  }
+
+  getShardPositions(): { id: number; x: number; z: number }[] {
+    return this.city.shards.map((s) => ({ id: s.id, x: s.x, z: s.z }));
+  }
+
+  getSnapshot(): Partial<WorldSave> {
+    return {
+      characterId: this.characterId,
+      x: Number(this.pos.x.toFixed(2)),
+      z: Number(this.pos.z.toFixed(2)),
+      yaw: Number(this.camYaw.toFixed(3)),
+      shards: [...this.collected],
+      visited: [...this.visited],
+      playtimeSec: Math.round(this.playtime),
+      photoCount: this.photoCount,
+      settings: { ...this.settings },
+    };
+  }
+
+  capturePhoto(): string | null {
+    if (this.disposed) return null;
+    try {
+      this.composer.render();
+      this.photoCount += 1;
+      return this.renderer.domElement.toDataURL("image/jpeg", 0.92);
+    } catch {
+      return null;
+    }
+  }
+
+  async setCharacter(id: string) {
+    if (!WORLD_CHARACTERS.some((c) => c.id === id)) return;
+    this.characterId = id;
+    await this.loadCharacter(id);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    for (const off of this.removeListeners) off();
+    this.removeListeners = [];
+    this.ambience.dispose();
+    this.disposeAvatar();
+    this.city.dispose();
+    this.composer.dispose();
+    this.env.dispose();
+    this.renderer.dispose();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* quality + resize                                                    */
+  /* ------------------------------------------------------------------ */
+
+  private applyQuality(quality: QualityLevel, notify: boolean) {
+    const q = QUALITY_INFO[quality] ?? QUALITY_INFO.high;
+    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+    this.renderer.setPixelRatio(pr);
+    this.bloom.enabled = q.bloom;
+    this.bloom.strength = q.bloomStrength;
+    this.city.setRainCount(q.rain);
+    const moon = this.scene.children.find((o) => (o as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight | undefined;
+    if (moon) moon.castShadow = q.shadows;
+    if (notify) this.emit({ type: "toast", text: `Graphics: ${q.label} — ${q.note}` });
+  }
+
+  private resize() {
+    const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
+    this.bloom.setSize(w, h);
+    (this.grade.uniforms.uResolution.value as THREE.Vector2).set(w, h);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* events                                                              */
+  /* ------------------------------------------------------------------ */
+
+  private bindEvents() {
+    const on = <E extends Event>(target: EventTarget, name: string, fn: (ev: E) => void, options?: AddEventListenerOptions) => {
+      const listener = fn as EventListener;
+      target.addEventListener(name, listener, options);
+      this.removeListeners.push(() => target.removeEventListener(name, listener, options));
+    };
+
+    on<Event>(window, "resize", () => this.resize());
+
+    const isTyping = (ev: Event) => {
+      const t = ev.target as HTMLElement | null;
+      const tag = t?.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(t?.isContentEditable);
+    };
+
+    on<KeyboardEvent>(window, "keydown", (ev) => {
+      if (isTyping(ev)) return;
+      const key = ev.key.toLowerCase();
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", " "].includes(key)) {
+        if (this.cinematic && key !== "shift") this.setCinematic(false);
+        if (this.paused && this.isOverlayOpen()) return;
+      }
+      this.keys.add(key);
+      if (key === " " || key === "spacebar") {
+        ev.preventDefault();
+        if (!this.paused) this.jumpRequested = true;
+      }
+      if (key === "e" || key === "enter") {
+        if (!this.paused && this.nearPoi) this.emit({ type: "interact", poi: this.nearPoi });
+      }
+      if (key === "c") this.toggleCameraMode();
+    });
+    on<KeyboardEvent>(window, "keyup", (ev) => {
+      this.keys.delete(ev.key.toLowerCase());
+    });
+    on<Event>(window, "blur", () => this.keys.clear());
+
+    on<PointerEvent>(this.canvas, "pointerdown", (ev) => {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      this.dragging = true;
+      this.pointerId = ev.pointerId;
+      this.lastPointer = { x: ev.clientX, y: ev.clientY };
+      try {
+        this.canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        /* ignore */
+      }
+    });
+    on<PointerEvent>(this.canvas, "pointermove", (ev) => {
+      if (!this.dragging || ev.pointerId !== this.pointerId) return;
+      const dx = ev.clientX - this.lastPointer.x;
+      const dy = ev.clientY - this.lastPointer.y;
+      this.lastPointer = { x: ev.clientX, y: ev.clientY };
+      this.camYaw -= dx * 0.0042;
+      this.camPitch = clamp(this.camPitch + dy * 0.0032, -0.1, 0.95);
+    });
+    const endDrag = (ev: PointerEvent) => {
+      if (ev.pointerId === this.pointerId) {
+        this.dragging = false;
+        this.pointerId = null;
+      }
+    };
+    on<PointerEvent>(this.canvas, "pointerup", endDrag);
+    on<PointerEvent>(this.canvas, "pointercancel", endDrag);
+    on<WheelEvent>(this.canvas, "wheel", (ev) => {
+      ev.preventDefault();
+      this.camDist = clamp(this.camDist + ev.deltaY * 0.0025, 3.1, 10);
+    }, { passive: false });
+    on<MouseEvent>(this.canvas, "contextmenu", (ev) => ev.preventDefault());
+  }
+
+  private isOverlayOpen() {
+    return Boolean(document.querySelector('[data-worlds-overlay="open"]'));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* avatar                                                              */
+  /* ------------------------------------------------------------------ */
+
+  private disposeAvatar() {
+    if (!this.vrm) return;
+    this.avatarRoot.remove(this.vrm.scene);
+    this.vrm.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry?.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((m) => {
+          const mat = m as THREE.MeshStandardMaterial;
+          mat.map?.dispose();
+          mat.dispose();
+        });
+      }
+    });
+    this.vrm = null;
+    this.bones = null;
+    this.boneBase = {};
+  }
+
+  private async loadCharacter(id: string) {
+    const token = ++this.loadToken;
+    const option = WORLD_CHARACTERS.find((c) => c.id === id) ?? WORLD_CHARACTERS[0];
+    this.emit({ type: "loading", progress: 0.18, label: `Loading ${option.name}…` });
+    try {
+      const loader = new GLTFLoader();
+      loader.register((parser) => new VRMLoaderPlugin(parser));
+      const gltf = await loader.loadAsync(option.file, (ev) => {
+        if (token !== this.loadToken) return;
+        if (ev.total > 0) {
+          const pct = Math.min(1, ev.loaded / ev.total);
+          this.emit({ type: "loading", progress: 0.18 + pct * 0.72, label: `Streaming ${option.name} · ${Math.round(pct * 100)}%` });
+        }
+      });
+      if (this.disposed || token !== this.loadToken) return;
+      const vrm = gltf.userData.vrm as VrmLike | undefined;
+      if (!vrm) throw new Error("This file is not a VRM avatar.");
+      const utils = VRMUtils as unknown as {
+        removeUnnecessaryVertices?: (o: THREE.Object3D) => void;
+        removeUnnecessaryJoints?: (o: THREE.Object3D) => void;
+        combineSkeletons?: (o: THREE.Object3D) => void;
+      };
+      try {
+        utils.removeUnnecessaryVertices?.(gltf.scene);
+        utils.removeUnnecessaryJoints?.(gltf.scene);
+        utils.combineSkeletons?.(gltf.scene);
+      } catch {
+        /* optional cleanup */
+      }
+      vrm.scene.rotation.y = 0;
+      VRMUtils.rotateVRM0(vrm as never);
+      vrm.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(vrm.scene);
+      const size = box.getSize(new THREE.Vector3());
+      if (size.y > 0.01) {
+        vrm.scene.scale.setScalar(1.66 / size.y);
+        vrm.scene.updateMatrixWorld(true);
+      }
+      const framed = new THREE.Box3().setFromObject(vrm.scene);
+      const centre = framed.getCenter(new THREE.Vector3());
+      vrm.scene.position.x -= centre.x;
+      vrm.scene.position.z -= centre.z;
+      vrm.scene.position.y -= framed.min.y;
+      vrm.scene.traverse((obj) => {
+        obj.frustumCulled = false;
+        if (obj instanceof THREE.SkinnedMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = false;
+        }
+      });
+      vrm.update(0);
+
+      this.disposeAvatar();
+      this.vrm = vrm;
+      this.characterId = option.id;
+      this.avatarRoot.add(vrm.scene);
+      this.avatarRoot.visible = this.camMode === "third";
+      this.captureBones();
+      this.emit({ type: "loading", progress: 1, label: "Ready" });
+      this.emit({ type: "ready" });
+    } catch (error) {
+      if (this.disposed || token !== this.loadToken) return;
+      if (option.id !== "builtin:cateye") {
+        // The small stylised avatar is a light fallback if a large file fails.
+        this.emit({ type: "toast", text: "That avatar could not load. Trying the light fallback…" });
+        await this.loadCharacter("builtin:cateye");
+        return;
+      }
+      const message = error instanceof Error ? error.message : "Avatar failed to load";
+      this.emit({ type: "error", message: `Avatar: ${message}` });
+      this.emit({ type: "loading", progress: 1, label: "Ready (no avatar)" });
+      this.emit({ type: "ready" });
+    }
+  }
+
+  private captureBones() {
+    const vrm = this.vrm;
+    if (!vrm?.humanoid) return;
+    const get = (name: string) => vrm.humanoid?.getNormalizedBoneNode(name) ?? null;
+    const bones: BoneSet = {
+      hips: get("hips"),
+      spine: get("spine"),
+      chest: get("chest"),
+      neck: get("neck"),
+      head: get("head"),
+      leftUpperArm: get("leftUpperArm"),
+      rightUpperArm: get("rightUpperArm"),
+      leftLowerArm: get("leftLowerArm"),
+      rightLowerArm: get("rightLowerArm"),
+      leftUpperLeg: get("leftUpperLeg"),
+      rightUpperLeg: get("rightUpperLeg"),
+      leftLowerLeg: get("leftLowerLeg"),
+      rightLowerLeg: get("rightLowerLeg"),
+      leftFoot: get("leftFoot"),
+      rightFoot: get("rightFoot"),
+    };
+    const base: BoneBase = {};
+    (Object.keys(bones) as (keyof BoneSet)[]).forEach((key) => {
+      const node = bones[key];
+      if (node) base[key] = { x: node.rotation.x, y: node.rotation.y, z: node.rotation.z };
+    });
+    // Lower the arms out of the T-pose, using the same measured approach as
+    // the companion room so it works for any VRM bone roll.
+    const lowerArm = (armKey: "leftUpperArm" | "rightUpperArm", lowerKey: "leftLowerArm" | "rightLowerArm") => {
+      const arm = bones[armKey];
+      const lower = bones[lowerKey];
+      const b = base[armKey];
+      if (!arm || !lower || !b) return;
+      const upperWorld = new THREE.Vector3();
+      const lowerWorld = new THREE.Vector3();
+      arm.getWorldPosition(upperWorld);
+      lower.getWorldPosition(lowerWorld);
+      if (upperWorld.y - lowerWorld.y > 0.08) return;
+      arm.rotation.z = b.z + 0.3;
+      arm.updateWorldMatrix(true, true);
+      lower.getWorldPosition(lowerWorld);
+      const plusDrop = upperWorld.y - lowerWorld.y;
+      arm.rotation.z = b.z - 0.3;
+      arm.updateWorldMatrix(true, true);
+      lower.getWorldPosition(lowerWorld);
+      const minusDrop = upperWorld.y - lowerWorld.y;
+      const sign = plusDrop > minusDrop ? 1 : -1;
+      arm.rotation.z = b.z + sign * 1.12;
+      b.z = arm.rotation.z;
+      arm.updateWorldMatrix(true, true);
+    };
+    lowerArm("leftUpperArm", "leftLowerArm");
+    lowerArm("rightUpperArm", "rightLowerArm");
+    this.bones = bones;
+    this.boneBase = base;
+  }
+
+  private animateAvatar(dt: number) {
+    const vrm = this.vrm;
+    const bones = this.bones;
+    if (!vrm || !bones) return;
+    const base = this.boneBase;
+    const set = (key: keyof BoneSet, dx = 0, dy = 0, dz = 0) => {
+      const node = bones[key];
+      const b = base[key];
+      if (!node || !b) return;
+      node.rotation.set(b.x + dx, b.y + dy, b.z + dz);
+    };
+    const move = clamp(this.moveSpeed / 6, 0, 1);
+    const blend = this.moveBlend;
+    const t = this.time;
+    const air = !this.onGround;
+    const phase = this.walkPhase;
+    const stride = Math.sin(phase);
+    const stride2 = Math.sin(phase + Math.PI);
+    const runK = this.moveSpeed > 4.2 ? 1.15 : 0.85;
+
+    // legs
+    const legSwing = (air ? 0.32 : stride * 0.62 * runK) * blend;
+    set("leftUpperLeg", air ? -0.42 : legSwing);
+    set("rightUpperLeg", air ? -0.16 : -legSwing);
+    set("leftLowerLeg", air ? 0.85 : Math.max(0, -Math.sin(phase - 0.5)) * 0.95 * runK * blend);
+    set("rightLowerLeg", air ? 0.5 : Math.max(0, -Math.sin(phase + Math.PI - 0.5)) * 0.95 * runK * blend);
+    set("leftFoot", air ? 0.2 : Math.max(0, stride) * 0.25 * blend);
+    set("rightFoot", air ? 0.2 : Math.max(0, stride2) * 0.25 * blend);
+
+    // arms swing opposite to the legs
+    const armSwing = (air ? 0.3 : stride2 * 0.42 * runK) * blend;
+    set("leftUpperArm", armSwing - 0.06 * blend, 0, Math.sin(t * 1.6) * 0.02);
+    set("rightUpperArm", -armSwing - 0.06 * blend, 0, -Math.sin(t * 1.6) * 0.02);
+    set("leftLowerArm", -0.22 - Math.max(0, stride2) * 0.35 * blend - (air ? 0.5 : 0));
+    set("rightLowerArm", -0.22 - Math.max(0, stride) * 0.35 * blend - (air ? 0.5 : 0));
+
+    // torso, head and idle breathing
+    const breathe = Math.sin(t * 1.5) * 0.012;
+    set("hips", 0.03 + blend * 0.09, Math.sin(phase) * 0.06 * blend, 0);
+    set("spine", 0.02 + breathe, Math.sin(phase) * -0.05 * blend, 0);
+    set("chest", breathe * 0.8, Math.sin(phase) * 0.04 * blend, 0);
+    set("neck", 0.01, Math.sin(t * 0.5) * 0.06 * (1 - move * 0.5), 0);
+    set("head", air ? -0.08 : -0.02, Math.sin(t * 0.42) * 0.12 * (1 - move * 0.6), 0);
+
+    // hips bounce while walking
+    if (bones.hips && base.hips) {
+      const bounce = air ? 0 : Math.abs(Math.sin(phase)) * 0.035 * blend;
+      bones.hips.position.y = (bones.hips.userData.restY ??= bones.hips.position.y) + bounce;
+    }
+
+    // blinking + soft eye motion
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.blinkValue = 1;
+      this.blinkTimer = 2.4 + Math.random() * 3.2;
+    }
+    this.blinkValue = Math.max(0, this.blinkValue - dt * 7);
+    try {
+      vrm.expressionManager?.setValue("blink", this.blinkValue > 0.45 ? 1 : 0);
+    } catch {
+      /* model has no blink expression */
+    }
+    vrm.update(dt);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* update loop                                                         */
+  /* ------------------------------------------------------------------ */
+
+  private updatePlayer(dt: number) {
+    const kb = this.keys;
+    const kx = (kb.has("d") || kb.has("arrowright") ? 1 : 0) - (kb.has("a") || kb.has("arrowleft") ? 1 : 0);
+    const kz = (kb.has("w") || kb.has("arrowup") ? 1 : 0) - (kb.has("s") || kb.has("arrowdown") ? 1 : 0);
+    let ix = clamp(kx + this.touchMove.x, -1, 1);
+    let iz = clamp(kz + this.touchMove.y, -1, 1);
+    const mag = Math.hypot(ix, iz);
+    if (mag > 1) {
+      ix /= mag;
+      iz /= mag;
+    }
+    const sprint = kb.has("shift") || this.touchSprint;
+    const active = !this.paused && !this.cinematic;
+    const fwdX = -Math.sin(this.camYaw);
+    const fwdZ = -Math.cos(this.camYaw);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    let dirX = fwdX * iz + rightX * ix;
+    let dirZ = fwdZ * iz + rightZ * ix;
+    const dirLen = Math.hypot(dirX, dirZ);
+    const moving = active && dirLen > 0.05;
+    if (moving) {
+      dirX /= dirLen;
+      dirZ /= dirLen;
+    }
+    const targetSpeed = moving ? (sprint ? 6.2 : 3.4) : 0;
+    this.moveSpeed = damp(this.moveSpeed, targetSpeed, moving ? 9 : 12, dt);
+    if (this.moveSpeed < 0.03) this.moveSpeed = 0;
+    this.moveBlend = damp(this.moveBlend, moving ? 1 : 0, 9, dt);
+    this.walkPhase += this.moveSpeed * dt * 1.85;
+    this.playtime += dt;
+
+    if (moving) {
+      const targetFacing = Math.atan2(dirX, dirZ);
+      this.facing = lerpAngle(this.facing, targetFacing, 1 - Math.exp(-12 * dt));
+      this.pos.x += dirX * this.moveSpeed * dt;
+      this.pos.z += dirZ * this.moveSpeed * dt;
+    }
+
+    // jump + gravity
+    if (this.jumpRequested) {
+      this.jumpRequested = false;
+      if (this.onGround && active) {
+        this.vy = 6.4;
+        this.onGround = false;
+      }
+    }
+    if (!this.onGround) {
+      this.jumpY += this.vy * dt;
+      this.vy -= 18.5 * dt;
+      if (this.jumpY <= 0) {
+        this.jumpY = 0;
+        this.vy = 0;
+        this.onGround = true;
+      }
+    }
+
+    // bounds + prop collisions (circle vs AABB)
+    const r = 0.42;
+    this.pos.x = clamp(this.pos.x, -CORRIDOR_X, CORRIDOR_X);
+    this.pos.z = clamp(this.pos.z, -STREET_HALF + 6, STREET_HALF - 6);
+    for (const c of this.city.colliders) {
+      const nx = clamp(this.pos.x, c.minX, c.maxX);
+      const nz = clamp(this.pos.z, c.minZ, c.maxZ);
+      const dx = this.pos.x - nx;
+      const dz = this.pos.z - nz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r) {
+        if (d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          this.pos.x = nx + (dx / d) * r;
+          this.pos.z = nz + (dz / d) * r;
+        } else {
+          // inside the box: push out through the nearest face
+          const left = Math.abs(this.pos.x - c.minX);
+          const right = Math.abs(c.maxX - this.pos.x);
+          const near = Math.abs(this.pos.z - c.minZ);
+          const far = Math.abs(c.maxZ - this.pos.z);
+          const m = Math.min(left, right, near, far);
+          if (m === left) this.pos.x = c.minX - r;
+          else if (m === right) this.pos.x = c.maxX + r;
+          else if (m === near) this.pos.z = c.minZ - r;
+          else this.pos.z = c.maxZ + r;
+        }
+      }
+    }
+
+    const targetGround = Math.abs(this.pos.x) > 7.05 ? 0.26 : 0;
+    this.groundY = damp(this.groundY, targetGround, 12, dt);
+
+    // POI proximity
+    if (!this.paused) {
+      let closest: Poi | null = null;
+      let best = Infinity;
+      for (const poi of this.city.pois) {
+        const d = Math.hypot(this.pos.x - poi.x, this.pos.z - poi.z);
+        if (d < poi.radius - 0.2 && d < best) {
+          best = d;
+          closest = poi;
+        }
+      }
+      if (closest?.id !== this.nearPoi?.id) {
+        this.nearPoi = closest;
+        this.emit({ type: "poi", poi: closest });
+      }
+      // collect neon shards
+      for (const shard of this.city.shards) {
+        if (this.collected.has(shard.id)) continue;
+        if (Math.hypot(this.pos.x - shard.x, this.pos.z - shard.z) < 1.55) {
+          this.collected.add(shard.id);
+          this.city.setShardCollected(shard.id, true);
+          this.emit({ type: "shard", id: shard.id, count: this.collected.size });
+        }
+      }
+    }
+
+    this.avatarRoot.position.set(this.pos.x, this.groundY + this.jumpY, this.pos.z);
+    this.avatarRoot.rotation.y = this.facing;
+    this.animateAvatar(dt);
+  }
+
+  private updateCamera(dt: number) {
+    if (this.cinematic) {
+      const a = this.time * 0.06;
+      const desired = new THREE.Vector3(Math.sin(a) * 2.4, 15.5, 42);
+      this.camPos.lerp(desired, 1 - Math.exp(-2.5 * dt));
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(0, 8.5, -44);
+      this.keyLight.position.set(0, 13, 34);
+      return;
+    }
+    const headY = this.groundY + this.jumpY;
+    if (this.camMode === "first") {
+      const fx = -Math.sin(this.camYaw);
+      const fz = -Math.cos(this.camYaw);
+      const eye = new THREE.Vector3(this.pos.x + fx * 0.1, headY + 1.52, this.pos.z + fz * 0.1);
+      this.camPos.lerp(eye, 1 - Math.exp(-24 * dt));
+      this.camera.position.copy(this.camPos);
+      const lookY = headY + 1.5 - (this.camPitch - 0.2) * 5.2;
+      this.camera.lookAt(this.pos.x + fx * 6, lookY, this.pos.z + fz * 6);
+      this.keyLight.position.set(this.camPos.x + 0.8, headY + 2.3, this.camPos.z + 0.8);
+      return;
+    }
+    const target = new THREE.Vector3(this.pos.x, headY + 1.32, this.pos.z);
+    const cp = Math.cos(this.camPitch);
+    const sp = Math.sin(this.camPitch);
+    const desired = new THREE.Vector3(
+      target.x + Math.sin(this.camYaw) * cp * this.camDist,
+      target.y + 0.55 + sp * this.camDist,
+      target.z + Math.cos(this.camYaw) * cp * this.camDist,
+    );
+    desired.x = clamp(desired.x, -CORRIDOR_X + 0.2, CORRIDOR_X - 0.2);
+    desired.z = clamp(desired.z, -STREET_HALF + 2, STREET_HALF + 8);
+    desired.y = Math.max(desired.y, 0.75);
+    const k = 1 - Math.exp(-11 * dt);
+    this.camPos.lerp(desired, k);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(target.x, target.y + 0.12, target.z);
+    this.keyLight.position.set(this.camPos.x * 0.72 + this.pos.x * 0.28, headY + 3.6, this.camPos.z * 0.72 + this.pos.z * 0.28 + 0.9);
+  }
+
+  private loop = () => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const dtRaw = this.clock.getDelta();
+    const dt = Math.min(0.05, Math.max(0.0001, dtRaw));
+    this.time += dt;
+
+    if (this.started) {
+      this.updatePlayer(dt);
+      this.updateCamera(dt);
+      this.city.update(this.time, dt, this.camera.position);
+      this.grade.uniforms.uTime.value = this.time;
+      this.composer.render();
+
+      this.frames += 1;
+      this.fpsTime += Math.min(1, dtRaw);
+      if (this.fpsTime >= 0.5) {
+        this.fps = Math.round(this.frames / this.fpsTime);
+        this.frames = 0;
+        this.fpsTime = 0;
+      }
+      this.hudTime += dt;
+      if (this.hudTime >= 0.2) {
+        this.hudTime = 0;
+        this.emit({
+          type: "hud",
+          hud: {
+            fps: this.fps,
+            x: this.pos.x,
+            z: this.pos.z,
+            facing: this.facing,
+            speed: this.moveSpeed,
+            shardCount: this.collected.size,
+            nearPoiId: this.nearPoi?.id ?? null,
+            cinematic: this.cinematic,
+          },
+        });
+        if (!this.errorToastShown && this.fps < 18 && this.time > 6 && this.settings.quality === "ultra") {
+          this.errorToastShown = true;
+          this.emit({ type: "toast", text: "Low frame rate detected — try Medium quality in settings." });
+        }
+      }
+    } else {
+      // Still paint one frame during construction so the canvas is never blank.
+      this.composer.render();
+    }
+  };
+}

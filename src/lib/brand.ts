@@ -28,6 +28,7 @@ export const NAV_GROUPS = [
       { href: "/manga", label: "Manga", icon: "BookOpen" },
       { href: "/wallpapers", label: "Wallpapers", icon: "Image" },
       { href: "/wallpapers/live", label: "Live Wallpapers", icon: "Waves" },
+      { href: "/worlds", label: "Miraveil Worlds", icon: "Globe2" },
     ],
   },
   {

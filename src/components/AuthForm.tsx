@@ -294,6 +294,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
           <div className="auth-visual-top">
             <span className="auth-visual-pill"><Star size={12} /> Built for night owls</span>
+            <span className="auth-visual-live"><i /> Live now</span>
           </div>
 
           <div className="auth-visual-copy">
@@ -309,7 +310,14 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <span><Play size={12} /> Anime + manga</span>
               <span><Clapperboard size={12} /> Editor</span>
               <span><Sparkles size={12} /> AI studio</span>
+              <span><Star size={12} /> Miraveil Worlds</span>
             </div>
+          </div>
+
+          <div className="auth-visual-stats" aria-hidden="true">
+            <div><strong>4K</strong><span>live upscale</span></div>
+            <div><strong>3D</strong><span>neon city</span></div>
+            <div><strong>24/7</strong><span>AI companion</span></div>
           </div>
 
           <div className="auth-visual-quote">
