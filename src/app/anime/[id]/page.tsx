@@ -385,8 +385,7 @@ export default async function AnimeDetailPage({ params }: { params: Promise<{ id
             <div className="mt-3 border-t border-white/[0.07] pt-3">
               <p className="eyebrow">Downloads</p>
               <p className="mt-1.5 text-[0.7rem] leading-relaxed text-[#8b8b9e]">
-                Episode downloads are not offered: Miraveil does not redistribute anime. Providers such as Crunchyroll offer
-                offline viewing inside their own apps where their licence allows it.
+                Open the player and use the Download episode button to save a .ts file when a muxed stream is available. If no download source is ready, try another episode, SUB/DUB or server.
               </p>
               <Link href="/downloads" className="mt-2 inline-flex text-[0.68rem] text-[color:var(--t-accent-2)] hover:underline">
                 What you can download

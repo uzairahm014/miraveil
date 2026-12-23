@@ -22,13 +22,10 @@ import AnimeEpisodes from "./AnimeEpisodes";
 const MangaTab = lazy(() => import("./MangaTab"));
 import WatchParty from "./WatchParty";
 import { downloadValidatedFile } from "./mediaProvider";
-import {
-  fetchAnivexaCatalog,
-  providersFor,
-  resolveAnivexaEpisode,
-  resetDeadSources,
-} from "./anivexa";
-import { safeIframeProps, streamSafetySummary } from "./streamSafety";
+import { downloadEpisode } from "./downloadEpisode";
+import { STREAM_SANDBOX, safeIframeProps, streamSafetySummary } from "./streamSafety";
+import NativePlayer from "./NativePlayer";
+import BatchDownloadPanel from "./BatchDownloadPanel";
 import { LazyMount } from "./virtualGrid";
 import { emitMediaActivity } from "./platformState";
 
@@ -1256,48 +1253,33 @@ function isAllowedAnixoUrl(url) {
 
 const STREAM_SERVERS = [
   {
-    key: "vault-1",
-    label: "VAULT 1",
+    key: "anipm",
+    label: "ANI.PM",
+    build: ({ id, ep, dub }) => `https://ani.pm/embed/ani/${id}/${ep}/${dub ? "dub" : "sub"}`,
+  },
+  {
+    key: "playapi",
+    label: "PLAYAPI",
+    build: ({ id, ep, dub }) =>
+      `https://anime.playapi.cyou/embed?id=${id}&ep=${ep}&server=flixcloud&audio=${dub ? "dub" : "sub"}`,
+  },
+  {
+    key: "aniembed",
+    label: "ANIEMBED",
+    build: ({ id, ep, dub }) => `https://aniembed.se/e/${id}/${ep}?lang=${dub ? "dub" : "sub"}`,
+  },
+  {
+    key: "vidnest",
+    label: "VIDNEST",
     build: ({ id, ep, dub }) => `https://vidnest.fun/anime/${id}/${ep}/${dub ? "dub" : "sub"}`,
   },
-  {
-    key: "vault-2",
-    label: "VAULT 2",
-    build: ({ id, ep, dub, startAt }) =>
-      `https://vidsrc.cc/v2/embed/anime/ani${id}/${ep}/${dub ? "dub" : "sub"}?autoPlay=true` +
-      (startAt > 10 ? `&startAt=${Math.floor(startAt)}` : ""),
-  },
-  {
-    key: "vault-3",
-    label: "VAULT 3",
-    build: ({ id, ep, dub }) =>
-      `https://vidlink.pro/anime/${id}/${ep}/${dub ? "dub" : "sub"}?fallback=true`,
-  },
-  {
-    key: "vault-4",
-    label: "VAULT 4",
-    build: ({ id, ep, dub, startAt }) =>
-      `https://tryembed.us.cc/embed/anime/${id}/${ep}/${dub ? "dub" : "sub"}?autoplay=true&autoSkip=true` +
-      (startAt > 10 ? `&startAt=${Math.floor(startAt)}` : ""),
-  },
-  /* Additional provider — resolved asynchronously through the Anivexa API.
-     Its embed URL comes from the API response, not from a static template. */
-  {
-    key: "anivexa",
-    label: "ANIVEXA",
-    anivexa: true,
-    build: () => "",
-  },
 ];
-
-const ANIVEXA_SERVER_INDEX = STREAM_SERVERS.findIndex((s) => s.anivexa);
 
 function buildStreamUrl(serverIdx, id, ep, dub, startAt) {
   if (serverIdx === ANIXO_SERVER_INDEX) {
     return ANIXO_SERVER.build({ id, ep: ep || 1, dub: !!dub, startAt: startAt || 0 });
   }
   const s = STREAM_SERVERS[serverIdx] || STREAM_SERVERS[0];
-  if (s.anivexa) return "";
   return s.build({ id, ep: ep || 1, dub: !!dub, startAt: startAt || 0 });
 }
 
@@ -1341,7 +1323,16 @@ const alSearch = (q, page = 1) =>
     `query($q:String,$p:Int){Page(page:$p,perPage:36){pageInfo{currentPage lastPage hasNextPage total} media(search:$q,type:ANIME,sort:SEARCH_MATCH){${AL_F}}}}`,
     { q, p: page },
   );
-const alById = (id) => alFetch(`query($id:Int){Media(id:$id,type:ANIME){${AL_F}}}`, { id });
+const alById = async (id) => {
+  try {
+    const r = await fetch(`/api/stream/anime?id=${encodeURIComponent(id)}`);
+    if (r.ok) {
+      const j = await r.json();
+      if (j?.ok && j.media) return { Media: j.media };
+    }
+  } catch {}
+  return alFetch(`query($id:Int){Media(id:$id,type:ANIME){${AL_F}}}`, { id });
+};
 
 /* ── Season chain ───────────────────────────────────────────────────── */
 async function buildSeasonChain(rootAnime) {
@@ -1474,7 +1465,7 @@ function StreamCard({ anime, onWatch, histEntry }) {
         transition: "border-color .2s,transform .15s",
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = "rgba(229,83,75,.5)";
+        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--theme-accent) 50%, transparent)";
         e.currentTarget.style.transform = "translateY(-2px)";
       }}
       onMouseLeave={(e) => {
@@ -1514,8 +1505,8 @@ function StreamCard({ anime, onWatch, histEntry }) {
               borderRadius: 4,
               padding: "2px 6px",
               fontSize: 11,
-              fontFamily: "JetBrains Mono,monospace",
-              color: score >= 80 ? "#e5534b" : score >= 65 ? "#f59e0b" : "#9ca3af",
+              fontFamily: "var(--font-display), monospace",
+              color: score >= 80 ? "var(--theme-accent)" : score >= 65 ? "#f59e0b" : "#9ca3af",
               fontWeight: 700,
             }}
           >
@@ -1536,7 +1527,7 @@ function StreamCard({ anime, onWatch, histEntry }) {
             <div
               style={{
                 height: "100%",
-                background: "#e5534b",
+                background: "var(--theme-accent)",
                 width: `${Math.min(100, (histEntry.ep / histEntry.totalEps) * 100)}%`,
               }}
             />
@@ -1558,7 +1549,7 @@ function StreamCard({ anime, onWatch, histEntry }) {
         >
           <div
             style={{
-              background: "rgba(229,83,75,.9)",
+              background: "color-mix(in srgb, var(--theme-accent) 90%, transparent)",
               borderRadius: "50%",
               width: 44,
               height: 44,
@@ -1574,7 +1565,7 @@ function StreamCard({ anime, onWatch, histEntry }) {
       <div style={{ padding: "8px 10px 10px" }}>
         <p
           style={{
-            fontFamily: "Archivo Black,sans-serif",
+            fontFamily: "var(--font-display), sans-serif",
             fontSize: 12,
             color: "#e8e6e3",
             lineHeight: 1.3,
@@ -1589,7 +1580,7 @@ function StreamCard({ anime, onWatch, histEntry }) {
         </p>
         <p
           style={{
-            fontFamily: "JetBrains Mono,monospace",
+            fontFamily: "var(--font-display), monospace",
             fontSize: 10,
             color: "#6b7280",
             margin: "4px 0 0",
@@ -1605,6 +1596,26 @@ function StreamCard({ anime, onWatch, histEntry }) {
 }
 
 /* ── StreamWatchView ─────────────────────────────────────────────────── */
+/* ── Watch preferences ─────────────────────────────────────────────── */
+const WATCH_PREFS_KEY = "mv:watch:prefs";
+function readWatchPrefs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WATCH_PREFS_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeWatchPrefs(patch) {
+  try {
+    localStorage.setItem(WATCH_PREFS_KEY, JSON.stringify({ ...readWatchPrefs(), ...patch }));
+  } catch {}
+}
+function clockText(seconds) {
+  const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+}
+
 function StreamWatchView({
   anime,
   onBack,
@@ -1616,7 +1627,24 @@ function StreamWatchView({
   const [segLoading, setSegLoading] = useState(true);
   const [globalEp, setGlobalEp] = useState(initEp || 1);
   const [isDub, setIsDub] = useState(false);
-  const [progressSec, setProgressSec] = useState(initSec || 0);
+  const initialResumeRef = useRef(null);
+  if (initialResumeRef.current === null) {
+    let start = 0;
+    if (initSec > 0) start = initSec;
+    else {
+      const h = swHistGet()[anime.id];
+      if (h && h.ep === (initEp || 1) && h.progressSec > 10) start = h.progressSec;
+    }
+    initialResumeRef.current = start;
+  }
+  const [resumeSec, setResumeSec] = useState(initialResumeRef.current);
+  const [playerNonce, setPlayerNonce] = useState(0);
+  const [progressSec, setProgressSec] = useState(() => initSec || initialResumeRef.current || 0);
+  const [autoNext, setAutoNext] = useState(() => readWatchPrefs().autoNext !== false);
+  const [endedOpen, setEndedOpen] = useState(false);
+  const [nextIn, setNextIn] = useState(0);
+  const endedRef = useRef(false);
+  const markEndedRef = useRef(() => {});
   const [epPage, setEpPage] = useState(0);
   // Start with the current working AniXo embed. VAULT 1–4 and Anivexa remain
   // available as manual alternatives, but AniXo is not duplicated in that row.
@@ -1629,36 +1657,43 @@ function StreamWatchView({
     providers: new Set(),
   });
   const wrapRef = useRef(null);
+  const nextCardRef = useRef(null);
+  // True from the moment an episode ends until the viewer switches or restarts
+  // it. Blocks the pagehide/visibility persister from overwriting the saved
+  // next-episode pointer with the finished episode at 100%.
+  const finishedRef = useRef(false);
   const iframeReadyRef = useRef(false);
   const iframeResetRef = useRef(false);
+  const autoProgressRef = useRef(false);
   const anixoFrameRef = useRef(null);
-  const [anixoSettingsOpen, setAnixoSettingsOpen] = useState(false);
-  const [anixoSpeed, setAnixoSpeed] = useState(1);
-  const [anixoVolumeLevel, setAnixoVolumeLevel] = useState(1);
   const [anixoPlaying, setAnixoPlaying] = useState(false);
   const [anixoCurrentSec, setAnixoCurrentSec] = useState(0);
   const [anixoDurationSec, setAnixoDurationSec] = useState(0);
   const [streamProtection, setStreamProtection] = useState(true);
   const PER = 100;
 
-  /* ── Anivexa (additional provider) ────────────────────────────────── */
-  const isAnivexa = !!STREAM_SERVERS[server]?.anivexa;
-  const isAnixo = server === ANIXO_SERVER_INDEX;
-  const [avCatalog, setAvCatalog] = useState(null);
-  const [avState, setAvState] = useState({
-    status: "idle",
-    url: "",
+  /* ── AUTO resolver (server index -1) ─────────────────────────────────
+     The server checks AniXo's real stream data and ani.pm's catalogue for
+     this exact season/episode/audio, then returns an ordered list of
+     playable embeds. If one fails the player moves to the next one.      */
+  const isAuto = server === ANIXO_SERVER_INDEX;
+  const [autoState, setAutoState] = useState({
+    status: "loading",
     provider: null,
-    subtitles: [],
+    candidates: [],
     note: "",
   });
+  const [autoIndex, setAutoIndex] = useState(0);
+  const autoCandidate = autoState.candidates[autoIndex] || null;
+  const isAnixo = isAuto && autoCandidate?.provider === "anixo";
+  const [catalog, setCatalog] = useState(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [tryingServer, setTryingServer] = useState(false);
   const [anixoSdkReady, setAnixoSdkReady] = useState(true);
   const [anixoSdkError, setAnixoSdkError] = useState(false);
 
   /* Episode counts always come from real provider/API data — never hard-coded.
-     AniList gives us the season chain; the Anivexa catalogue (fetched eagerly
+     AniList gives us the season chain; the ani.pm catalogue (fetched eagerly
      below) supplies the actual per-title episode list where the provider has
      one (One Piece 1100+, Naruto 700+, etc.). We show the larger truthful
      number and never invent a count when nothing is known.               */
@@ -1667,13 +1702,24 @@ function StreamWatchView({
     anime.episodes ||
     (anime.nextAiringEpisode?.episode ? anime.nextAiringEpisode.episode - 1 : null) ||
     0;
-  const avMaxEps = avCatalog ? Math.max(avCatalog.subMax, avCatalog.dubMax) : 0;
-  const totalEps = Math.max(baseTotalEps, avMaxEps) || 1;
-  const dubVerified =
-    !isAnivexa ||
-    (!!avCatalog && avCatalog.hasDub && providersFor(avCatalog, globalEp, true).length > 0);
-  const dubUnavailable = isAnivexa && !dubVerified;
+  const catalogMaxEps = catalog?.ok ? Number(catalog.total) || 0 : 0;
+  const totalEps = Math.max(baseTotalEps, catalogMaxEps) || 1;
+  const dubUnavailable = Boolean(
+    isAuto &&
+      catalog?.ok &&
+      segs.length <= 1 &&
+      Array.isArray(catalog.dub) &&
+      !catalog.dub.includes(globalEp) &&
+      Array.isArray(catalog.sub) &&
+      catalog.sub.includes(globalEp),
+  );
   const [epJumpInput, setEpJumpInput] = useState("");
+  const [downloadState, setDownloadState] = useState({ status: "idle", message: "", percent: 0 });
+  const downloadAbortRef = useRef(null);
+  const lastHistRef = useRef(0);
+  const [nativeState, setNativeState] = useState({ status: "idle", source: null, note: "" });
+  const [nativeFailed, setNativeFailed] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
 
   useEffect(() => {
     if (!isAnixo || typeof document === "undefined") return;
@@ -1706,10 +1752,11 @@ function StreamWatchView({
     };
   }, [isAnixo]);
 
-  /* Reset Anivexa data when the anime changes */
+  /* Reset resolver data when the anime changes */
   useEffect(() => {
-    setAvCatalog(null);
-    setAvState({ status: "idle", url: "", provider: null, subtitles: [], note: "" });
+    setCatalog(null);
+    setAutoState({ status: "loading", provider: null, candidates: [], note: "" });
+    setAutoIndex(0);
     setRetryNonce(0);
   }, [anime.id]);
 
@@ -1718,188 +1765,87 @@ function StreamWatchView({
      list stays fully independent of stream resolution: a failed stream never
      removes the catalogue.                                                   */
   useEffect(() => {
-    if (avCatalog) return;
+    if (catalog) return;
     let dead = false;
-    fetchAnivexaCatalog(anime.id)
+    fetch(`/api/stream/catalog?id=${anime.id}`)
+      .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
-        if (!dead && c && c.providers.length) setAvCatalog(c);
+        if (!dead && c && c.ok) setCatalog(c);
       })
       .catch(() => {});
     return () => {
       dead = true;
     };
-  }, [anime.id]);
+  }, [anime.id, catalog]);
 
-  /* Stream resolution (Anivexa server only): catalogue first, then resolve the
-     selected episode/audio across every genuine provider, skipping sources
-     marked dead this session (404/410/5xx/timeout/CORS/empty). SUB is never
-     substituted for DUB or vice versa.                                      */
+  /* Stream resolution (AUTO server): the server checks the real provider
+     pages for this exact season/episode/audio and returns every playable
+     embed in order. SUB is never substituted for DUB or vice versa.         */
   useEffect(() => {
-    if (!isAnivexa) return;
+    if (!isAuto || segLoading) return;
     let dead = false;
-
-    if (!avCatalog) {
-      setAvState({
-        status: "loading",
-        url: "",
-        provider: null,
-        subtitles: [],
-        note: "Connecting to Anivexa…",
-      });
-      fetchAnivexaCatalog(anime.id)
-        .then((c) => {
-          if (dead) return;
-          if (!c || !c.providers.length) {
-            setAvState({
-              status: "unavailable",
-              url: "",
-              provider: null,
-              subtitles: [],
-              note: "Anivexa has no source for this title — VAULT 1–4 still available.",
-            });
-            return;
-          }
-          setAvCatalog(c);
-        })
-        .catch(() => {
-          if (!dead)
-            setAvState({
-              status: "unavailable",
-              url: "",
-              provider: null,
-              subtitles: [],
-              note: "Anivexa unreachable — VAULT 1–4 still available.",
-            });
-        });
-      return () => {
-        dead = true;
-      };
-    }
-
-    const cands = providersFor(avCatalog, globalEp, isDub);
-    if (!cands.length) {
-      setAvState({
-        status: "unavailable",
-        url: "",
-        provider: null,
-        subtitles: [],
-        note: isDub
-          ? "DUB unavailable — no genuine English dub for this episode on Anivexa. Try SUB or a VAULT server."
-          : "No Anivexa source for this episode — try a VAULT server.",
-      });
-      return;
-    }
-    setAvState((s) => ({
-      ...s,
-      status: "loading",
-      url: "",
-      note:
-        cands.length > 1
-          ? `Trying another server… (${cands.length} servers available)`
-          : "Resolving server…",
-    }));
-    resolveAnivexaEpisode(avCatalog, anime.id, globalEp, isDub)
-      .then((r) => {
+    setAutoState({ status: "loading", provider: null, candidates: [], note: "Resolving server…" });
+    setAutoIndex(0);
+    const target = segs.length ? resolveGlobalEp(segs, globalEp) : { anilistId: anime.id, localEp: globalEp };
+    const host = typeof window !== "undefined" ? window.location.hostname : "";
+    fetch(
+      `/api/stream/resolve?id=${encodeURIComponent(target.anilistId)}&ep=${encodeURIComponent(target.localEp)}&audio=${isDub ? "dub" : "sub"}&host=${encodeURIComponent(host)}`,
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
         if (dead) return;
-        if (r)
-          setAvState({
-            status: "ready",
-            url: r.embedUrl,
-            provider: r.provider,
-            subtitles: r.subtitles || [],
-            note: "",
-          });
-        else
-          setAvState({
+        const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+        if (candidates.length) {
+          setAutoState({ status: "ready", provider: candidates[0].provider, candidates, note: "" });
+          setAutoIndex(0);
+        } else {
+          setAutoState({
             status: "unavailable",
-            url: "",
             provider: null,
-            subtitles: [],
-            note: `Episode ${globalEp} unavailable right now. Every Anivexa server failed — try another server or try again later.`,
+            candidates: [],
+            note: isDub
+              ? "DUB unavailable for this episode. Try SUB or another server."
+              : `Episode ${globalEp} unavailable right now. Try another episode, switch server, or try again later.`,
           });
+        }
       })
       .catch(() => {
         if (!dead)
-          setAvState({
+          setAutoState({
             status: "unavailable",
-            url: "",
             provider: null,
-            subtitles: [],
-            note: "Anivexa request failed — try another server or try again later.",
+            candidates: [],
+            note: "Stream resolver unreachable — try again or switch server.",
           });
       });
     return () => {
       dead = true;
     };
-  }, [isAnivexa, avCatalog, globalEp, isDub, anime.id, retryNonce]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuto, segLoading, segs, globalEp, isDub, anime.id, retryNonce]);
 
-  /* Retry: forget the session dead-marks for this exact (anime, ep, audio)
-     and re-run resolution. Never retries a source that isn't dead — dead
-     sources are skipped until the user explicitly retries.                   */
-  function retryAnivexa() {
-    resetDeadSources(anime.id, globalEp, isDub);
+  /* Retry: ask the server resolver again from the first candidate. */
+  function retryStreams() {
+    setIframeUnavailable(false);
+    setFailedServers(new Set());
+    setAutoIndex(0);
     setRetryNonce((n) => n + 1);
   }
 
-  /* AniXo exposes safe controls through its documented postMessage API. Keep
-     these controls in the parent UI so users do not need to click provider
-     controls that may be wired to external advertising redirects. */
-  function sendAnixoCommand(type, payload = {}) {
-    const frame = anixoFrameRef.current;
-    if (!isAnixo || !frame?.contentWindow) return false;
-    try {
-      frame.contentWindow.postMessage({ type, ...payload }, "https://anixo.buzz");
-      return true;
-    } catch (e) {
-      return false;
+  /* AUTO fallback: if the current candidate fails, move to the next host. */
+  function nextAutoCandidate() {
+    if (autoIndex + 1 < autoState.candidates.length) {
+      setAutoIndex((i) => i + 1);
+      setIframeUnavailable(false);
+    } else {
+      setIframeUnavailable(true);
     }
   }
-
-  function setAnixoPlaybackSpeed(speed) {
-    setAnixoSpeed(speed);
-    sendAnixoCommand("aniko:setSpeed", { speed });
-  }
-
-  function setAnixoAutoQuality() {
-    sendAnixoCommand("aniko:setQuality", { level: -1 });
-  }
-
-  function setAnixoVolume(nextVolume) {
-    const volume = Math.max(0, Math.min(1, Number(nextVolume)));
-    setAnixoVolumeLevel(volume);
-    sendAnixoCommand("aniko:setVolume", { volume });
-  }
-
-  function seekAnixo(seconds) {
-    const duration = anixoDurationSec || Number.POSITIVE_INFINITY;
-    const time = Math.max(0, Math.min(anixoCurrentSec + seconds, duration));
-    sendAnixoCommand("aniko:seek", { time });
-    sendAnixoCommand("seek", { time });
-    setAnixoCurrentSec(time);
-    setProgressSec(time);
-  }
-
-  function toggleAnixoPlayback() {
-    // AniXo's documented API uses togglePlay (not separate play/pause).
-    sendAnixoCommand("aniko:togglePlay");
-    setAnixoPlaying((playing) => !playing);
-  }
-
-  function skipAnixoIntro() {
-    // AniXo exposes OP/ED skipping through the SDK; use its documented
-    // command and only fall back to a conservative seek when no marker exists.
-    sendAnixoCommand("aniko:skipIntro");
-    if (anixoCurrentSec < 90) {
-      const time = Math.min(90, anixoDurationSec || 90);
-      sendAnixoCommand("aniko:seek", { time });
-      setAnixoCurrentSec(time);
-      setProgressSec(time);
+  useEffect(() => {
+    if (autoCandidate) {
+      setAutoState((s) => (s.provider === autoCandidate.provider ? s : { ...s, provider: autoCandidate.provider }));
     }
-  }
-
-  function chooseAnixoRoute(route) {
-    sendAnixoCommand("aniko:setServer", { server: route });
-  }
+  }, [autoCandidate]);
 
   /* Manual + automatic server advance for the VAULT iframe embeds. If an embed
      fails to load (network error), we automatically move to the next server.
@@ -1977,7 +1923,11 @@ function StreamWatchView({
     const rootSeg = segs.find((s) => s.anilistId === anime.id);
     if (rootSeg && rootSeg.offset > 0 && globalEp === 1) {
       const targetEp = rootSeg.offset + 1;
+      finishedRef.current = false;
       setGlobalEp(targetEp);
+      setResumeSec(0);
+      setProgressSec(0);
+      setPlayerNonce((value) => value + 1);
       setEpPage(Math.floor((targetEp - 1) / PER));
     }
   }, [segLoading, segs, anime.id]);
@@ -1985,7 +1935,10 @@ function StreamWatchView({
     if (!segLoading) swHistSave(anime, globalEp, progressSec, totalEps);
   }, [globalEp, segLoading]);
   useEffect(() => {
-    const persist = () => swHistSave(anime, globalEp, anixoCurrentSec || progressSec, totalEps);
+    const persist = () => {
+      if (finishedRef.current) return;
+      swHistSave(anime, globalEp, anixoCurrentSec || progressSec, totalEps);
+    };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", persist);
     return () => {
@@ -2002,37 +1955,49 @@ function StreamWatchView({
       if (e.origin === "https://anixo.buzz" && e.source === anixoFrameRef.current?.contentWindow) {
         if (e.data.type === "aniko:play") setAnixoPlaying(true);
         if (e.data.type === "aniko:pause" || e.data.type === "aniko:ended") setAnixoPlaying(false);
+        if (e.data.type === "aniko:play" || e.data.type === "aniko:timeupdate") {
+          autoProgressRef.current = true;
+        }
         if (e.data.type === "aniko:timeupdate") {
           if (typeof e.data.currentTime === "number") {
             setAnixoCurrentSec(e.data.currentTime);
             setProgressSec(e.data.currentTime);
-            swHistSave(anime, globalEp, e.data.currentTime, totalEps);
+            if (!finishedRef.current) swHistSave(anime, globalEp, e.data.currentTime, totalEps);
           }
           if (typeof e.data.duration === "number") setAnixoDurationSec(e.data.duration);
         }
       }
+      if (
+        isAuto &&
+        (e.data.type === "aniko:error" ||
+          (e.data.type === "PLAYER_EVENT" && e.data.data?.event === "error"))
+      ) {
+        nextAutoCandidate();
+      }
       if (e.data.type === "PLAYER_EVENT" && e.data.data) {
         const { event, currentTime } = e.data.data;
         if (typeof currentTime === "number" && currentTime > 0) {
+          autoProgressRef.current = true;
           setProgressSec(currentTime);
-          swHistSave(anime, globalEp, currentTime, totalEps);
+          if (!finishedRef.current) swHistSave(anime, globalEp, currentTime, totalEps);
         }
         if (event === "ended") {
-          setGlobalEp((prev) => {
-            const next = Math.min(prev + 1, totalEps);
-            swHistSave(anime, next, 0, totalEps);
-            setEpPage(Math.floor((next - 1) / PER));
-            setProgressSec(0);
-            return next;
-          });
+          markEndedRef.current?.();
         }
       }
     }
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [anime, globalEp, totalEps, PER]);
+  }, [anime, globalEp, totalEps, PER, isAuto, autoIndex, autoState.candidates.length]);
 
-  function selectEp(n) {
+  function selectEp(n, options = {}) {
+    const saved = swHistGet()[anime.id];
+    const resumeFrom =
+      options.restart
+        ? 0
+        : saved && saved.ep === n && saved.progressSec > 10
+          ? saved.progressSec
+          : 0;
     attemptRef.current = {
       id: `${anime.id}:${n}:${isDub ? "dub" : "sub"}`,
       redirects: 0,
@@ -2040,14 +2005,74 @@ function StreamWatchView({
     };
     setIframeUnavailable(false);
     setFailedServers(new Set());
+    finishedRef.current = false;
     setGlobalEp(n);
-    setProgressSec(0);
+    setResumeSec(resumeFrom);
+    setPlayerNonce((value) => value + 1);
+    setProgressSec(resumeFrom);
+    setEndedOpen(false);
+    setNextIn(0);
+    endedRef.current = false;
     setAnixoPlaying(false);
     setAnixoCurrentSec(0);
     setAnixoDurationSec(0);
     setEpPage(Math.floor((n - 1) / PER));
     wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    swHistSave(anime, n, 0, totalEps);
+    swHistSave(anime, n, resumeFrom, totalEps);
+    try {
+      if (typeof window !== "undefined" && window.location.pathname.includes("/watch")) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("ep", String(n));
+        window.history.replaceState(null, "", url.toString());
+      }
+    } catch {
+      /* the address bar is a nicety, not a requirement */
+    }
+  }
+
+  function startOver() {
+    finishedRef.current = false;
+    setEndedOpen(false);
+    setNextIn(0);
+    endedRef.current = false;
+    setResumeSec(0);
+    setProgressSec(0);
+    setPlayerNonce((value) => value + 1);
+    swHistSave(anime, globalEp, 0, totalEps);
+  }
+
+  function markEnded() {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    finishedRef.current = true;
+    if (globalEp < totalEps) {
+      swHistSave(anime, globalEp + 1, 0, totalEps);
+      setEndedOpen(true);
+      setNextIn(autoNext ? 5 : 0);
+    } else {
+      swHistSave(anime, globalEp, 0, totalEps);
+      setEndedOpen(true);
+      setNextIn(0);
+    }
+  }
+  markEndedRef.current = markEnded;
+
+  function handleNativeEnded() {
+    markEnded();
+  }
+
+  function goNextEp() {
+    setEndedOpen(false);
+    setNextIn(0);
+    endedRef.current = false;
+    selectEp(Math.min(globalEp + 1, totalEps));
+  }
+
+  function toggleAutoNext() {
+    const next = !autoNext;
+    setAutoNext(next);
+    writeWatchPrefs({ autoNext: next });
+    if (endedOpen && globalEp < totalEps) setNextIn(next ? 5 : 0);
   }
 
   /* Native fullscreen on the wrapper div — works on iOS Safari */
@@ -2067,26 +2092,153 @@ function StreamWatchView({
 
   const resolved =
     segs.length > 0 ? resolveGlobalEp(segs, globalEp) : { anilistId: anime.id, localEp: globalEp };
-  const resumeAt = globalEp === (initEp || 1) ? initSec || 0 : 0;
-  const iframeSrc = isAnivexa
-    ? avState.url
+  const resumeAt = resumeSec;
+  const iframeSrc = isAuto
+    ? autoCandidate?.url || ""
     : buildStreamUrl(server, resolved.anilistId, resolved.localEp, isDub, resumeAt);
-  const safeIframeSrc = isAnixo && !isAllowedAnixoUrl(iframeSrc) ? "" : iframeSrc;
+  const safeIframeSrc = isAnixo && iframeSrc && !isAllowedAnixoUrl(iframeSrc) ? "" : iframeSrc;
+  // Keep the AniXo iframe mounted while its SDK loads; the SDK initializes
+  // existing iframes, so unmounting it during the load causes Invalid Embed.
+  const nativeReady = Boolean(isAuto && !nativeFailed && nativeState.status === "ready" && nativeState.source?.hlsUrl);
+  const nativeLoading = Boolean(isAuto && !nativeFailed && nativeState.status === "loading");
+  const playerBusy =
+    segLoading || tryingServer || (isAuto && !nativeReady && (nativeLoading || autoState.status === "loading"));
+  const playerBlocked =
+    !nativeReady &&
+    (iframeUnavailable ||
+      !safeIframeSrc ||
+      (isAuto && autoState.status !== "ready"));
+
+  const downloadBusy =
+    downloadState.status === "resolving" ||
+    downloadState.status === "downloading" ||
+    downloadState.status === "converting" ||
+    downloadState.status === "saving";
+  async function startDownload() {
+    if (downloadBusy) {
+      downloadAbortRef.current?.abort();
+      setDownloadState({ status: "idle", message: "Download canceled.", percent: 0 });
+      return;
+    }
+    const target = segs.length
+      ? resolveGlobalEp(segs, globalEp)
+      : { anilistId: anime.id, localEp: globalEp };
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setDownloadState({ status: "resolving", message: "Finding a download source…", percent: 0 });
+    const safeTitle = (title || "anime").replace(/[^\w\d -]+/g, "").trim().replace(/\s+/g, " ") || "anime";
+    const fileName = `${safeTitle} - EP${globalEp} - ${isDub ? "DUB" : "SUB"}.mp4`;
+    try {
+      await downloadEpisode({
+        anilistId: target.anilistId,
+        episode: target.localEp,
+        audio: isDub ? "dub" : "sub",
+        fileName,
+        signal: controller.signal,
+        onProgress: (p) =>
+          setDownloadState({ status: p.status, message: p.message || "", percent: p.percent || 0 }),
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        setDownloadState({ status: "idle", message: "Download canceled.", percent: 0 });
+      } else {
+        setDownloadState({
+          status: "error",
+          message: error?.message || "Download failed. Try another episode or server.",
+          percent: 0,
+        });
+      }
+    }
+  }
+  useEffect(() => {
+    if (downloadAbortRef.current) {
+      downloadAbortRef.current.abort();
+      downloadAbortRef.current = null;
+    }
+    setDownloadState({ status: "idle", message: "", percent: 0 });
+  }, [anime.id, globalEp, isDub]);
+
+  /* Native HD player: try the muxed PlayAPI stream first. It plays in our own
+     video element with real controls, no ads and no third-party iframe. If it
+     is unavailable, the existing multi-server embed flow takes over. */
+  useEffect(() => {
+    setNativeFailed(false);
+    if (!isAuto || segLoading) {
+      setNativeState({ status: "idle", source: null, note: "" });
+      return;
+    }
+    let dead = false;
+    setNativeState({ status: "loading", source: null, note: "" });
+    const target = segs.length ? resolveGlobalEp(segs, globalEp) : { anilistId: anime.id, localEp: globalEp };
+    fetch(
+      `/api/stream/download-source?id=${encodeURIComponent(target.anilistId)}&ep=${encodeURIComponent(target.localEp)}&audio=${isDub ? "dub" : "sub"}`,
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (dead) return;
+        if (data?.ok && data.hlsUrl) setNativeState({ status: "ready", source: data, note: "" });
+        else setNativeState({ status: "none", source: null, note: data?.error || "" });
+      })
+      .catch(() => {
+        if (!dead) setNativeState({ status: "none", source: null, note: "" });
+      });
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anime.id, segs, segLoading, globalEp, isDub, retryNonce, isAuto]);
 
   /* AniXo requires its official SDK script before the iframe is usable.
      Reset the redirect guard whenever the requested player URL changes. */
   useEffect(() => {
     iframeReadyRef.current = false;
     iframeResetRef.current = false;
+    autoProgressRef.current = false;
   }, [iframeSrc]);
 
-  // Keep the AniXo iframe mounted while its SDK loads; the SDK initializes
-  // existing iframes, so unmounting it during the load causes Invalid Embed.
-  const playerBusy = segLoading || tryingServer || (isAnivexa && avState.status === "loading");
-  const playerBlocked =
-    iframeUnavailable ||
-    !safeIframeSrc ||
-    (isAnivexa && avState.status !== "ready" && !avState.url);
+  /* If an AUTO embed never loads, try the next resolved provider. Also move
+     on when a provider reports an error page (AniXo posts an error message;
+     a loaded-but-idle AniXo frame is cleared by the playback watchdog). */
+  useEffect(() => {
+    if (!isAuto || !iframeSrc || playerBlocked || nativeReady) return;
+    let advanced = false;
+    const goNext = () => {
+      if (advanced) return;
+      advanced = true;
+      nextAutoCandidate();
+    };
+    const loadTimer = setTimeout(() => {
+      if (!iframeReadyRef.current) goNext();
+    }, 14000);
+    const idleTimer = isAnixo
+      ? setTimeout(() => {
+          if (!autoProgressRef.current) goNext();
+        }, 15000)
+      : null;
+    return () => {
+      clearTimeout(loadTimer);
+      if (idleTimer) clearTimeout(idleTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuto, iframeSrc, autoIndex, playerBlocked, isAnixo, nativeReady]);
+
+  // Count down to the next episode after an episode ends. The timer stops when
+  // the viewer stays on the episode or turns autoplay off.
+  useEffect(() => {
+    if (!endedOpen || !autoNext || globalEp >= totalEps) return;
+    if (nextIn <= 0) {
+      goNextEp();
+      return;
+    }
+    const timer = setTimeout(() => setNextIn((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endedOpen, autoNext, nextIn, globalEp, totalEps]);
+
+  // Move keyboard focus into the up-next dialog when it opens.
+  useEffect(() => {
+    if (endedOpen) nextCardRef.current?.focus();
+  }, [endedOpen]);
 
   const pages = Math.max(1, Math.ceil(totalEps / PER));
   const pageEps = Array.from(
@@ -2106,7 +2258,7 @@ function StreamWatchView({
           alignItems: "center",
           gap: 6,
           color: "#9ca3af",
-          fontFamily: "JetBrains Mono,monospace",
+          fontFamily: "var(--font-display), monospace",
           fontSize: 12,
           padding: 0,
           marginBottom: 20,
@@ -2140,7 +2292,7 @@ function StreamWatchView({
           <div style={{ position: "absolute", bottom: 14, left: 16 }}>
             <h2
               style={{
-                fontFamily: "Archivo Black,sans-serif",
+                fontFamily: "var(--font-display), sans-serif",
                 color: "#e8e6e3",
                 fontSize: 18,
                 margin: 0,
@@ -2150,9 +2302,9 @@ function StreamWatchView({
             </h2>
             <p
               style={{
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 11,
-                color: "#e5534b",
+                color: "var(--theme-accent)",
                 margin: "3px 0 0",
               }}
             >
@@ -2163,9 +2315,17 @@ function StreamWatchView({
         </div>
       )}
 
+      {resumeSec > 10 && !endedOpen && (
+        <div className="sw-resume">
+          <span>Resumed at {clockText(resumeSec)}</span>
+          <button type="button" onClick={startOver}>Start over</button>
+        </div>
+      )}
+
       {/* Player — fullscreen requested on wrapper div, not iframe */}
       <div
         ref={wrapRef}
+        className="player-frame"
         style={{
           position: "relative",
           borderRadius: 10,
@@ -2175,7 +2335,24 @@ function StreamWatchView({
           marginBottom: 14,
         }}
       >
-        {playerBusy ? (
+        {nativeReady ? (
+          <NativePlayer
+            key={`${nativeState.source.hlsUrl}-${globalEp}-${isDub}-${playerNonce}`}
+            source={nativeState.source}
+            title={`${title} · EP ${globalEp} · ${isDub ? "DUB" : "SUB"}`}
+            startAt={resumeAt}
+            onProgress={(sec) => {
+              setProgressSec(sec);
+              const now = Date.now();
+              if (now - lastHistRef.current > 5000) {
+                lastHistRef.current = now;
+                swHistSave(anime, globalEp, sec, totalEps);
+              }
+            }}
+            onEnded={handleNativeEnded}
+            onError={() => setNativeFailed(true)}
+          />
+        ) : playerBusy ? (
           <div
             style={{
               width: "100%",
@@ -2192,12 +2369,12 @@ function StreamWatchView({
                 width: 28,
                 height: 28,
                 borderRadius: "50%",
-                border: "3px solid rgba(229,83,75,.2)",
-                borderTopColor: "#e5534b",
+                border: "3px solid color-mix(in srgb, var(--theme-accent) 20%, transparent)",
+                borderTopColor: "var(--theme-accent)",
                 animation: "swspin 0.8s linear infinite",
               }}
             />
-            <p style={{ fontFamily: "JetBrains Mono,monospace", fontSize: 11, color: "#6b7280" }}>
+            <p style={{ fontFamily: "var(--font-display), monospace", fontSize: 11, color: "#6b7280" }}>
               Loading…
             </p>
           </div>
@@ -2217,15 +2394,15 @@ function StreamWatchView({
           >
             <p
               style={{
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 11,
                 color: "#9ca3af",
                 maxWidth: 440,
               }}
             >
               {iframeUnavailable
-                ? "Episode unavailable right now."
-                : avState.note || "Anivexa source unavailable — switch to VAULT 1–4."}
+                ? "Episode unavailable right now — try another server or episode."
+                : autoState.note || "No playable source found — switch server or try again."}
             </p>{" "}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
               <button
@@ -2235,18 +2412,16 @@ function StreamWatchView({
                     redirects: 0,
                     providers: new Set(),
                   };
-                  setIframeUnavailable(false);
-                  setFailedServers(new Set());
-                  retryAnivexa();
+                  retryStreams();
                 }}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 11,
                   padding: "5px 12px",
                   borderRadius: 4,
-                  border: "1px solid rgba(229,83,75,.5)",
-                  background: "rgba(229,83,75,.15)",
-                  color: "#e5534b",
+                  border: "1px solid color-mix(in srgb, var(--theme-accent) 50%, transparent)",
+                  background: "color-mix(in srgb, var(--theme-accent) 15%, transparent)",
+                  color: "var(--theme-accent)",
                   cursor: "pointer",
                 }}
               >
@@ -2255,7 +2430,7 @@ function StreamWatchView({
               <button
                 onClick={() => setServer(0)}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 11,
                   padding: "5px 12px",
                   borderRadius: 4,
@@ -2272,7 +2447,7 @@ function StreamWatchView({
         ) : (
           <>
           <iframe
-            key={`${server}-${resolved.anilistId}-${isAnivexa ? `av-${avState.provider}-${globalEp}` : resolved.localEp}-${isDub}-${isAnixo ? anixoSdkReady : ""}`}
+            key={`${server}-${resolved.anilistId}-${isAuto ? `auto-${autoCandidate?.provider || "none"}-${autoIndex}-${globalEp}` : resolved.localEp}-${isDub}-${playerNonce}-${isAnixo ? anixoSdkReady : ""}`}
             src={safeIframeSrc}
             width="100%"
             height="100%"
@@ -2289,15 +2464,17 @@ function StreamWatchView({
             title={`${title} EP${globalEp} — ${streamSafetySummary().blocksPopupsNote}`}
             referrerPolicy={isAnixo ? "strict-origin-when-cross-origin" : "no-referrer"}
             ref={isAnixo ? anixoFrameRef : undefined}
-            /* Official AniXo embeds reject sandboxed iframes (the provider
-               explicitly requires its SDK), so only the clean AniXo source is
-               unsandboxed. All fallback providers remain popup-blocked. */
-            sandbox={
-              isAnixo ? undefined : "allow-scripts allow-same-origin allow-presentation allow-forms"
-            }
-            onError={() => advanceServer(false)}
+            /* Safe mode removes pop-ups, new tabs and top navigation from the
+               embedded player. Turning it off restores the provider's own
+               pop-up behaviour. */
+            sandbox={streamProtection ? STREAM_SANDBOX : undefined}
+            onError={() => {
+              if (isAuto) nextAutoCandidate();
+              else advanceServer(false);
+            }}
             onLoad={(e) => {
               setTryingServer(false);
+              iframeReadyRef.current = true;
               if (!isAnixo) return;
 
               // Do not rewrite the iframe after load: a cross-origin player
@@ -2344,7 +2521,7 @@ function StreamWatchView({
               <button
                 onClick={goFullscreen}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 10,
                   padding: "4px 8px",
                   borderRadius: 4,
@@ -2359,13 +2536,13 @@ function StreamWatchView({
               <button
                 onClick={() => setIsDub(!isDub)}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 10,
                   padding: "4px 8px",
                   borderRadius: 4,
-                  border: `1px solid ${isDub ? "#e5534b" : "rgba(255,255,255,0.2)"}`,
-                  background: isDub ? "rgba(229,83,75,0.2)" : "rgba(0,0,0,0.5)",
-                  color: isDub ? "#e5534b" : "#e8e6e3",
+                  border: `1px solid ${isDub ? "var(--theme-accent)" : "rgba(255,255,255,0.2)"}`,
+                  background: isDub ? "color-mix(in srgb, var(--theme-accent) 20%, transparent)" : "rgba(0,0,0,0.5)",
+                  color: isDub ? "var(--theme-accent)" : "#e8e6e3",
                   cursor: "pointer",
                 }}
               >
@@ -2376,7 +2553,7 @@ function StreamWatchView({
                   onClick={() => globalEp > 1 && selectEp(globalEp - 1)}
                   disabled={globalEp <= 1}
                   style={{
-                    fontFamily: "JetBrains Mono,monospace",
+                    fontFamily: "var(--font-display), monospace",
                     fontSize: 10,
                     padding: "4px 8px",
                     borderRadius: 4,
@@ -2390,7 +2567,7 @@ function StreamWatchView({
                 </button>
                 <span
                   style={{
-                    fontFamily: "JetBrains Mono,monospace",
+                    fontFamily: "var(--font-display), monospace",
                     fontSize: 11,
                     color: "#e8e6e3",
                   }}
@@ -2401,7 +2578,7 @@ function StreamWatchView({
                   onClick={() => globalEp < totalEps && selectEp(globalEp + 1)}
                   disabled={globalEp >= totalEps}
                   style={{
-                    fontFamily: "JetBrains Mono,monospace",
+                    fontFamily: "var(--font-display), monospace",
                     fontSize: 10,
                     padding: "4px 8px",
                     borderRadius: 4,
@@ -2416,7 +2593,7 @@ function StreamWatchView({
               </div>
               <span
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 10,
                   color: "#9ca3af",
                 }}
@@ -2437,7 +2614,7 @@ function StreamWatchView({
               alignItems: "center",
               justifyContent: "center",
               background: "rgba(0,0,0,.72)",
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               color: "#9ca3af",
               pointerEvents: "none",
@@ -2457,7 +2634,7 @@ function StreamWatchView({
               border: "1px solid rgba(255,255,255,.12)",
               borderRadius: 6,
               padding: "5px 10px",
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 10,
               color: "#9ca3af",
               pointerEvents: "none",
@@ -2466,124 +2643,136 @@ function StreamWatchView({
             Trying another server…
           </div>
         )}
+        {endedOpen && (
+          <div className="sw-next" role="dialog" aria-modal="true" aria-label="Episode finished">
+            <div className="sw-next-card" ref={nextCardRef} tabIndex={-1}>
+              {globalEp < totalEps ? (
+                <>
+                  <p className="sw-next-eyebrow">Up next</p>
+                  <h3 className="sw-next-title">Episode {globalEp + 1}</h3>
+                  <p className="sw-next-copy">
+                    {autoNext && nextIn > 0
+                      ? `Starting in ${nextIn}s`
+                      : autoNext
+                        ? "Starting now…"
+                        : "Autoplay is off. Your next episode is ready when you are."}
+                  </p>
+                  <div className="sw-next-actions">
+                    <button type="button" className="sw-next-btn primary" onClick={goNextEp}>
+                      Play episode {globalEp + 1}
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-next-btn"
+                      onClick={() => {
+                        setEndedOpen(false);
+                        setNextIn(0);
+                        endedRef.current = false;
+                      }}
+                    >
+                      Stay here
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="sw-next-eyebrow">Episode {globalEp} finished</p>
+                  <h3 className="sw-next-title">That&apos;s the last episode.</h3>
+                  <p className="sw-next-copy">Watch it again or pick another episode below.</p>
+                  <div className="sw-next-actions">
+                    <button type="button" className="sw-next-btn primary" onClick={() => selectEp(globalEp, { restart: true })}>
+                      Replay episode
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-next-btn"
+                      onClick={() => {
+                        setEndedOpen(false);
+                        setNextIn(0);
+                        endedRef.current = false;
+                        setTimeout(() => {
+                          const el = wrapRef.current;
+                          if (el) window.scrollTo({ top: el.getBoundingClientRect().bottom + window.scrollY - 80, behavior: "smooth" });
+                        }, 60);
+                      }}
+                    >
+                      Choose an episode
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="stream-premium-controls" aria-label="Stream controls">
-        <div>
-          <p className="mono-label text-cyan-200">STREAM TOOLS</p>
-          <p className="text-dim text-xs mt-1">
-            Player controls for embedded streams.
+      <div className="stream-download-panel" aria-label="Episode download">
+        <div className="stream-download-copy">
+          <p className="stream-download-title">
+            Download this episode · EP {globalEp} · {isDub ? "DUB" : "SUB"}
           </p>
+          <p className="stream-download-note">
+            {downloadState.message ||
+              "Saves a playable MP4 video. On a phone, choose Save Video or Save to Photos in the share sheet. Keep this tab open until it finishes."}
+          </p>
+          {downloadBusy && (
+            <div className="stream-download-track">
+              <div className="stream-download-fill" style={{ width: `${Math.max(2, downloadState.percent)}%` }} />
+            </div>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="stream-download-actions">
           <button
             type="button"
-            className={`safe-player-button ${streamProtection ? "safe-player-active" : ""}`}
-            onClick={() => setStreamProtection((value) => !value)}
-            title="Blocks AnimeVault UI redirects around the embedded player; provider content remains controlled by its host."
+            className={`stream-download-btn ${downloadBusy ? "cancel" : ""}`}
+            onClick={startDownload}
+            disabled={segLoading || !segs.length}
           >
-            {streamProtection ? "🛡 UI PROTECTION ON" : "UI PROTECTION OFF"}
+            {downloadBusy ? "Cancel download" : downloadState.status === "done" ? "Download again" : "Download episode"}
+          </button>
+          <button
+            type="button"
+            className="stream-download-btn secondary"
+            onClick={() => setBatchOpen(true)}
+            disabled={segLoading || !segs.length}
+          >
+            Batch download
           </button>
         </div>
       </div>
 
-      {isAnixo && (
-        <div className="safe-player-controls" aria-label="Safe AniXo playback controls">
-          <div className="safe-player-control-row">
+      {!nativeReady && (
+        <div className="stream-premium-controls" aria-label="Stream controls">
+          <div>
+            <p className="mono-label text-cyan-200">SAFE MODE</p>
+            <p className="text-dim text-xs mt-1">
+              {streamProtection
+                ? "Pop-ups, new tabs and page redirects are blocked for this embedded player."
+                : "Safe mode is off. The embedded player can open pop-ups and new tabs."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="safe-player-button safe-player-primary"
-              onClick={toggleAnixoPlayback}
+              className={`safe-player-button ${streamProtection ? "safe-player-active" : ""}`}
+              onClick={() => setStreamProtection((value) => !value)}
+              aria-pressed={streamProtection}
             >
-              {anixoPlaying ? "❚❚ PAUSE" : "▶ PLAY"}
-            </button>
-            <button type="button" className="safe-player-button" onClick={() => seekAnixo(-10)}>
-              −10s
-            </button>
-            <button type="button" className="safe-player-button" onClick={() => seekAnixo(10)}>
-              +10s
-            </button>
-            <button type="button" className="safe-player-button" onClick={skipAnixoIntro}>
-              SKIP INTRO
-            </button>
-            <button
-              type="button"
-              className="safe-player-button"
-              onClick={() => chooseAnixoRoute("Nexus")}
-            >
-              NEXUS
-            </button>
-            <button
-              type="button"
-              className="safe-player-button"
-              onClick={() => chooseAnixoRoute("Orbit")}
-            >
-              ORBIT
-            </button>
-            <button type="button" className="safe-player-button" onClick={goFullscreen}>
-              ⛶ FULLSCREEN
-            </button>
-            <button
-              type="button"
-              className="safe-player-button"
-              onClick={() => setAnixoSettingsOpen((open) => !open)}
-            >
-              ⚙ SETTINGS
+              {streamProtection ? "🛡 SAFE MODE ON" : "SAFE MODE OFF"}
             </button>
           </div>
-          <div className="safe-player-control-row safe-player-secondary-row">
-            <span className="safe-player-label">VOLUME</span>
-            <button
-              type="button"
-              className="safe-player-button"
-              onClick={() => setAnixoVolume(Math.max(0, anixoVolumeLevel - 0.1))}
-            >
-              −
-            </button>
-            <input
-              aria-label="Volume"
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={anixoVolumeLevel}
-              onChange={(e) => setAnixoVolume(e.target.value)}
-              className="safe-player-volume"
-            />
-            <button
-              type="button"
-              className="safe-player-button"
-              onClick={() => setAnixoVolume(Math.min(1, anixoVolumeLevel + 0.1))}
-            >
-              +
-            </button>
-            <span className="safe-player-label">{Math.round(anixoVolumeLevel * 100)}%</span>
-            {anixoSettingsOpen && (
-              <>
-                <span className="safe-player-label">SPEED</span>
-                {[1, 1.25, 1.5, 2].map((speed) => (
-                  <button
-                    key={speed}
-                    type="button"
-                    className={`safe-player-button ${anixoSpeed === speed ? "safe-player-active" : ""}`}
-                    onClick={() => setAnixoPlaybackSpeed(speed)}
-                  >
-                    {speed}x
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="safe-player-button safe-player-active"
-                  onClick={setAnixoAutoQuality}
-                >
-                  AUTO HD
-                </button>
-              </>
-            )}
-          </div>
-          <p className="safe-player-note">SAFE CONTROLS · BELOW PLAYER · NO PROVIDER REDIRECTS</p>
         </div>
       )}
+
+      <BatchDownloadPanel
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        title={title}
+        totalEps={totalEps}
+        currentEp={globalEp}
+        isDub={isDub}
+        resolveTarget={(ep) => (segs.length ? resolveGlobalEp(segs, ep) : { anilistId: anime.id, localEp: ep })}
+      />
 
       {/* Sub/Dub + episode info */}
       <div
@@ -2596,7 +2785,7 @@ function StreamWatchView({
           gap: 8,
         }}
       >
-        <span style={{ fontFamily: "JetBrains Mono,monospace", fontSize: 12, color: "#9ca3af" }}>
+        <span style={{ fontFamily: "var(--font-display), monospace", fontSize: 12, color: "#9ca3af" }}>
           EP {globalEp} / {totalEps}
           {segs.length > 1 && resolved.segment && (
             <span style={{ color: "#6b7280", fontSize: 10 }}>
@@ -2621,30 +2810,28 @@ function StreamWatchView({
               setServer(ANIXO_SERVER_INDEX);
               setAnixoSdkError(false);
             }}
-            title="AniXo HD adaptive player · no popup controls"
+            title="Auto: best working server for this episode"
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               padding: "4px 10px",
               borderRadius: 4,
               border: "1px solid",
               cursor: "pointer",
-              background: isAnixo ? "#e5534b" : "transparent",
-              borderColor: isAnixo ? "#e5534b" : "rgba(255,255,255,.15)",
+              background: isAnixo ? "var(--theme-accent)" : "transparent",
+              borderColor: isAnixo ? "var(--theme-accent)" : "rgba(255,255,255,.15)",
               color: isAnixo ? "#fff" : "#9ca3af",
               transition: "all .15s",
             }}
           >
-            {ANIXO_LABEL} <span style={{ fontSize: 9, opacity: 0.8 }}>HD AUTO</span>
+            {isAnixo ? ANIXO_LABEL : "AUTO"} <span style={{ fontSize: 9, opacity: 0.8 }}>HD AUTO</span>
           </button>
-          {(isAnixo || (isAnivexa && avState.status === "ready" && avState.provider)) && (
+          {isAuto && (nativeReady || (autoState.status === "ready" && autoCandidate)) && (
             <span
-              style={{ fontFamily: "JetBrains Mono,monospace", fontSize: 10, color: "#6b7280" }}
+              style={{ fontFamily: "var(--font-display), monospace", fontSize: 10, color: "#6b7280" }}
             >
-              via {isAnixo ? ANIXO_LABEL : avState.provider}
-              {isAnivexa && avState.subtitles?.length
-                ? ` · ${avState.subtitles.length} sub track${avState.subtitles.length > 1 ? "s" : ""}`
-                : ""}
+              via {nativeReady ? nativeState.source.label : autoState.provider === "anixo" ? ANIXO_LABEL : autoCandidate.label}
+              {nativeReady ? " · HD player" : autoState.candidates.length > 1 ? ` · ${autoState.candidates.length} servers` : ""}
             </span>
           )}
           {[
@@ -2662,18 +2849,23 @@ function StreamWatchView({
                   setIframeUnavailable(false);
                   setFailedServers(new Set());
                   setIsDub(val);
+                  setResumeSec(0);
                   setProgressSec(0);
+                  setPlayerNonce((value) => value + 1);
+                  setEndedOpen(false);
+                  setNextIn(0);
+                  endedRef.current = false;
                 }}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 11,
                   padding: "4px 14px",
                   borderRadius: 4,
                   border: "1px solid",
                   cursor: disabled ? "not-allowed" : "pointer",
                   opacity: disabled ? 0.4 : 1,
-                  background: isDub === val ? "#e5534b" : "transparent",
-                  borderColor: isDub === val ? "#e5534b" : "rgba(255,255,255,.15)",
+                  background: isDub === val ? "var(--theme-accent)" : "transparent",
+                  borderColor: isDub === val ? "var(--theme-accent)" : "rgba(255,255,255,.15)",
                   color: isDub === val ? "#fff" : "#9ca3af",
                   transition: "all .15s",
                 }}
@@ -2686,7 +2878,7 @@ function StreamWatchView({
           {isDub && dubUnavailable && (
             <span
               style={{
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 10,
                 color: "#f59e0b",
                 flexBasis: "100%",
@@ -2695,6 +2887,26 @@ function StreamWatchView({
               DUB unavailable for this episode
             </span>
           )}
+          <button
+            type="button"
+            onClick={toggleAutoNext}
+            aria-pressed={autoNext}
+            title={autoNext ? "Next episode starts by itself when this one ends" : "Autoplay next episode is off"}
+            style={{
+              fontFamily: "var(--font-display), monospace",
+              fontSize: 11,
+              padding: "4px 10px",
+              borderRadius: 4,
+              border: "1px solid",
+              cursor: "pointer",
+              background: autoNext ? "color-mix(in srgb, var(--theme-accent) 15%, transparent)" : "transparent",
+              borderColor: autoNext ? "color-mix(in srgb, var(--theme-accent) 50%, transparent)" : "rgba(255,255,255,.15)",
+              color: autoNext ? "var(--theme-accent)" : "#9ca3af",
+              transition: "all .15s",
+            }}
+          >
+            AUTOPLAY {autoNext ? "ON" : "OFF"}
+          </button>
         </div>
       </div>
 
@@ -2708,7 +2920,7 @@ function StreamWatchView({
           marginBottom: 12,
         }}
       >
-        <span style={{ fontFamily: "JetBrains Mono,monospace", fontSize: 10, color: "#6b7280" }}>
+        <span style={{ fontFamily: "var(--font-display), monospace", fontSize: 10, color: "#6b7280" }}>
           SERVER
         </span>
         {STREAM_SERVERS.map((s, i) => (
@@ -2720,15 +2932,15 @@ function StreamWatchView({
               setServer(i);
             }}
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 10,
               padding: "3px 9px",
               borderRadius: 4,
               border: "1px solid",
               cursor: "pointer",
-              background: server === i ? "rgba(229,83,75,.15)" : "rgba(255,255,255,.03)",
-              borderColor: server === i ? "rgba(229,83,75,.5)" : "rgba(255,255,255,.1)",
-              color: server === i ? "#e5534b" : "#6b7280",
+              background: server === i ? "color-mix(in srgb, var(--theme-accent) 15%, transparent)" : "rgba(255,255,255,.03)",
+              borderColor: server === i ? "color-mix(in srgb, var(--theme-accent) 50%, transparent)" : "rgba(255,255,255,.1)",
+              color: server === i ? "var(--theme-accent)" : "#6b7280",
               transition: "all .15s",
             }}
           >
@@ -2738,17 +2950,17 @@ function StreamWatchView({
         <button
           onClick={() => advanceServer(true)}
           style={{
-            fontFamily: "JetBrains Mono,monospace",
+            fontFamily: "var(--font-display), monospace",
             fontSize: 10,
             padding: "3px 9px",
             borderRadius: 4,
-            border: "1px dashed rgba(229,83,75,.5)",
+            border: "1px dashed color-mix(in srgb, var(--theme-accent) 50%, transparent)",
             background: "transparent",
-            color: "#e5534b",
+            color: "var(--theme-accent)",
             cursor: "pointer",
           }}
         >
-          {isAnivexa || isAnixo ? "TRY NEXT →" : "NEXT SERVER →"}
+          {isAuto ? "TRY NEXT →" : "NEXT SERVER →"}
         </button>
       </div>
 
@@ -2761,7 +2973,7 @@ function StreamWatchView({
           switching servers is the real lever when a provider is noisy. */}
       <p
         style={{
-          fontFamily: "JetBrains Mono,monospace",
+          fontFamily: "var(--font-display), monospace",
           fontSize: 10,
           lineHeight: 1.6,
           color: "#6b7280",
@@ -2782,7 +2994,7 @@ function StreamWatchView({
               key={s.anilistId}
               onClick={() => selectEp(s.offset + 1)}
               style={{
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 10,
                 padding: "3px 9px",
                 borderRadius: 4,
@@ -2790,13 +3002,13 @@ function StreamWatchView({
                 cursor: "pointer",
                 background:
                   resolved.anilistId === s.anilistId
-                    ? "rgba(229,83,75,.15)"
+                    ? "color-mix(in srgb, var(--theme-accent) 15%, transparent)"
                     : "rgba(255,255,255,.03)",
                 borderColor:
                   resolved.anilistId === s.anilistId
-                    ? "rgba(229,83,75,.5)"
+                    ? "color-mix(in srgb, var(--theme-accent) 50%, transparent)"
                     : "rgba(255,255,255,.1)",
-                color: resolved.anilistId === s.anilistId ? "#e5534b" : "#6b7280",
+                color: resolved.anilistId === s.anilistId ? "var(--theme-accent)" : "#6b7280",
               }}
             >
               S{i + 1} EP{s.offset + 1}–{s.offset + s.episodes}
@@ -2819,7 +3031,7 @@ function StreamWatchView({
         >
           <p
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               color: "#6b7280",
               margin: 0,
@@ -2853,20 +3065,20 @@ function StreamWatchView({
                 background: "rgba(255,255,255,.04)",
                 border: "1px solid rgba(255,255,255,.14)",
                 color: "#e8e6e3",
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 11,
               }}
             />
             <button
               type="submit"
               style={{
-                fontFamily: "JetBrains Mono,monospace",
+                fontFamily: "var(--font-display), monospace",
                 fontSize: 10,
                 padding: "4px 8px",
                 borderRadius: 4,
-                border: "1px solid rgba(229,83,75,.5)",
-                background: "rgba(229,83,75,.15)",
-                color: "#e5534b",
+                border: "1px solid color-mix(in srgb, var(--theme-accent) 50%, transparent)",
+                background: "color-mix(in srgb, var(--theme-accent) 15%, transparent)",
+                color: "var(--theme-accent)",
                 cursor: "pointer",
               }}
             >
@@ -2880,14 +3092,14 @@ function StreamWatchView({
                   key={i}
                   onClick={() => setEpPage(i)}
                   style={{
-                    fontFamily: "JetBrains Mono,monospace",
+                    fontFamily: "var(--font-display), monospace",
                     fontSize: 11,
                     padding: "3px 8px",
                     borderRadius: 4,
                     border: "1px solid",
                     cursor: "pointer",
-                    background: epPage === i ? "#e5534b" : "transparent",
-                    borderColor: epPage === i ? "#e5534b" : "rgba(255,255,255,.15)",
+                    background: epPage === i ? "var(--theme-accent)" : "transparent",
+                    borderColor: epPage === i ? "var(--theme-accent)" : "rgba(255,255,255,.15)",
                     color: epPage === i ? "#fff" : "#9ca3af",
                   }}
                 >
@@ -2913,20 +3125,20 @@ function StreamWatchView({
                 onClick={() => selectEp(n)}
                 title={isStart ? `Season: ${seg.title}` : `EP ${n}`}
                 style={{
-                  fontFamily: "JetBrains Mono,monospace",
+                  fontFamily: "var(--font-display), monospace",
                   fontSize: 12,
                   padding: "7px 4px",
                   borderRadius: 6,
                   border: "1px solid",
                   cursor: "pointer",
-                  background: n === globalEp ? "#e5534b" : "rgba(255,255,255,.03)",
+                  background: n === globalEp ? "var(--theme-accent)" : "rgba(255,255,255,.03)",
                   borderColor:
                     n === globalEp
-                      ? "#e5534b"
+                      ? "var(--theme-accent)"
                       : isStart
-                        ? "rgba(229,83,75,.35)"
+                        ? "color-mix(in srgb, var(--theme-accent) 35%, transparent)"
                         : "rgba(255,255,255,.07)",
-                  color: n === globalEp ? "#fff" : isStart ? "#e5534b" : "#9ca3af",
+                  color: n === globalEp ? "#fff" : isStart ? "var(--theme-accent)" : "#9ca3af",
                   transition: "all .15s",
                 }}
               >
@@ -3255,12 +3467,12 @@ function AnimeStreamTab({
   return (
     <div>
       <Reveal>
-        <Eyebrow>LIVE STREAMING · MULTI-SERVER · ZERO ADS</Eyebrow>
+        <Eyebrow>LIVE STREAMING · MULTI-SERVER</Eyebrow>
         <h2 className="font-logo text-2xl text-fog tracking-tight mt-2 mb-1">
           Watch <span className="text-red">anime</span>
         </h2>
         <p className="mono-label text-dim mb-6">
-          85 000+ EPISODES · SUB &amp; DUB · SEASONS AUTO-COMBINED
+          SUB &amp; DUB · SEASONS AUTO-COMBINED · DOWNLOAD IN PLAYER
         </p>
       </Reveal>
 
@@ -3269,7 +3481,7 @@ function AnimeStreamTab({
         <div style={{ marginBottom: 28 }}>
           <p
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               color: "#6b7280",
               marginBottom: 10,
@@ -3323,7 +3535,7 @@ function AnimeStreamTab({
                     <div
                       style={{
                         height: "100%",
-                        background: "#e5534b",
+                        background: "var(--theme-accent)",
                         width: `${Math.min(100, (h.ep / (h.totalEps || 1)) * 100)}%`,
                       }}
                     />
@@ -3332,7 +3544,7 @@ function AnimeStreamTab({
                 <div style={{ padding: "6px 8px 8px" }}>
                   <p
                     style={{
-                      fontFamily: "Archivo Black,sans-serif",
+                      fontFamily: "var(--font-display), sans-serif",
                       fontSize: 11,
                       color: "#e8e6e3",
                       margin: 0,
@@ -3345,9 +3557,9 @@ function AnimeStreamTab({
                   </p>
                   <p
                     style={{
-                      fontFamily: "JetBrains Mono,monospace",
+                      fontFamily: "var(--font-display), monospace",
                       fontSize: 10,
-                      color: "#e5534b",
+                      color: "var(--theme-accent)",
                       margin: "3px 0 0",
                     }}
                   >
@@ -3365,7 +3577,7 @@ function AnimeStreamTab({
         <div style={{ marginBottom: 28 }}>
           <p
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               color: "#6b7280",
               marginBottom: 10,
@@ -3410,7 +3622,7 @@ function AnimeStreamTab({
                 <div style={{ padding: "6px 8px 8px" }}>
                   <p
                     style={{
-                      fontFamily: "Archivo Black,sans-serif",
+                      fontFamily: "var(--font-display), sans-serif",
                       fontSize: 11,
                       color: "#e8e6e3",
                       margin: 0,
@@ -3423,7 +3635,7 @@ function AnimeStreamTab({
                   </p>
                   <p
                     style={{
-                      fontFamily: "JetBrains Mono,monospace",
+                      fontFamily: "var(--font-display), monospace",
                       fontSize: 10,
                       color: "#6b7280",
                       margin: "3px 0 0",
@@ -3458,9 +3670,9 @@ function AnimeStreamTab({
             borderRadius: 8,
             boxSizing: "border-box",
             background: "rgba(255,255,255,.04)",
-            border: `1px solid ${mode === "search" && query ? "rgba(229,83,75,.4)" : "rgba(255,255,255,.1)"}`,
+            border: `1px solid ${mode === "search" && query ? "color-mix(in srgb, var(--theme-accent) 40%, transparent)" : "rgba(255,255,255,.1)"}`,
             color: "#e8e6e3",
-            fontFamily: "JetBrains Mono,monospace",
+            fontFamily: "var(--font-display), monospace",
             fontSize: 13,
             outline: "none",
             transition: "border-color .2s",
@@ -3510,7 +3722,7 @@ function AnimeStreamTab({
       {mode === "search" && query && (
         <p
           style={{
-            fontFamily: "JetBrains Mono,monospace",
+            fontFamily: "var(--font-display), monospace",
             fontSize: 11,
             color: "#6b7280",
             marginBottom: 12,
@@ -3553,7 +3765,7 @@ function AnimeStreamTab({
         <div style={{ marginBottom: 28 }}>
           <p
             style={{
-              fontFamily: "JetBrains Mono,monospace",
+              fontFamily: "var(--font-display), monospace",
               fontSize: 11,
               color: "#6b7280",
               marginBottom: 10,
@@ -3594,11 +3806,11 @@ function AnimeStreamTab({
                       position: "absolute",
                       top: 6,
                       left: 6,
-                      fontFamily: "JetBrains Mono,monospace",
+                      fontFamily: "var(--font-display), monospace",
                       fontSize: 9,
                       padding: "2px 6px",
                       borderRadius: 4,
-                      background: "rgba(229,83,75,.9)",
+                      background: "color-mix(in srgb, var(--theme-accent) 90%, transparent)",
                       color: "#fff",
                     }}
                   >
@@ -3610,7 +3822,7 @@ function AnimeStreamTab({
                         position: "absolute",
                         top: 6,
                         right: 6,
-                        fontFamily: "JetBrains Mono,monospace",
+                        fontFamily: "var(--font-display), monospace",
                         fontSize: 9,
                         padding: "2px 6px",
                         borderRadius: 4,
@@ -3625,7 +3837,7 @@ function AnimeStreamTab({
                 <div style={{ padding: "6px 8px 8px" }}>
                   <p
                     style={{
-                      fontFamily: "Archivo Black,sans-serif",
+                      fontFamily: "var(--font-display), sans-serif",
                       fontSize: 11,
                       color: "#e8e6e3",
                       margin: 0,
@@ -3638,7 +3850,7 @@ function AnimeStreamTab({
                   </p>
                   <p
                     style={{
-                      fontFamily: "JetBrains Mono,monospace",
+                      fontFamily: "var(--font-display), monospace",
                       fontSize: 10,
                       color: "#9ca3af",
                       margin: "3px 0 0",
@@ -3663,8 +3875,8 @@ function AnimeStreamTab({
               width: 28,
               height: 28,
               borderRadius: "50%",
-              border: "3px solid rgba(229,83,75,.2)",
-              borderTopColor: "#e5534b",
+              border: "3px solid color-mix(in srgb, var(--theme-accent) 20%, transparent)",
+              borderTopColor: "var(--theme-accent)",
               animation: "swspin 0.8s linear infinite",
             }}
           />
@@ -4393,7 +4605,7 @@ const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
 .vault-root {
-  --theme-accent: #E8283F; --theme-accent-2: #ff3a52; --theme-accent-3: #fff; --theme-glow: rgba(232,40,63,.35);
+  --theme-accent: var(--t-accent, #8b5cf6); --theme-accent-2: var(--t-accent-2, #22d3ee); --theme-accent-3: #fff; --theme-glow: color-mix(in srgb, var(--theme-accent) 35%, transparent);
   --bg: #0A0A0B; --panel: #121012; --fog: #EDEBEA; --dim: #8A8588;
   --border: rgba(255,255,255,0.14); --field-bg: #0A0A0B; --glass-bg: rgba(255,255,255,0.06);
   --glass-border: rgba(255,255,255,0.16);
@@ -4415,7 +4627,7 @@ const CSS = `
 .mono-label { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; }
 .text-fog { color: var(--fog); }
 .text-dim { color: var(--dim); }
-.text-red { color: var(--theme-accent, #E8283F); }
+.text-red { color: var(--theme-accent, #8b5cf6); }
 .bg-panel { background: var(--panel); }
 
 html { scroll-behavior: smooth; }
@@ -4427,11 +4639,11 @@ html { scroll-behavior: smooth; }
 
 /* scrub bar */
 .scrub-track { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.06); z-index: 60; }
-.scrub-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2DE2E6, #E8283F); }
+.scrub-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2DE2E6, var(--theme-accent)); }
 
 /* logo */
 .logo-mark {
-  width: 30px; height: 30px; border-radius: 8px; background: #E8283F; color: #fff;
+  width: 30px; height: 30px; border-radius: 8px; background: var(--theme-accent); color: #fff;
   font-family: 'Archivo Black', sans-serif; font-size: 0.95rem;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
@@ -4439,7 +4651,7 @@ html { scroll-behavior: smooth; }
 
 /* eyebrow */
 .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
-.eyebrow-dash { width: 18px; height: 2px; background: #E8283F; display: inline-block; flex-shrink: 0; }
+.eyebrow-dash { width: 18px; height: 2px; background: var(--theme-accent); display: inline-block; flex-shrink: 0; }
 
 /* liquid glass chrome */
 .glass-surface {
@@ -4456,7 +4668,7 @@ html { scroll-behavior: smooth; }
   .message-receipt-read { color: #2de2e6; text-shadow: 0 0 10px rgba(45,226,230,.35); }
   .message-receipt-failed { color: #ff8b96; }
 
- .site-nav { position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 50; min-height: 76px; transition: background-color .3s, border-color .3s, backdrop-filter .3s, box-shadow .3s; border-bottom: 1px solid rgba(255,255,255,.14); background: linear-gradient(100deg, rgba(7,13,22,.94), rgba(18,12,25,.88) 52%, rgba(7,14,20,.94)); box-shadow: 0 12px 40px rgba(0,0,0,.22); } .site-nav::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 12% 20%, rgba(45,226,230,.14), transparent 28%), radial-gradient(circle at 82% 0%, rgba(232,40,63,.14), transparent 30%); } .site-nav > div { position: relative; z-index: 1; } .site-nav-links { flex-wrap: nowrap; white-space: nowrap; } .site-nav-links .nav-link { line-height: 1.15; }
+ .site-nav { position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 50; min-height: 76px; transition: background-color .3s, border-color .3s, backdrop-filter .3s, box-shadow .3s; border-bottom: 1px solid rgba(255,255,255,.14); background: linear-gradient(100deg, rgba(7,13,22,.94), rgba(18,12,25,.88) 52%, rgba(7,14,20,.94)); box-shadow: 0 12px 40px rgba(0,0,0,.22); } .site-nav::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 12% 20%, rgba(45,226,230,.14), transparent 28%), radial-gradient(circle at 82% 0%, color-mix(in srgb, var(--theme-accent) 14%, transparent), transparent 30%); } .site-nav > div { position: relative; z-index: 1; } .site-nav-links { flex-wrap: nowrap; white-space: nowrap; } .site-nav-links .nav-link { line-height: 1.15; }
 .site-nav-scrolled { background: var(--glass-bg); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); border-bottom: 1px solid var(--glass-border); }
 .nav-link { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); transition: color .2s; }
 .nav-link:hover { color: var(--fog); }
@@ -4512,7 +4724,7 @@ html { scroll-behavior: smooth; }
 .device-screen { overflow-y: auto; max-height: 85vh; }
 #top, #browse, #leaderboard, #wallpaper-grid { scroll-margin-top: 156px; }
 .tab-pill { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); padding: 9px 18px; border-radius: 999px; transition: color .15s, background-color .15s, box-shadow .15s; }
-.tab-pill-active { color: #fff; background: var(--theme-accent, #E8283F); box-shadow: 0 0 16px var(--theme-glow, rgba(232,40,63,0.35)); }
+.tab-pill-active { color: #fff; background: var(--theme-accent, #8b5cf6); box-shadow: 0 0 16px var(--theme-glow, color-mix(in srgb, var(--theme-accent) 35%, transparent)); }
 
 /* tab crossfade */
 .view-fade { animation: viewFadeIn 0.45s cubic-bezier(.16,1,.3,1); transform-origin: 50% 0; }
@@ -4549,7 +4761,7 @@ html { scroll-behavior: smooth; }
 .hero-bg {
   position: absolute; inset: -10% -10% -30% -10%;
   background:
-    radial-gradient(circle at 22% 22%, rgba(232,40,63,0.20), transparent 55%),
+    radial-gradient(circle at 22% 22%, color-mix(in srgb, var(--theme-accent) 20%, transparent), transparent 55%),
     radial-gradient(circle at 78% 62%, rgba(45,226,230,0.08), transparent 50%),
     radial-gradient(circle at 50% 95%, rgba(0,0,0,0.5), transparent 60%);
   will-change: transform;
@@ -4566,7 +4778,7 @@ html { scroll-behavior: smooth; }
 .hero-title { font-family: 'Archivo Black', sans-serif; font-size: clamp(2.3rem, 8vw, 4.6rem); line-height: 1.05; color: var(--fog); }
 .section-rule { height: 1px; background: var(--border); margin-top: 18px; }
 .feature-badge { display: inline-flex; align-items: center; gap: 12px; border-radius: 14px; padding: 12px 18px; background: rgba(5,8,14,.56); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(12px); }
-.feature-badge-dot { width: 9px; height: 9px; background: #E8283F; border-radius: 2px; flex-shrink: 0; }
+.feature-badge-dot { width: 9px; height: 9px; background: var(--theme-accent); border-radius: 2px; flex-shrink: 0; }
 
 /* sakura art */
 .sakura-wrap { position: absolute; top: -8%; right: -10%; width: 62%; max-width: 480px; height: auto; pointer-events: none; z-index: 0; }
@@ -4575,14 +4787,14 @@ html { scroll-behavior: smooth; }
 @media (max-width: 768px) { .sakura-wrap { width: 86%; top: -4%; right: -14%; } .sakura-branch { opacity: 0.42; } }
 
 /* sakura petals */
-.petal { position: absolute; top: -4%; width: 8px; height: 10px; background: linear-gradient(135deg, #ffb6c4, #E8283F); border-radius: 60% 0 60% 0; opacity: 0.4; animation: petal-fall linear infinite; pointer-events: none; }
+.petal { position: absolute; top: -4%; width: 8px; height: 10px; background: linear-gradient(135deg, #ffb6c4, var(--theme-accent)); border-radius: 60% 0 60% 0; opacity: 0.4; animation: petal-fall linear infinite; pointer-events: none; }
 @keyframes petal-fall { 0% { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; } 10% { opacity: 0.4; } 100% { transform: translateY(560px) translateX(40px) rotate(280deg); opacity: 0; } }
 
 /* glitch kanji */
 .glitch-title { position: relative; font-family: 'Archivo Black', sans-serif; font-size: clamp(3.4rem, 22vw, 8rem); color: #EDEBEA; line-height: 1; margin-top: 14px; }
 .glitch-title::before, .glitch-title::after { content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .glitch-title::before { color: #2DE2E6; clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%); transform: translate(-3px, -2px); animation: glitch-a 2.6s infinite steps(1); mix-blend-mode: screen; }
-.glitch-title::after { color: #E8283F; clip-path: polygon(0 55%, 100% 55%, 100% 100%, 0 100%); transform: translate(3px, 2px); animation: glitch-b 2.6s infinite steps(1); mix-blend-mode: screen; }
+.glitch-title::after { color: var(--theme-accent); clip-path: polygon(0 55%, 100% 55%, 100% 100%, 0 100%); transform: translate(3px, 2px); animation: glitch-b 2.6s infinite steps(1); mix-blend-mode: screen; }
 @keyframes glitch-a { 0%, 92%, 100% { transform: translate(-3px,-2px); } 93% { transform: translate(4px,2px); } 95% { transform: translate(-5px,1px); } 97% { transform: translate(2px,-3px); } }
 @keyframes glitch-b { 0%, 90%, 100% { transform: translate(3px,2px); } 91% { transform: translate(-4px,-1px); } 94% { transform: translate(5px,3px); } 96% { transform: translate(-2px,2px); } }
 
@@ -4592,25 +4804,25 @@ html { scroll-behavior: smooth; }
 .loading-eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; letter-spacing: 0.22em; color: #8A8588; }
 .loading-sub { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; letter-spacing: 0.22em; color: #8A8588; text-transform: uppercase; margin-top: 6px; }
 .render-bar-track { width: min(320px, 64vw); height: 3px; background: #1c1a1c; border-radius: 2px; overflow: hidden; margin-top: 26px; }
-.render-bar-fill { height: 100%; background: #E8283F; }
+.render-bar-fill { height: 100%; background: var(--theme-accent); }
 .render-label { margin-top: 12px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.1em; font-size: 0.72rem; color: #8A8588; text-transform: uppercase; }
 .scanline-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 3px); mix-blend-mode: overlay; }
 
 /* buttons — liquid glass + all caps */
 .btn-primary, .btn-primary-sm, .btn-ghost, .btn-ghost-lg { text-transform: uppercase; letter-spacing: 0.06em; }
-.btn-primary { display: inline-flex; align-items: center; gap: 8px; background: var(--theme-accent, #E8283F); color: #fff; padding: 12px 26px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3); transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease; }
-.btn-primary:hover { background: #ff3a52; transform: translateY(-1px) scale(1.02); box-shadow: 0 8px 24px rgba(232,40,63,0.35), inset 0 1px 0 rgba(255,255,255,0.3); }
-.btn-primary-sm { background: var(--theme-accent, #E8283F); color: #fff; padding: 7px 18px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-.btn-primary-sm:hover { background: #ff3a52; }
+.btn-primary { display: inline-flex; align-items: center; gap: 8px; background: var(--theme-accent, #8b5cf6); color: #fff; padding: 12px 26px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3); transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease; }
+.btn-primary:hover { background: var(--theme-accent-2); transform: translateY(-1px) scale(1.02); box-shadow: 0 8px 24px color-mix(in srgb, var(--theme-accent) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.3); }
+.btn-primary-sm { background: var(--theme-accent, #8b5cf6); color: #fff; padding: 7px 18px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.btn-primary-sm:hover { background: var(--theme-accent-2); }
 .btn-ghost { display: inline-flex; align-items: center; gap: 6px; background: var(--glass-bg); backdrop-filter: blur(14px); border: 1px solid var(--glass-border); color: var(--fog); padding: 7px 16px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; transition: border-color .15s, background-color .15s, box-shadow .15s, transform .15s; }
 .btn-ghost:hover { border-color: rgba(255,255,255,0.5); transform: translateY(-1px); box-shadow: 0 8px 18px rgba(0,0,0,0.25); }
 .btn-ghost-lg { display: inline-flex; align-items: center; gap: 8px; background: var(--glass-bg); backdrop-filter: blur(14px); border: 1px solid var(--glass-border); color: var(--fog); padding: 12px 26px; border-radius: 999px; font-size: 0.8rem; font-weight: 500; transition: border-color .15s, background-color .15s, box-shadow .15s, transform .15s; }
 .btn-ghost-lg:hover { border-color: rgba(255,255,255,0.6); transform: translateY(-1px); }
 
 /* avatars */
-.avatar-btn { width: 34px; height: 34px; border-radius: 999px; background: #E8283F; color: white; font-family: 'JetBrains Mono', monospace; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.avatar-btn { width: 34px; height: 34px; border-radius: 999px; background: var(--theme-accent); color: white; font-family: 'JetBrains Mono', monospace; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .avatar-circle { border-radius: 999px; color: white; font-family: 'JetBrains Mono', monospace; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.avatar-edit-btn { position: absolute; bottom: -2px; right: -2px; width: 22px; height: 22px; border-radius: 999px; background: #E8283F; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid var(--bg); }
+.avatar-edit-btn { position: absolute; bottom: -2px; right: -2px; width: 22px; height: 22px; border-radius: 999px; background: var(--theme-accent); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid var(--bg); }
 .hidden-file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .profile-dropdown { position: absolute; right: 0; top: calc(100% + 8px); background: var(--glass-bg); backdrop-filter: blur(24px) saturate(160%); border: 1px solid var(--glass-border); border-radius: 16px; min-width: 210px; padding: 4px 0 6px; box-shadow: 0 14px 34px rgba(0,0,0,0.4); }
 .dropdown-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; font-size: 0.82rem; color: var(--fog); }
@@ -4623,12 +4835,12 @@ html { scroll-behavior: smooth; }
 .cut-card:hover .thumb::after { transform: translateX(120%); }
 .cut-card:hover .thumb { box-shadow: 0 0 0 1px rgba(255,255,255,0.1), 0 18px 38px rgba(0,0,0,0.5); }
 .play-orb { width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); transition: transform .2s ease, background-color .2s ease; }
-.cut-card:hover .play-orb { transform: scale(1.08); background: rgba(232,40,63,0.55); }
+.cut-card:hover .play-orb { transform: scale(1.08); background: color-mix(in srgb, var(--theme-accent) 55%, transparent); }
 .card-icon-btn { background: rgba(0,0,0,0.55); border-radius: 999px; padding: 6px; color: #EDEBEA; transition: color .15s, opacity .15s; }
 
 .tag-chip { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--border); padding: 2px 7px; border-radius: 999px; }
 .wallpaper-tag { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.6); color: #EDEBEA; font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
-.kind-tag { position: absolute; bottom: 8px; right: 8px; background: rgba(232,40,63,0.75); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.kind-tag { position: absolute; bottom: 8px; right: 8px; background: color-mix(in srgb, var(--theme-accent) 75%, transparent); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
 .category-tag { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.6); color: #EDEBEA; font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
 .icon-btn { color: var(--dim); padding: 4px; transition: color .15s; }
 .icon-btn:hover { color: var(--fog); }
@@ -4639,15 +4851,15 @@ html { scroll-behavior: smooth; }
 .safe-player-control-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .safe-player-secondary-row { margin-top: 8px; }
 .safe-player-button { border: 1px solid var(--glass-border); border-radius: 6px; padding: 6px 9px; background: rgba(255,255,255,.04); color: var(--fog); cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 10px; white-space: nowrap; }
-.safe-player-button:hover, .safe-player-active { border-color: var(--theme-accent, #E8283F); color: var(--theme-accent, #E8283F); background: rgba(232,40,63,.1); }
-.safe-player-primary { background: var(--theme-accent, #E8283F); border-color: var(--theme-accent, #E8283F); color: #fff; }
-.safe-player-primary:hover { color: #fff; background: #ff3a52; }
+.safe-player-button:hover, .safe-player-active { border-color: var(--theme-accent, #8b5cf6); color: var(--theme-accent, #8b5cf6); background: color-mix(in srgb, var(--theme-accent) 10%, transparent); }
+.safe-player-primary { background: var(--theme-accent, #8b5cf6); border-color: var(--theme-accent, #8b5cf6); color: #fff; }
+.safe-player-primary:hover { color: #fff; background: var(--theme-accent-2); }
 .safe-player-label, .safe-player-note { color: var(--dim); font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .04em; }
 .safe-player-note { margin: 8px 0 0; font-size: 9px; letter-spacing: .1em; }
-.safe-player-volume { width: min(180px, 30vw); accent-color: var(--theme-accent, #E8283F); }
+.safe-player-volume { width: min(180px, 30vw); accent-color: var(--theme-accent, #8b5cf6); }
 .call-status-card, .call-screen { border: 1px solid var(--glass-border); border-radius: 14px; padding: 22px; background: rgba(255,255,255,.03); }
 .call-screen { text-align: center; }
-.call-avatar { width: 62px; height: 62px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--theme-accent, #E8283F); color: #fff; font: 24px 'Archivo Black', sans-serif; }
+.call-avatar { width: 62px; height: 62px; margin: 0 auto 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--theme-accent, #8b5cf6); color: #fff; font: 24px 'Archivo Black', sans-serif; }
 
 .mature-blur { filter: blur(18px) brightness(0.5); }
 .mature-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; padding: 0 16px; z-index: 2; }
@@ -4661,7 +4873,7 @@ html { scroll-behavior: smooth; }
 .filter-divider { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 .tag-filter { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); background: var(--glass-bg); border: 1px solid var(--glass-border); padding: 6px 14px; border-radius: 999px; transition: color .15s, border-color .15s, background-color .15s, box-shadow .15s; }
 .tag-filter:disabled { opacity: 0.4; cursor: not-allowed; }
-.tag-filter-active { color: #E8283F; border-color: #E8283F; box-shadow: 0 0 12px rgba(232,40,63,0.18); }
+.tag-filter-active { color: var(--theme-accent); border-color: var(--theme-accent); box-shadow: 0 0 12px color-mix(in srgb, var(--theme-accent) 18%, transparent); }
 
 /* leaderboard */
 .leaderboard-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--glass-bg); backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 16px; }
@@ -4719,10 +4931,10 @@ html { scroll-behavior: smooth; }
 .level-silver { background: rgba(180,180,190,0.22); color: #cfd2d8; }
 .level-gold { background: rgba(232,180,40,0.22); color: #f0c14b; }
 .badge-pill { display: inline-flex; align-items: center; gap: 5px; font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; }
-.notif-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; background: #E8283F; border-radius: 999px; border: 2px solid var(--bg); }
+.notif-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; background: var(--theme-accent); border-radius: 999px; border: 2px solid var(--bg); }
 .notif-row { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
 .notif-row:last-child { border-bottom: none; }
-.notif-unread { background: rgba(232,40,63,0.07); }
+.notif-unread { background: color-mix(in srgb, var(--theme-accent) 7%, transparent); }
 /* chat drawer */
 .chat-backdrop { position: fixed; inset: 0; z-index: 88; }
 .chat-drawer { position: fixed; right: 0; top: 0; bottom: 0; width: min(360px, 100vw); z-index: 89; transform: translateX(100%); transition: transform 0.35s cubic-bezier(.16,1,.3,1); }
@@ -4732,7 +4944,7 @@ html { scroll-behavior: smooth; }
 .chat-messages-area { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 4px; }
 .chat-input-row { padding: 12px 14px 16px; border-top: 1px solid var(--border); flex-shrink: 0; display: flex; }
 .chat-bubble { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 14px 14px 14px 4px; padding: 8px 12px; max-width: 85%; }
-.chat-bubble-mine { align-self: flex-end; background: rgba(232,40,63,0.14); border-color: rgba(232,40,63,0.35); border-radius: 14px 14px 4px 14px; }
+.chat-bubble-mine { align-self: flex-end; background: color-mix(in srgb, var(--theme-accent) 14%, transparent); border-color: color-mix(in srgb, var(--theme-accent) 35%, transparent); border-radius: 14px 14px 4px 14px; }
 /* floating chat button */
 /* albums grid */
 .albums-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
@@ -4759,9 +4971,9 @@ html { scroll-behavior: smooth; }
 .device-screen { overflow-y: auto; overflow-x: hidden; max-height: calc(100vh - 180px); }
 .device-preview-stage { display: flex; justify-content: center; padding: 20px 0 40px; }
 
-.chat-fab { position: fixed; bottom: 28px; left: 22px; z-index: 87; width: 52px; height: 52px; border-radius: 999px; background: #E8283F; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(232,40,63,0.45); transition: box-shadow .15s ease; }
-.chat-fab:hover { transform: scale(1.08); box-shadow: 0 12px 30px rgba(232,40,63,0.55); }
-.chat-fab-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; background: #fff; border-radius: 999px; border: 2px solid #E8283F; animation: pulse-dot 2s infinite; }
+.chat-fab { position: fixed; bottom: 28px; left: 22px; z-index: 87; width: 52px; height: 52px; border-radius: 999px; background: var(--theme-accent); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px color-mix(in srgb, var(--theme-accent) 45%, transparent); transition: box-shadow .15s ease; }
+.chat-fab:hover { transform: scale(1.08); box-shadow: 0 12px 30px color-mix(in srgb, var(--theme-accent) 55%, transparent); }
+.chat-fab-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; background: #fff; border-radius: 999px; border: 2px solid var(--theme-accent); animation: pulse-dot 2s infinite; }
 .live-dot-green { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: #22c55e; animation: pulse-dot 1.6s infinite; }
 .live-dot-amber { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: #f0c14b; }
 @keyframes pulse-dot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.7; } }
@@ -4769,7 +4981,7 @@ html { scroll-behavior: smooth; }
 .coming-soon-card { text-align: center; padding: 70px 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--glass-bg); backdrop-filter: blur(16px); }
 .download-card { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 18px; padding: 20px 22px; }
 .download-code { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--fog); margin-top: 6px; letter-spacing: 0.04em; }
-.episode-num-tag { position: absolute; top: 8px; left: 8px; background: rgba(232,40,63,0.85); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.episode-num-tag { position: absolute; top: 8px; left: 8px; background: color-mix(in srgb, var(--theme-accent) 85%, transparent); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
 
 /* anime cover grid — like MAL/AniList browsing */
 .anime-cover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px; }
@@ -4793,18 +5005,18 @@ html { scroll-behavior: smooth; }
 .anime-news-body { padding: 10px 12px 12px; }
 .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .anime-news-item { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 14px; padding: 12px 14px; }
-.news-cat-badge { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; background: rgba(232,40,63,0.18); color: #E8283F; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
+.news-cat-badge { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; background: color-mix(in srgb, var(--theme-accent) 18%, transparent); color: var(--theme-accent); padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
 .anime-airing-dot { position: absolute; top: 6px; left: 6px; width: 8px; height: 8px; background: #22c55e; border-radius: 999px; border: 2px solid var(--bg); animation: pulse-dot 2s infinite; }
 .dub-badge { position: absolute; bottom: 8px; right: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; font-weight: 600; }
 .dub-sub { background: rgba(45,226,230,0.2); color: #2DE2E6; }
-.dub-dub { background: rgba(232,40,63,0.2); color: #E8283F; }
+.dub-dub { background: color-mix(in srgb, var(--theme-accent) 20%, transparent); color: var(--theme-accent); }
 .dub-both { background: rgba(232,180,40,0.2); color: #f0c14b; }
 .field-input::placeholder { color: #5e5b5d; }
-.field-input:focus { outline: none; border-color: #E8283F; }
+.field-input:focus { outline: none; border-color: var(--theme-accent); }
 
 /* homepage live wallpaper layer */
-.live-wallpaper-feature-head { position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:18px; padding:22px; border:1px solid var(--glass-border); border-radius:22px; background:linear-gradient(135deg, rgba(232,40,63,.13), rgba(255,255,255,.025) 46%, rgba(45,226,230,.08)); box-shadow:0 18px 48px rgba(0,0,0,.22); }
-.live-wallpaper-feature-head h2 { position:relative; z-index:1; text-shadow:0 0 28px rgba(232,40,63,.2); }
+.live-wallpaper-feature-head { position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:18px; padding:22px; border:1px solid var(--glass-border); border-radius:22px; background:linear-gradient(135deg, color-mix(in srgb, var(--theme-accent) 13%, transparent), rgba(255,255,255,.025) 46%, rgba(45,226,230,.08)); box-shadow:0 18px 48px rgba(0,0,0,.22); }
+.live-wallpaper-feature-head h2 { position:relative; z-index:1; text-shadow:0 0 28px color-mix(in srgb, var(--theme-accent) 20%, transparent); }
 .live-wallpaper-random-tools { position:relative; z-index:5; display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
 .live-wallpaper-random-search { min-width:220px; padding:8px 12px; } .site-nav > div { min-height: 72px; }
 .live-wallpaper-random-search input { min-width:0; width:100%; background:transparent; border:0; outline:0; color:var(--fog); font-size:.78rem; }
@@ -4812,12 +5024,12 @@ html { scroll-behavior: smooth; }
 .live-wallpaper-browser { position: relative; z-index: 3; }
 .live-wallpaper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .live-wallpaper-card { min-width: 0; padding: 10px; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--glass-bg); cursor: pointer; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
-.live-wallpaper-card:hover, .live-wallpaper-card:focus-visible { transform: translateY(-3px) scale(1.01); border-color: var(--theme-accent, #E8283F); box-shadow: 0 12px 30px rgba(0,0,0,.28), 0 0 24px rgba(232,40,63,.12); outline: none; }
+.live-wallpaper-card:hover, .live-wallpaper-card:focus-visible { transform: translateY(-3px) scale(1.01); border-color: var(--theme-accent, #8b5cf6); box-shadow: 0 12px 30px rgba(0,0,0,.28), 0 0 24px color-mix(in srgb, var(--theme-accent) 12%, transparent); outline: none; }
 .live-wallpaper-card[tabindex] { outline: none; }
 .live-wallpaper-video { display: block; }
 .live-theme-asset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .live-theme-asset-card { min-width: 0; padding: 9px; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(255,255,255,.03); }
-.live-theme-asset-card.live-theme-asset-selected { border-color: var(--theme-accent, #E8283F); box-shadow: 0 0 16px var(--theme-glow, rgba(232,40,63,.22)); }
+.live-theme-asset-card.live-theme-asset-selected { border-color: var(--theme-accent, #8b5cf6); box-shadow: 0 0 16px var(--theme-glow, color-mix(in srgb, var(--theme-accent) 22%, transparent)); }
 .live-theme-asset-preview { position: relative; aspect-ratio: 16/9; overflow: hidden; border-radius: 8px; background: #09090b; }
 .live-theme-asset-preview .live-wallpaper-visual { position: absolute; inset: 0; }
 .live-theme-asset-status { position: absolute; top: 7px; left: 7px; z-index: 4; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,.7); color: #fff; font: 9px 'JetBrains Mono', monospace; letter-spacing: .08em; }
@@ -4828,7 +5040,7 @@ html { scroll-behavior: smooth; }
 .live-theme-upload-details { border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; }
 .live-theme-upload-details summary { cursor: pointer; }
 @media (max-width: 640px) { .live-theme-asset-grid { grid-template-columns: 1fr; } }
-.live-wallpaper-selected { border-color: var(--theme-accent, #E8283F); box-shadow: 0 0 20px var(--theme-glow, rgba(232,40,63,.25)); }
+.live-wallpaper-selected { border-color: var(--theme-accent, #8b5cf6); box-shadow: 0 0 20px var(--theme-glow, color-mix(in srgb, var(--theme-accent) 25%, transparent)); }
 .live-wallpaper-preview { position: relative; overflow: hidden; border-radius: 11px; aspect-ratio: 16/9; background: #09090b; }
 .live-wallpaper-visual { position: absolute; inset: 0; overflow: hidden; }
 .live-wallpaper-visual > img, .live-wallpaper-visual > video { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; opacity: var(--av-live-opacity, .88); animation: live-wallpaper-drift 18s ease-in-out infinite alternate; }
@@ -4869,18 +5081,18 @@ html { scroll-behavior: smooth; }
 .has-home-wallpaper > .vignette, .has-home-wallpaper > .grain-overlay { display: none; }
 .has-home-wallpaper .av-home-wallpaper-layer > .live-wallpaper-visual > img,
 .has-home-wallpaper .av-home-wallpaper-layer > .live-wallpaper-visual > video { animation: none; transform: none; image-rendering: auto; }
-.av-theme-announce { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 55; padding: 5px 12px; border: 1px solid var(--theme-accent, #E8283F); border-radius: 999px; background: rgba(8,8,12,.78); color: #fff; font: 10px 'JetBrains Mono', monospace; letter-spacing: .06em; pointer-events: none; opacity: .9; }
+.av-theme-announce { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 55; padding: 5px 12px; border: 1px solid var(--theme-accent, #8b5cf6); border-radius: 999px; background: rgba(8,8,12,.78); color: #fff; font: 10px 'JetBrains Mono', monospace; letter-spacing: .06em; pointer-events: none; opacity: .9; }
 .av-pt-parallax { animation: av-theme-parallax 18s ease-in-out infinite alternate; }
 @keyframes av-theme-parallax { from { transform: translate3d(-.5%, -.3%, 0) scale(1.02); } to { transform: translate3d(.5%, .3%, 0) scale(1.05); } }
-.av-live-theme .site-nav-scrolled { border-color: var(--theme-accent, #E8283F); }
-.av-live-theme .icon-btn:hover, .av-live-theme .nav-link:hover { color: var(--theme-accent, #E8283F); }
+.av-live-theme .site-nav-scrolled { border-color: var(--theme-accent, #8b5cf6); }
+.av-live-theme .icon-btn:hover, .av-live-theme .nav-link:hover { color: var(--theme-accent, #8b5cf6); }
 @media (max-width: 640px) { .av-theme-announce { top: 68px; font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { .av-pt-parallax { animation: none !important; } }
 
 
 /* music */
 .music-hub { position: relative; }
-.music-hero { position: relative; overflow: hidden; background: radial-gradient(circle at 85% 15%, rgba(232,40,63,.30), transparent 32%), radial-gradient(circle at 15% 0%, rgba(45,226,230,.15), transparent 28%), linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.015)); box-shadow: 0 24px 80px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.12); } .music-hero::after { content: 'ANIMEVAULT RADIO'; position: absolute; right: 24px; bottom: 18px; color: rgba(255,255,255,.08); font: 700 clamp(2rem, 8vw, 5rem)/1 'Archivo Black', sans-serif; letter-spacing: -.08em; pointer-events: none; } .music-track-card { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; } .music-track-card:hover { transform: translateY(-3px); border-color: rgba(232,40,63,.42); box-shadow: 0 14px 34px rgba(0,0,0,.24); }
+.music-hero { position: relative; overflow: hidden; background: radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--theme-accent) 30%, transparent), transparent 32%), radial-gradient(circle at 15% 0%, rgba(45,226,230,.15), transparent 28%), linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.015)); box-shadow: 0 24px 80px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.12); } .music-hero::after { content: 'ANIMEVAULT RADIO'; position: absolute; right: 24px; bottom: 18px; color: rgba(255,255,255,.08); font: 700 clamp(2rem, 8vw, 5rem)/1 'Archivo Black', sans-serif; letter-spacing: -.08em; pointer-events: none; } .music-track-card { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; } .music-track-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--theme-accent) 42%, transparent); box-shadow: 0 14px 34px rgba(0,0,0,.24); }
 .music-playlist-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .music-playlist-form .field-input { flex: 1 1 260px; min-width: 0; }
 .spotify-frame { display: block; width: 100%; min-height: 380px; border: 0; border-radius: 16px; background: #121212; }
@@ -5004,7 +5216,7 @@ html { scroll-behavior: smooth; }
 .settings-search-results { display: grid; gap: 5px; margin-top: 8px; }
 .settings-search-results button { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; color: var(--fog); background: rgba(45,226,230,.06); text-align: left; font-size: .78rem; }
 .settings-section-kicker { margin-top: 20px; padding: 9px 11px; border: 1px solid rgba(45,226,230,.2); border-radius: 10px; color: #7ff3e9; background: rgba(45,226,230,.06); font: 10px 'JetBrains Mono', monospace; letter-spacing: .14em; }
-.settings-section-account { color: #ff9eaa; border-color: rgba(232,40,63,.22); background: rgba(232,40,63,.06); }
+.settings-section-account { color: #ff9eaa; border-color: color-mix(in srgb, var(--theme-accent) 22%, transparent); background: color-mix(in srgb, var(--theme-accent) 6%, transparent); }
 .settings-account-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(255,255,255,.035); }
 @media (max-width: 520px) { .settings-account-card { align-items: flex-start; flex-direction: column; } .settings-account-card .btn-ghost { width: 100%; justify-content: center; } }
 
@@ -5055,7 +5267,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .manga-controls { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; max-width: 1240px; margin: 0 auto 22px; }
 .manga-control-label { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; color: #7ff3e9; font: 10px 'JetBrains Mono', monospace; text-transform: uppercase; }
 .manga-controls select, .manga-detail-toolbar select, .manga-reader-settings select { min-height: 34px; padding: 7px 10px; border: 1px solid var(--glass-border); border-radius: 9px; color: var(--fog); background: rgba(255,255,255,.05); font-size: .75rem; }
-.manga-feature-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 1240px; margin: 0 auto 24px; padding: 23px; border: 1px solid rgba(232,40,63,.26); border-radius: 18px; background: linear-gradient(120deg, rgba(232,40,63,.12), rgba(124,58,237,.08), rgba(45,226,230,.08)); }
+.manga-feature-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 1240px; margin: 0 auto 24px; padding: 23px; border: 1px solid color-mix(in srgb, var(--theme-accent) 26%, transparent); border-radius: 18px; background: linear-gradient(120deg, color-mix(in srgb, var(--theme-accent) 12%, transparent), rgba(124,58,237,.08), rgba(45,226,230,.08)); }
 .manga-feature-row h2 { margin: 6px 0; font: 1.45rem 'Archivo Black', sans-serif; }
 .manga-feature-row p:not(.mono-label) { max-width: 650px; color: var(--dim); font-size: .84rem; line-height: 1.6; }
 .manga-feature-stat { display: grid; min-width: 150px; place-items: center; color: #7ff3e9; }
@@ -5293,6 +5505,159 @@ body { overflow-x: hidden; max-width: 100vw; }
 }
 `;
 
+const EMBED_CSS = `
+  .vault-root.mv-embed {
+    --theme-accent: var(--t-accent, #8b5cf6);
+    --theme-accent-2: var(--t-accent-2, #22d3ee);
+    --theme-glow: color-mix(in srgb, var(--theme-accent) 35%, transparent);
+    --bg: transparent; --panel: #10111a; --fog: #f1f1f8; --dim: #b8b9ce;
+    --border: rgba(255,255,255,.08); --field-bg: rgba(4,5,11,.62);
+    --glass-bg: rgba(255,255,255,.04); --glass-border: rgba(255,255,255,.1);
+    padding: 8px 0 32px; min-height: auto; background: transparent;
+    font-family: var(--font-body, Inter, sans-serif); color: var(--fog);
+  }
+  .vault-root.mv-embed.stream-page { padding-top: 0; }
+  .vault-root.mv-embed .font-logo {
+    font-family: var(--font-display, Sora, sans-serif); font-weight: 600;
+    letter-spacing: -0.03em; text-transform: none;
+  }
+  .vault-root.mv-embed .eyebrow {
+    font-family: var(--font-display, Sora, sans-serif); color: #b9b9cc;
+    letter-spacing: .26em; font-size: .66rem; font-weight: 500;
+  }
+  .vault-root.mv-embed .eyebrow-dash { background: linear-gradient(90deg, var(--theme-accent), var(--theme-accent-2)); }
+  .vault-root.mv-embed .mono-label {
+    font-family: var(--font-display, Sora, sans-serif); letter-spacing: .16em;
+  }
+  .vault-root.mv-embed .text-red {
+    color: transparent !important;
+    background: linear-gradient(102deg, color-mix(in srgb, var(--theme-accent-2) 88%, white), color-mix(in srgb, var(--theme-accent) 88%, white));
+    -webkit-background-clip: text; background-clip: text;
+  }
+  .vault-root.mv-embed .tab-pill {
+    font-family: var(--font-display, Sora, sans-serif); font-size: .68rem;
+    letter-spacing: .12em; text-transform: uppercase; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.04);
+    color: #d6d6e4; min-height: 38px; padding: 8px 16px;
+  }
+  .vault-root.mv-embed .tab-pill:hover { color: #fff; border-color: color-mix(in srgb, var(--theme-accent) 45%, transparent); }
+  .vault-root.mv-embed .tab-pill-active {
+    color: #06060c !important; border-color: transparent !important;
+    background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2)) !important;
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--theme-accent) 32%, transparent);
+  }
+  .vault-root.mv-embed .tag-filter {
+    font-family: var(--font-body, Inter, sans-serif); text-transform: none; letter-spacing: 0;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,.1);
+    background: rgba(255,255,255,.04); color: #c2c2d4; padding: 6px 12px;
+  }
+  .vault-root.mv-embed .tag-filter:hover { color: #fff; border-color: rgba(255,255,255,.25); }
+  .vault-root.mv-embed .tag-filter-active {
+    color: #06060c !important; border-color: transparent !important;
+    background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2)) !important;
+  }
+  .vault-root.mv-embed input, .vault-root.mv-embed select, .vault-root.mv-embed textarea {
+    border-radius: 14px !important; border-color: rgba(255,255,255,.1) !important;
+    background: rgba(4,5,11,.62) !important; color: #f1f1f8 !important;
+    font-family: var(--font-body, Inter, sans-serif) !important; font-size: .84rem !important;
+  }
+  .vault-root.mv-embed input:focus { outline: none; border-color: var(--theme-accent) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-accent) 16%, transparent); }
+  .vault-root.mv-embed button { font-family: inherit; }
+  .vault-root.mv-embed .stream-watch-shell {
+    border: 1px solid rgba(255,255,255,.08); border-radius: 22px;
+    background: linear-gradient(158deg, rgba(23,24,38,.74), rgba(8,9,15,.7));
+    padding: clamp(12px, 2vw, 22px); box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 18px 50px rgba(0,0,0,.28);
+  }
+  .vault-root.mv-embed .stream-download-panel {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    margin: 4px 0 16px; padding: 12px 14px; border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.08);
+    background: linear-gradient(158deg, rgba(23,24,38,.68), rgba(8,9,15,.62));
+  }
+  .vault-root.mv-embed .stream-download-btn {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    border-radius: 999px; border: 1px solid transparent; padding: 9px 16px;
+    font-size: .78rem; font-weight: 600; color: #06060c;
+    background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2));
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--theme-accent) 28%, transparent);
+  }
+  .vault-root.mv-embed .stream-download-btn:hover { filter: brightness(1.08); }
+  .vault-root.mv-embed .stream-download-btn.cancel {
+    color: #f1f1f8; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.16); box-shadow: none;
+  }
+  .vault-root.mv-embed .stream-download-btn.secondary {
+    color: #f1f1f8; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.16); box-shadow: none;
+  }
+  .vault-root.mv-embed .stream-download-btn.secondary:hover { background: rgba(255,255,255,.11); }
+  .vault-root.mv-embed .stream-download-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .vault-root.mv-embed .stream-download-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vault-root.mv-embed .stream-download-copy { min-width: 0; flex: 1 1 220px; }
+  .vault-root.mv-embed .stream-download-title { margin: 0; font-size: .78rem; color: #f1f1f8; font-weight: 550; }
+  .vault-root.mv-embed .stream-download-note { margin: 3px 0 0; font-size: .68rem; color: #b8b9ce; }
+  .vault-root.mv-embed .stream-download-track {
+    height: 5px; width: 100%; margin-top: 8px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.09);
+  }
+  .vault-root.mv-embed .stream-download-fill {
+    height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--theme-accent), var(--theme-accent-2)); transition: width .2s;
+  }
+  .vault-root.mv-embed .stream-watch-header {
+    border-radius: 10px; overflow: hidden; margin-bottom: 18px; border: 1px solid rgba(255,255,255,.07);
+  }
+  .vault-root.mv-embed .stream-watch-header .h2 {
+    font-family: var(--font-display, Sora, sans-serif); letter-spacing: -0.02em;
+  }
+  .vault-root.mv-embed .player-frame { border-radius: 18px !important; border: 1px solid rgba(255,255,255,.08); }
+  .vault-root.mv-embed .safe-player-controls { border-radius: 16px; border-color: rgba(255,255,255,.08); background: rgba(255,255,255,.03); }
+  .vault-root.mv-embed .safe-player-active {
+    border-color: var(--theme-accent) !important; color: var(--theme-accent) !important;
+    background: color-mix(in srgb, var(--theme-accent) 14%, transparent) !important;
+  }
+  .vault-root.mv-embed .safe-player-primary {
+    background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2)) !important;
+    border-color: transparent !important; color: #06060c !important;
+  }
+  .vault-root.mv-embed ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, color-mix(in srgb, var(--theme-accent) 45%, transparent), rgba(255,255,255,.12)); }
+  .vault-root.mv-embed .vault-root > main, .vault-root.mv-embed > section { animation: none; }
+  .vault-root.mv-embed .sw-resume {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 10px; padding: 8px 12px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03);
+    font-size: .68rem; color: #b9bad0;
+  }
+  .vault-root.mv-embed .sw-resume button {
+    border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05);
+    color: #f1f1f8; font-size: .66rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .vault-root.mv-embed .sw-resume button:hover { background: rgba(255,255,255,.11); }
+  .vault-root.mv-embed .sw-next {
+    position: absolute; inset: 0; z-index: 35; display: grid; place-items: center; padding: 16px;
+    background: linear-gradient(180deg, rgba(5,6,12,.72), rgba(5,6,12,.92));
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-align: center;
+  }
+  .vault-root.mv-embed .sw-next-card {
+    width: min(420px, 100%); padding: 18px 18px 16px; border-radius: 20px;
+    border: 1px solid rgba(255,255,255,.12); background: linear-gradient(160deg, rgba(23,24,38,.96), rgba(10,11,22,.96));
+    box-shadow: 0 24px 64px rgba(0,0,0,.55);
+  }
+  .vault-root.mv-embed .sw-next-card:focus { outline: none; }
+  .vault-root.mv-embed .sw-next-eyebrow { margin: 0; font-family: var(--font-display, Sora, sans-serif); font-size: .6rem; letter-spacing: .18em; text-transform: uppercase; color: var(--theme-accent-2); }
+  .vault-root.mv-embed .sw-next-title { margin: 6px 0 0; font-family: var(--font-display, Sora, sans-serif); font-size: 1.2rem; font-weight: 600; letter-spacing: -0.02em; color: #f5f5fb; }
+  .vault-root.mv-embed .sw-next-copy { margin: 6px 0 0; font-size: .74rem; line-height: 1.5; color: #b9bad0; }
+  .vault-root.mv-embed .sw-next-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+  .vault-root.mv-embed .sw-next-btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05);
+    color: #f1f1f8; font-size: .72rem; font-weight: 600; cursor: pointer;
+  }
+  .vault-root.mv-embed .sw-next-btn:hover { background: rgba(255,255,255,.1); }
+  .vault-root.mv-embed .sw-next-btn.primary {
+    border-color: transparent; color: #06060c;
+    background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2));
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--theme-accent) 28%, transparent);
+  }
+  .vault-root.mv-embed .sw-next-btn.primary:hover { filter: brightness(1.07); background: linear-gradient(120deg, var(--theme-accent), var(--theme-accent-2)); }
+`;
+
 export function WatchAnimeEmbedded({ initialSubTab = "Stream" }) {
   const [animeSubTab, setAnimeSubTab] = useState(initialSubTab);
   const [animeEpisodes] = useState([]);
@@ -5301,12 +5666,7 @@ export function WatchAnimeEmbedded({ initialSubTab = "Stream" }) {
   return (
     <div className="vault-root mv-embed dark" style={{ background: "transparent", borderRadius: 20 }}>
       <style>{CSS}</style>
-      <style>{`
-        .vault-root.mv-embed { padding: 8px 0 32px; min-height: auto; background: transparent; }
-        .vault-root.mv-embed .vault-root > main, .vault-root.mv-embed > section { animation: none; }
-        .vault-root.mv-embed .tag-filter { cursor: pointer; }
-        .vault-root.mv-embed .tab-pill { cursor: pointer; }
-      `}</style>
+      <style>{EMBED_CSS}</style>
       <div className="flex flex-wrap gap-2 mb-6">
         {ANIME_SUBTABS.map((t) => (
           <button
@@ -5351,6 +5711,60 @@ export function WatchAnimeEmbedded({ initialSubTab = "Stream" }) {
         title={animePlayTitle}
         onClose={() => setAnimePlayUrl(null)}
       />
+    </div>
+  );
+}
+
+export function StreamAnimeWatch({ animeId, initialEp = 1, backHref = "/anime" }) {
+  const [anime, setAnime] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let dead = false;
+    setAnime(null);
+    setError("");
+    const id = Number(animeId);
+    if (!Number.isFinite(id) || id <= 0) {
+      setError("This title is not available.");
+      return;
+    }
+    alById(id)
+      .then((d) => {
+        if (dead) return;
+        if (!d?.Media) setError("This title could not be loaded from AniList.");
+        else setAnime(d.Media);
+      })
+      .catch(() => {
+        if (!dead) setError("Could not reach AniList. Check your connection and try again.");
+      });
+    return () => {
+      dead = true;
+    };
+  }, [animeId]);
+  return (
+    <div className="vault-root mv-embed dark stream-page" style={{ background: "transparent", borderRadius: 20 }}>
+      <style>{CSS}</style>
+      <style>{EMBED_CSS}</style>
+      {error ? (
+        <div className="panel p-8 text-center">
+          <p className="text-sm text-[#f1f1f8]">{error}</p>
+          <button type="button" className="btn btn-primary btn-sm mt-4" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </div>
+      ) : !anime ? (
+        <div className="panel p-10 text-center text-sm text-[#b8b9ce]">Loading player…</div>
+      ) : (
+        <div className="stream-watch-shell">
+          <StreamWatchView
+            anime={anime}
+            initEp={Math.max(1, Number(initialEp) || 1)}
+            initSec={0}
+            onBack={() => {
+              window.location.href = backHref || `/anime/${animeId}`;
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

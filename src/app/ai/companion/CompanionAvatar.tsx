@@ -209,6 +209,17 @@ export default function CompanionAvatar({
           onTimeOfDay={setTimeOfDay}
         />
 
+        {/* Soft cinematic vignette over the 3D room for depth and focus. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(125% 95% at 50% 42%, transparent 46%, rgba(3,4,10,0.28) 80%, rgba(3,4,10,0.62) 100%)",
+            boxShadow: "inset 0 0 90px rgba(0,0,0,0.32)",
+          }}
+        />
+
         <div className="absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1.5">
           <span className="chip bg-black/55 backdrop-blur-md" title="The companion is a 3D character in a 3D room">
             <Box size={11} /> 3D

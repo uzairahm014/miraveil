@@ -6,6 +6,7 @@ import {
   chooseDimensions,
   countImagesToday,
   generateImage,
+  getGeneratedAsset,
   imageDimensions,
   jsonError,
   listImageJobs,
@@ -19,7 +20,21 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-export async function GET() {
+export async function GET(request: Request) {
+  // Public asset stream for generated images (unguessable id in the URL).
+  const assetId = new URL(request.url).searchParams.get("asset");
+  if (assetId) {
+    const id = assetId.slice(0, 80);
+    if (!/^img_[a-zA-Z0-9_-]+$/.test(id)) return new Response("Not found", { status: 404 });
+    const asset = await getGeneratedAsset(id);
+    if (!asset) return new Response("Not found", { status: 404 });
+    return new Response(new Uint8Array(Buffer.from(asset.data, "base64")), {
+      headers: {
+        "content-type": asset.content_type || "image/jpeg",
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+    });
+  }
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in to generate images." }, { status: 401 });
   const limit = await imageLimitFor(user.id);
@@ -63,7 +78,7 @@ export async function POST(request: Request) {
     const aspect = typeof body.aspect === "string" ? body.aspect : "square";
     const { width, height } = chooseDimensions(aspect, true);
     const { buffer, contentType } = await generateImage(prompt, width, height);
-    const url = saveGenerated(buffer, contentType);
+    const url = await saveGenerated(buffer, contentType);
     await recordImageJob(user.id, prompt, "complete", url, null);
     const nextUsed = used + 1;
     // Report the real pixel size. The image service may return a different size.

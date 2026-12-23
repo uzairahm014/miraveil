@@ -10,13 +10,14 @@ import type { User } from "./auth";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const KEY_FILE = path.join(DATA_DIR, "ai-secret.key");
-const GENERATED_DIR = path.join(process.cwd(), "public", "generated");
 
 declare global {
   // eslint-disable-next-line no-var
   var __miraveilAiKey: Buffer | undefined;
   // eslint-disable-next-line no-var
   var __miraveilRates: Map<string, number[]> | undefined;
+  // eslint-disable-next-line no-var
+  var __miraveilAssetsReady: Promise<void> | undefined;
 }
 
 /**
@@ -348,6 +349,15 @@ export class AiError extends Error {
   constructor(message: string, status = 400) {
     super(message);
     this.status = status;
+  }
+}
+
+/** Raised when the free image service asks the caller to wait before the next image. */
+export class ImageLimitError extends AiError {
+  retryAfter: number;
+  constructor(message: string, retryAfter: number) {
+    super(message, 429);
+    this.retryAfter = Math.max(1, Math.ceil(retryAfter));
   }
 }
 
@@ -801,38 +811,7 @@ export function chooseDimensions(aspect: string, premium: boolean) {
 
 export type ImageResult = { url: string; prompt: string; width: number; height: number; createdAt: string };
 
-export async function generateImage(prompt: string, width: number, height: number): Promise<{ buffer: Buffer; contentType: string }> {
-  const seed = Math.floor(Math.random() * 1_000_000_000);
-  const base = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}`;
-  const params = new URLSearchParams({
-    width: String(width),
-    height: String(height),
-    nologo: "true",
-    seed: String(seed),
-  });
-  const attempt = async (withModel: boolean) => {
-    const url = withModel ? `${base}?${params}&model=flux` : `${base}?${params}`;
-    return fetch(url, {
-      signal: AbortSignal.timeout(150_000),
-      cache: "no-store",
-      headers: { accept: "image/*" },
-    });
-  };
-
-  let res: Response;
-  try {
-    res = await attempt(true);
-    if (!res.ok) res = await attempt(false);
-  } catch (error) {
-    throw new AiError(
-      `The image service did not answer: ${error instanceof Error ? error.message : "network error"}. Try again.`,
-      502,
-    );
-  }
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new AiError(`Image service error ${res.status}. ${body.slice(0, 160)}`.trim(), 502);
-  }
+async function readImageResponse(res: Response): Promise<{ buffer: Buffer; contentType: string }> {
   const contentType = res.headers.get("content-type") ?? "";
   if (!contentType.startsWith("image/")) {
     throw new AiError("The image service answered with something that is not an image.", 502);
@@ -841,6 +820,93 @@ export async function generateImage(prompt: string, width: number, height: numbe
   if (arrayBuffer.byteLength < 1024) throw new AiError("The image service returned an empty image.", 502);
   if (arrayBuffer.byteLength > 12_000_000) throw new AiError("The image was too large to store.", 502);
   return { buffer: Buffer.from(arrayBuffer), contentType };
+}
+
+function retrySecondsFromResponse(res: Response, message = ""): number {
+  const header = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.ceil(header);
+  const match = message.match(/retry after\s+(\d+)/i);
+  if (match) return Number(match[1]);
+  return 47;
+}
+
+/**
+ * Generate one image for free.
+ *
+ * Without a key, the Pollinations classic route serves one `sana` image every
+ * 45 seconds per network. When that slot is busy it answers 402 with a
+ * Retry-After value; this function throws ImageLimitError so the caller can
+ * wait and retry instead of failing the request.
+ *
+ * If POLLINATIONS_API_KEY is set, the keyed endpoint is tried first.
+ */
+export async function generateImage(
+  prompt: string,
+  width: number,
+  height: number,
+  seedValue?: number,
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const seed =
+    typeof seedValue === "number" && Number.isFinite(seedValue)
+      ? Math.abs(Math.floor(seedValue)) % 1_000_000_000
+      : Math.floor(Math.random() * 1_000_000_000);
+  const apiKey = process.env.POLLINATIONS_API_KEY?.trim();
+  if (apiKey) {
+    const params = new URLSearchParams({
+      width: String(width),
+      height: String(height),
+      nologo: "true",
+      seed: String(seed),
+      model: "flux",
+    });
+    try {
+      const res = await fetch(`https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${params}`, {
+        signal: AbortSignal.timeout(90_000),
+        cache: "no-store",
+        headers: { accept: "image/*", authorization: `Bearer ${apiKey}` },
+      });
+      if (res.ok) return await readImageResponse(res);
+      if (res.status === 402 || res.status === 429) {
+        const body = await res.text().catch(() => "");
+        const retry = retrySecondsFromResponse(res, body);
+        throw new ImageLimitError(`The image service is cooling down. Retry after ${retry}s.`, retry);
+      }
+      // Other errors fall through to the free route below.
+    } catch (error) {
+      if (error instanceof ImageLimitError) throw error;
+    }
+  }
+
+  const params = new URLSearchParams({
+    width: String(width),
+    height: String(height),
+    nologo: "true",
+    seed: String(seed),
+  });
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      signal: AbortSignal.timeout(90_000),
+      cache: "no-store",
+      headers: { accept: "image/*" },
+    });
+  } catch (error) {
+    throw new AiError(
+      `The image service did not answer: ${error instanceof Error ? error.message : "network error"}. Try again.`,
+      502,
+    );
+  }
+  if (res.status === 402 || res.status === 429) {
+    const body = await res.text().catch(() => "");
+    const retry = retrySecondsFromResponse(res, body);
+    throw new ImageLimitError(`The free image service allows one image every 45 seconds. Retry after ${retry}s.`, retry);
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new AiError(`Image service error ${res.status}. ${body.slice(0, 160)}`.trim(), 502);
+  }
+  return readImageResponse(res);
 }
 
 export function imageDimensions(buffer: Buffer): { width: number; height: number } {
@@ -868,12 +934,45 @@ export function imageDimensions(buffer: Buffer): { width: number; height: number
   return { width: 0, height: 0 };
 }
 
-export function saveGenerated(buffer: Buffer, contentType: string): string {
-  fs.mkdirSync(GENERATED_DIR, { recursive: true });
-  const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
-  const name = `${uid("img_")}.${ext}`;
-  fs.writeFileSync(path.join(GENERATED_DIR, name), buffer);
-  return `/generated/${name}`;
+/**
+ * Generated images live in Postgres, not on the web server disk. Vercel's
+ * filesystem is read-only, so the old public/generated write failed there.
+ * The returned URL streams the image back from the same-origin API.
+ */
+export async function ensureGeneratedAssets() {
+  if (!globalThis.__miraveilAssetsReady) {
+    globalThis.__miraveilAssetsReady = (async () => {
+      await run(
+        "CREATE TABLE IF NOT EXISTS generated_assets (id TEXT PRIMARY KEY, content_type TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL)",
+      );
+    })().catch((error) => {
+      globalThis.__miraveilAssetsReady = undefined;
+      throw error;
+    });
+  }
+  await globalThis.__miraveilAssetsReady;
+}
+
+export async function saveGenerated(buffer: Buffer, contentType: string): Promise<string> {
+  await ensureGeneratedAssets();
+  const id = uid("img_");
+  const type = contentType && contentType.startsWith("image/") ? contentType.split(";")[0] : "image/jpeg";
+  await run(
+    "INSERT INTO generated_assets (id, content_type, data, created_at) VALUES (?, ?, ?, ?)",
+    id,
+    type,
+    buffer.toString("base64"),
+    new Date().toISOString(),
+  );
+  return `/api/images/generate?asset=${encodeURIComponent(id)}`;
+}
+
+export async function getGeneratedAsset(id: string) {
+  await ensureGeneratedAssets();
+  return get<{ id: string; content_type: string; data: string }>(
+    "SELECT id, content_type, data FROM generated_assets WHERE id = ?",
+    id,
+  );
 }
 
 export async function recordImageJob(

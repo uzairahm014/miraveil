@@ -11,6 +11,7 @@ import {
   Home,
   Image as ImageIcon,
   LibraryBig,
+  Maximize2,
   MessageSquare,
   Music,
   Radio,
@@ -20,12 +21,15 @@ import {
   User,
   Users,
   Waves,
+  ImageUp,
   type LucideIcon,
 } from "lucide-react";
 
 export const ICONS: Record<string, LucideIcon> = {
   Home,
   Clapperboard,
+  Maximize2,
+  ImageUp,
   BookOpen,
   Image: ImageIcon,
   Waves,

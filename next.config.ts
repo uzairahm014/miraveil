@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
       "qa-editor/**",
       "qa-uploads/**",
       "src/animevault/**",
+      "node_modules/@electric-sql/pglite/**",
       "*.zip",
     ],
   },
@@ -40,6 +41,12 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.livelywallpaper.app" },
       { protocol: "https", hostname: "image.pollinations.ai" },
     ],
+  },
+  async redirects() {
+    return [
+      // The nav and several cards link to /downloads; the page lives at /download.
+      { source: "/downloads", destination: "/download", permanent: true },
+    ];
   },
 };
 

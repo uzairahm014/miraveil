@@ -1,21 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  AtSign,
+  Check,
+  Clapperboard,
   Eye,
   EyeOff,
   Loader2,
   LockKeyhole,
   Mail,
-  AtSign,
-  UserRound,
-  Sparkles,
-  ShieldCheck,
   Play,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  UserRound,
 } from "lucide-react";
+
+function passwordScore(password: string): number {
+  if (!password) return 0;
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+  if (/[0-9]/.test(password) || /[^a-zA-Z0-9]/.test(password)) score += 1;
+  return Math.min(4, score);
+}
+
+const STRENGTH_LABEL = ["Too short", "Weak", "Fair", "Good", "Strong"];
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
@@ -28,6 +43,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", handle: "", displayName: "" });
 
   function set(key: keyof typeof form, value: string) {
@@ -67,87 +83,87 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   const isLogin = mode === "login";
+  const strength = useMemo(() => passwordScore(form.password), [form.password]);
+  const handleCaps = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLock(event.getModifierState?.("CapsLock") ?? false);
+  };
 
   return (
     <div className="auth-stage">
-      <div className="auth-shell">
-        {/* Visual panel (desktop) */}
-        <div className="auth-visual hidden lg:block" aria-hidden>
+      <div className="auth-bg" aria-hidden="true">
+        <span className="auth-orb auth-orb-a" />
+        <span className="auth-orb auth-orb-b" />
+        <span className="auth-orb auth-orb-c" />
+        <span className="auth-grid" />
+      </div>
+
+      <header className="auth-topbar">
+        <Link href="/" className="auth-brand" aria-label="Miraveil home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/auth-hero.jpg" alt="" className="art" fetchPriority="high" />
-          <div className="auth-visual-frame" />
-          <div className="auth-visual-copy">
-            <div className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <span className="brand-tile">
-                <img src="/brand/mark.svg" alt="" />
-              </span>
-              <span>
-                <span className="wordmark block text-[0.7rem] text-white">Miraveil</span>
-                <span className="mt-1 block text-[0.55rem] uppercase tracking-[0.22em] text-[#b9b9cc]">after dark</span>
-              </span>
-            </div>
-            <h2 className="display mt-6 text-[clamp(2.6rem,4vw,3.8rem)] leading-[0.9]">
-              Your world.
-              <span className="serif block text-gradient">After dark.</span>
-            </h2>
-            <p className="mt-4 max-w-sm text-[0.84rem] leading-relaxed text-[#d0d0de]">
-              Anime, manga, the editor, wallpapers, music, the neon city and your AI companion. One account opens all of
-              it.
-            </p>
-            <div className="auth-feature-list mt-5">
-              <span className="chip"><Play size={11} /> Anime</span>
-              <span className="chip">Manga</span>
-              <span className="chip"><Sparkles size={11} /> Editor</span>
-              <span className="chip">Companion</span>
-            </div>
-          </div>
-        </div>
+          <span className="brand-tile">
+            <img src="/brand/mark.svg" alt="" />
+          </span>
+          <span>
+            <span className="wordmark block text-[0.76rem] text-white">MIRAVEIL</span>
+            <span className="mt-0.5 block text-[0.5rem] uppercase tracking-[0.28em] text-[#a8a8c2]">
+              After dark
+            </span>
+          </span>
+        </Link>
+        <Link href="/" className="auth-home-link">
+          Back to home <ArrowRight size={12} />
+        </Link>
+      </header>
 
-        {/* Form column */}
-        <div className="mx-auto w-full max-w-[440px]">
-          {/* Compact hero (phone + tablet) */}
-          <div className="relative mb-5 overflow-hidden rounded-[24px] border border-white/10 lg:hidden">
+      <main className="auth-shell">
+        <section className="auth-form-col">
+          {/* Compact hero on phones and tablets */}
+          <div className="auth-mobile-art lg:hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/auth-hero.jpg" alt="" className="h-40 w-full object-cover object-[68%_30%] sm:h-48" />
-            <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(4,4,10,0.96),rgba(4,4,10,0.25)_55%,transparent)]" />
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
-              <div>
-                <p className="eyebrow text-[0.56rem]">After dark</p>
-                <p className="display mt-1 text-[1.7rem] leading-none">
-                  Your world. <span className="serif text-gradient">After dark.</span>
-                </p>
-              </div>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <span className="brand-tile shrink-0">
-                <img src="/brand/mark.svg" alt="" />
-              </span>
+            <img src="/brand/auth-hero.jpg" alt="" />
+            <div className="auth-mobile-shade" />
+            <div className="auth-mobile-copy">
+              <p className="eyebrow text-[0.55rem]">Miraveil after dark</p>
+              <p className="display mt-1.5 text-[1.65rem] leading-[0.95]">
+                Your world. <span className="serif text-gradient">After dark.</span>
+              </p>
             </div>
           </div>
 
-          <div className="mb-6 text-center lg:mb-7">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/mark.svg" alt="" className="mx-auto hidden h-14 w-14 lg:block" />
-            <p className="eyebrow mt-4 lg:mt-5">{isLogin ? "Welcome back" : "Join the night side"}</p>
-            <h1 className="display mt-2.5 text-[clamp(2.3rem,5vw,3rem)]">
-              {isLogin ? "Step back in." : "Make it yours."}
+          <div className="auth-heading">
+            <span className="auth-badge">
+              {isLogin ? <ShieldCheck size={12} /> : <Sparkles size={12} />}
+              {isLogin ? "Secure sign in" : "Free forever · no card needed"}
+            </span>
+            <h1 className="display auth-title">
+              {isLogin ? (
+                <>
+                  Welcome <span className="serif text-gradient">back.</span>
+                </>
+              ) : (
+                <>
+                  Enter the <span className="serif text-gradient">night.</span>
+                </>
+              )}
             </h1>
-            <p className="mx-auto mt-3 max-w-sm text-[0.83rem] leading-relaxed text-[#b0b1c6]">
+            <p className="auth-sub">
               {isLogin
-                ? "Your library, watch progress, editor projects and messages are waiting."
-                : "Every feature is free. No card, no timer, no locked tabs."}
+                ? "Your anime library, watch progress, editor projects, wallpapers and AI studio are waiting."
+                : "One account opens anime, manga, the editor, wallpapers, music, games and your AI studio."}
             </p>
           </div>
 
-          <form onSubmit={submit} className="auth-card" data-testid="auth-form">
+          <form onSubmit={submit} className="auth-card" data-testid="auth-form" noValidate={false}>
+            <div className="auth-card-glow" aria-hidden="true" />
+
             {!isLogin && (
-              <div className="mb-3.5 grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1.5 block">Display name</span>
+              <div className="mb-4 grid gap-3.5 sm:grid-cols-2">
+                <label className="auth-field">
+                  <span className="auth-label">Display name</span>
                   <span className="auth-input-wrap">
-                    <UserRound size={15} />
+                    <UserRound size={16} />
                     <input
-                      className="input"
+                      className="input no-toggle"
                       value={form.displayName}
                       onChange={(e) => set("displayName", e.target.value)}
                       placeholder="Rin"
@@ -157,10 +173,10 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                     />
                   </span>
                 </label>
-                <label className="block">
-                  <span className="mb-1.5 block">Handle</span>
+                <label className="auth-field">
+                  <span className="auth-label">Handle</span>
                   <span className="auth-input-wrap">
-                    <AtSign size={15} />
+                    <AtSign size={16} />
                     <input
                       className="input no-toggle"
                       value={form.handle}
@@ -175,10 +191,10 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </div>
             )}
 
-            <label className="mb-3.5 block">
-              <span className="mb-1.5 block">Email</span>
+            <label className="auth-field mb-4 block">
+              <span className="auth-label">Email address</span>
               <span className="auth-input-wrap">
-                <Mail size={15} />
+                <Mail size={16} />
                 <input
                   type="email"
                   className="input no-toggle"
@@ -191,16 +207,22 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </span>
             </label>
 
-            <label className="mb-4 block">
-              <span className="mb-1.5 block">Password</span>
+            <label className="auth-field mb-2 block">
+              <span className="auth-label">
+                Password
+                {isLogin && <span className="auth-label-hint">8+ characters</span>}
+              </span>
               <span className="auth-input-wrap">
-                <LockKeyhole size={15} />
+                <LockKeyhole size={16} />
                 <input
                   type={showPassword ? "text" : "password"}
                   className="input"
                   value={form.password}
                   onChange={(e) => set("password", e.target.value)}
-                  placeholder={!isLogin ? "At least 8 characters" : "Your password"}
+                  onKeyDown={handleCaps}
+                  onKeyUp={handleCaps}
+                  onBlur={() => setCapsLock(false)}
+                  placeholder={!isLogin ? "Create a strong password" : "Enter your password"}
                   autoComplete={isLogin ? "current-password" : "new-password"}
                   minLength={8}
                   required
@@ -212,50 +234,93 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
                 >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </span>
             </label>
 
+            {!isLogin && (
+              <div className="auth-strength" aria-live="polite">
+                <div className="auth-strength-bars">
+                  {[0, 1, 2, 3].map((bar) => (
+                    <span key={bar} data-on={strength > bar ? "true" : "false"} data-level={strength} />
+                  ))}
+                </div>
+                <span className="auth-strength-label">{form.password ? STRENGTH_LABEL[strength] : "Use 8+ characters with a mix"}</span>
+              </div>
+            )}
+
+            {capsLock && (
+              <p className="auth-caps" role="status">
+                Caps Lock is on.
+              </p>
+            )}
+
             {error && (
-              <p
-                role="alert"
-                className="mb-3 rounded-xl border border-[#f87171]/30 bg-[#f87171]/10 px-3 py-2 text-[0.76rem] text-[#fca5a5]"
-              >
+              <p role="alert" className="auth-error">
                 {error}
               </p>
             )}
 
-            <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
-              {busy ? "Opening…" : isLogin ? "Sign in" : "Create account"}
+            <button type="submit" className="auth-submit" disabled={busy}>
+              {busy ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />}
+              <span>{busy ? "Opening your world…" : isLogin ? "Sign in to Miraveil" : "Create my free account"}</span>
             </button>
 
-            <p className="mt-4 text-center text-[0.75rem] text-[#b0b1c6]">
-              {isLogin ? (
-                <>
-                  New here?{" "}
-                  <Link href="/signup" className="align-middle font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white">
-                    Create an account
-                  </Link>
-                </>
-              ) : (
-                <>
-                  Already have an account?{" "}
-                  <Link href="/login" className="align-middle font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white">
-                    Sign in
-                  </Link>
-                </>
-              )}
-            </p>
+            <div className="auth-divider">
+              <span />
+              <em>{isLogin ? "New to Miraveil?" : "Already have an account?"}</em>
+              <span />
+            </div>
+
+            <Link href={isLogin ? "/signup" : "/login"} className="auth-alt-link">
+              {isLogin ? "Create an account — it takes 20 seconds" : "Sign in to your account"}
+              <ArrowRight size={13} />
+            </Link>
           </form>
 
-          <p className="mx-auto mt-4 flex max-w-sm items-start justify-center gap-1.5 text-center text-[0.66rem] leading-relaxed text-[#a9a9c0]">
-            <ShieldCheck size={12} className="mt-0.5 shrink-0" />
-            Sessions are HTTP-only cookies. Passwords use scrypt hashing. Miraveil never stores a password in plain text.
-          </p>
-        </div>
-      </div>
+          <div className="auth-trust">
+            <span><ShieldCheck size={12} /> HTTP-only session</span>
+            <span><LockKeyhole size={12} /> Scrypt password hash</span>
+            <span><Check size={12} /> No card required</span>
+          </div>
+        </section>
+
+        <aside className="auth-visual" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/auth-hero.jpg" alt="" className="auth-visual-art" fetchPriority="high" />
+          <div className="auth-visual-shade" />
+          <div className="auth-visual-frame" />
+
+          <div className="auth-visual-top">
+            <span className="auth-visual-pill"><Star size={12} /> Built for night owls</span>
+          </div>
+
+          <div className="auth-visual-copy">
+            <h2 className="display text-[clamp(2.8rem,4.2vw,4rem)] leading-[0.88] text-white">
+              Your world.
+              <span className="serif block text-gradient">After dark.</span>
+            </h2>
+            <p className="mt-4 max-w-[24rem] text-[0.86rem] leading-relaxed text-[#d4d4e6]">
+              Anime, manga, the editor, wallpapers, music, the neon city and your AI companion. One account opens all of
+              it.
+            </p>
+            <div className="auth-visual-features">
+              <span><Play size={12} /> Anime + manga</span>
+              <span><Clapperboard size={12} /> Editor</span>
+              <span><Sparkles size={12} /> AI studio</span>
+            </div>
+          </div>
+
+          <div className="auth-visual-quote">
+            <span className="auth-visual-avatar">M</span>
+            <div>
+              <p>“The cleanest way to watch, create and hang out after dark.”</p>
+              <span>Miraveil community</span>
+            </div>
+          </div>
+        </aside>
+      </main>
     </div>
   );
 }

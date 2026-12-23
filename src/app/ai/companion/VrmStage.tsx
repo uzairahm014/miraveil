@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { buildProceduralGarments, disposeProceduralGarments, type ProceduralGarments } from "./proceduralGarments";
 import { buildBodyCloud, measureGarmentFit, sampleBodySurface, type BodyCloud, type BodySurface } from "./garmentFit";
 import { buildBodyGarments, type BodyGarmentSet } from "./bodyGarments";
@@ -237,7 +239,7 @@ function timeOfDayFor(hour: number): TimeOfDay {
   return "night";
 }
 
-function buildRoomItem(id: string, palette: (typeof ROOM_PALETTES)[keyof typeof ROOM_PALETTES]): THREE.Group {
+function buildRoomItemLegacy(id: string, palette: (typeof ROOM_PALETTES)[keyof typeof ROOM_PALETTES]): THREE.Group {
   const group = new THREE.Group();
   const mat = (color: number, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
   const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) => {
@@ -347,6 +349,338 @@ function buildRoomItem(id: string, palette: (typeof ROOM_PALETTES)[keyof typeof 
 
 type RoomPalette = (typeof ROOM_PALETTES)[keyof typeof ROOM_PALETTES];
 
+/** Detailed, sculpted room props. Every prop uses rounded forms, layered
+ * cushions, legs, handles and small accessories instead of plain boxes. */
+function buildRoomItem(id: string, palette: RoomPalette): THREE.Group {
+  const group = new THREE.Group();
+  const cache = new Map<string, THREE.MeshStandardMaterial>();
+  const mat = (color: number, roughness = 0.8, metalness = 0) => {
+    const key = `${color}|${roughness}|${metalness}`;
+    let material = cache.get(key);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+      cache.set(key, material);
+    }
+    return material;
+  };
+  const glowMat = (color: number, intensity = 1.5) =>
+    new THREE.MeshStandardMaterial({ color: 0x0a0a12, emissive: color, emissiveIntensity: intensity, roughness: 0.3 });
+  const add = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x = 0,
+    y = 0,
+    z = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, ry, rz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const rbox = (
+    w: number,
+    h: number,
+    d: number,
+    r: number,
+    color: number,
+    x = 0,
+    y = 0,
+    z = 0,
+    roughness = 0.8,
+    metalness = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) => {
+    const radius = Math.max(0.004, Math.min(r, Math.min(w, h, d) / 2 - 0.002));
+    return add(new RoundedBoxGeometry(w, h, d, 3, radius), mat(color, roughness, metalness), x, y, z, rx, ry, rz);
+  };
+  const cyl = (
+    rt: number,
+    rb: number,
+    h: number,
+    color: number,
+    x = 0,
+    y = 0,
+    z = 0,
+    seg = 20,
+    roughness = 0.7,
+    metalness = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) => add(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, roughness, metalness), x, y, z, rx, ry, rz);
+  const ball = (
+    r: number,
+    color: number,
+    x = 0,
+    y = 0,
+    z = 0,
+    sx = 1,
+    sy = 1,
+    sz = 1,
+    roughness = 0.75,
+    metalness = 0,
+  ) => {
+    const mesh = add(new THREE.SphereGeometry(r, 22, 16), mat(color, roughness, metalness), x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    return mesh;
+  };
+  const legs4 = (w: number, d: number, h: number, color: number, x0 = 0, z0 = 0, rTop = 0.024, rBottom = 0.034) => {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) cyl(rTop, rBottom, h, color, x0 + sx * w, h / 2, z0 + sz * d, 12, 0.5, 0.05);
+    }
+  };
+
+  if (id === "sofa") {
+    rbox(0.98, 0.2, 0.58, 0.07, 0x2c2045, 0, 0.2, 0, 0.86);
+    rbox(0.46, 0.15, 0.46, 0.07, 0x4b3872, -0.22, 0.35, 0.03, 0.92);
+    rbox(0.46, 0.15, 0.46, 0.07, 0x4b3872, 0.22, 0.35, 0.03, 0.92);
+    rbox(0.96, 0.5, 0.15, 0.07, 0x2c2045, 0, 0.52, -0.25, 0.86, 0, -0.12);
+    rbox(0.42, 0.34, 0.11, 0.055, 0x493569, -0.21, 0.59, -0.14, 0.92, 0, -0.12);
+    rbox(0.42, 0.34, 0.11, 0.055, 0x493569, 0.21, 0.59, -0.14, 0.92, 0, -0.12);
+    rbox(0.13, 0.36, 0.56, 0.065, 0x2a1e42, -0.49, 0.37, 0, 0.86);
+    rbox(0.13, 0.36, 0.56, 0.065, 0x2a1e42, 0.49, 0.37, 0, 0.86);
+    rbox(0.23, 0.23, 0.09, 0.08, 0x8b5cf6, -0.3, 0.48, 0.05, 0.92, 0, 0.3, 0.28);
+    rbox(0.21, 0.21, 0.09, 0.08, 0x2dd4bf, 0.31, 0.47, 0.04, 0.92, 0, -0.28, -0.2);
+    rbox(0.27, 0.035, 0.4, 0.02, 0x7c4fd1, 0.15, 0.44, 0.1, 0.95, 0, 0.1);
+    legs4(0.4, 0.22, 0.11, 0x6b4a2f, 0, 0, 0.022, 0.032);
+  } else if (id === "bed") {
+    rbox(1.12, 0.22, 1.82, 0.05, 0x241a36, 0, 0.18, 0, 0.82);
+    rbox(1.16, 0.62, 0.11, 0.05, 0x2e2145, 0, 0.5, -0.89, 0.84);
+    rbox(1.16, 0.1, 0.14, 0.04, 0x3a2a57, 0, 0.82, -0.89, 0.8);
+    rbox(1.02, 0.2, 1.68, 0.08, 0x3d315c, 0, 0.36, 0, 0.92);
+    const duvet = rbox(1.05, 0.13, 1.02, 0.07, 0x4c3570, 0, 0.46, 0.3, 0.95);
+    duvet.name = "bed-blanket";
+    rbox(1.05, 0.09, 0.16, 0.045, 0xe6def5, 0, 0.48, -0.3, 0.92);
+    cyl(0.035, 0.035, 0.94, 0x5b4385, 0.02, 0.535, 0.44, 12, 0.95, 0, 0, 0, Math.PI / 2);
+    cyl(0.03, 0.03, 0.9, 0x553e7d, -0.02, 0.53, 0.6, 12, 0.95, 0, 0, 0, Math.PI / 2);
+    rbox(0.44, 0.13, 0.3, 0.06, 0xe9e2f3, -0.25, 0.54, -0.7, 0.94);
+    rbox(0.44, 0.13, 0.3, 0.06, 0xe9e2f3, 0.25, 0.54, -0.7, 0.94);
+    rbox(0.28, 0.1, 0.22, 0.05, 0x7c5fb5, 0, 0.61, -0.56, 0.92, 0, 0.3, 0.15);
+    legs4(0.46, 0.78, 0.14, 0x1a1226, 0, 0, 0.026, 0.032);
+  } else if (id === "desk") {
+    rbox(1.24, 0.06, 0.58, 0.025, 0x3a2747, 0, 0.76, 0, 0.55, 0.08);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) cyl(0.026, 0.034, 0.76, 0x1c1626, sx * 0.55, 0.38, sz * 0.22, 14, 0.45, 0.25);
+    }
+    cyl(0.018, 0.018, 1.06, 0x2f2239, 0, 0.19, -0.22, 12, 0.45, 0.25, 0, 0, Math.PI / 2);
+    rbox(0.34, 0.3, 0.46, 0.025, 0x2a1c36, 0.4, 0.58, 0, 0.62);
+    rbox(0.3, 0.11, 0.02, 0.012, 0x3a2b4a, 0.4, 0.67, 0.235, 0.5, 0.2);
+    rbox(0.3, 0.11, 0.02, 0.012, 0x3a2b4a, 0.4, 0.53, 0.235, 0.5, 0.2);
+    cyl(0.012, 0.012, 0.14, 0xd8cfe8, 0.4, 0.67, 0.255, 10, 0.3, 0.8, 0, 0, Math.PI / 2);
+    cyl(0.012, 0.012, 0.14, 0xd8cfe8, 0.4, 0.53, 0.255, 10, 0.3, 0.8, 0, 0, Math.PI / 2);
+    rbox(0.3, 0.02, 0.16, 0.01, 0x1a1524, 0, 0.8, -0.12, 0.45, 0.5);
+    cyl(0.03, 0.035, 0.16, 0x1c1726, 0, 0.88, -0.16, 14, 0.4, 0.4);
+    rbox(0.66, 0.4, 0.04, 0.018, 0x12101b, 0, 1.07, -0.14, 0.35, 0.35);
+    add(new THREE.PlaneGeometry(0.59, 0.33), new THREE.MeshStandardMaterial({ color: 0x0d1730, emissive: palette.fill, emissiveIntensity: 0.55, roughness: 0.2 }), 0, 1.07, -0.118);
+    rbox(0.2, 0.012, 0.012, 0.005, 0x67e8f9, -0.14, 1.17, -0.116, 0.3, 0, 0, 0, 0);
+    rbox(0.12, 0.012, 0.012, 0.005, 0xa855f7, -0.18, 1.13, -0.116, 0.3, 0.4);
+    rbox(0.42, 0.02, 0.14, 0.008, 0x241f31, 0, 0.8, 0.12, 0.5, 0.2);
+    ball(0.038, 0x2a2438, 0.32, 0.8, 0.12, 1.3, 0.55, 0.9, 0.5);
+    rbox(0.24, 0.03, 0.3, 0.015, 0x1b1724, 0.32, 0.775, 0.12, 0.9);
+    const bookColors = [0x8b5cf6, 0x22d3ee, 0xfbbf24];
+    for (let i = 0; i < 3; i++) rbox(0.26, 0.035, 0.2, 0.01, bookColors[i], -0.42, 0.81 + i * 0.036, 0.02, 0.85, 0, 0, (i - 1) * 0.18);
+    cyl(0.045, 0.04, 0.09, 0xe9e2f3, 0.5, 0.84, 0.05, 18, 0.35);
+    add(new THREE.TorusGeometry(0.03, 0.009, 8, 16, Math.PI), mat(0xe9e2f3, 0.35), 0.5, 0.84, 0.02, 0, 0, -Math.PI / 2);
+    // Small desk lamp.
+    cyl(0.07, 0.08, 0.025, 0x1b1724, -0.5, 0.8, -0.16, 18, 0.4, 0.4);
+    cyl(0.012, 0.012, 0.24, 0x2a2435, -0.5, 0.92, -0.16, 10, 0.4, 0.5, 0, 0, 0.22);
+    add(new THREE.ConeGeometry(0.1, 0.13, 20, 1, true), mat(0xf4e6c8, 0.55), -0.44, 1.03, -0.16, 0, 0, -0.5);
+  } else if (id === "chair") {
+    for (let i = 0; i < 5; i++) {
+      const angle = (i * Math.PI * 2) / 5;
+      add(new THREE.BoxGeometry(0.28, 0.03, 0.045), mat(0x1b1725, 0.4, 0.5), Math.cos(angle) * 0.14, 0.07, Math.sin(angle) * 0.14, 0, -angle, 0);
+      ball(0.04, 0x111018, Math.cos(angle) * 0.28, 0.04, Math.sin(angle) * 0.28, 1, 0.8, 1, 0.6);
+    }
+    cyl(0.035, 0.04, 0.34, 0x2a2535, 0, 0.26, 0, 16, 0.35, 0.6);
+    rbox(0.54, 0.11, 0.5, 0.07, 0x3a2a4f, 0, 0.45, 0, 0.92);
+    rbox(0.46, 0.52, 0.09, 0.07, 0x3a2a4f, 0, 0.77, -0.25, 0.9, 0, -0.12);
+    rbox(0.36, 0.14, 0.09, 0.05, 0x4c3a68, 0, 0.68, -0.18, 0.94, 0, -0.12);
+    rbox(0.07, 0.2, 0.28, 0.035, 0x241b33, -0.31, 0.58, -0.02, 0.86);
+    rbox(0.07, 0.2, 0.28, 0.035, 0x241b33, 0.31, 0.58, -0.02, 0.86);
+    rbox(0.28, 0.035, 0.07, 0.018, 0x3a2a4f, -0.31, 0.699, 0.02, 0.88);
+    rbox(0.28, 0.035, 0.07, 0.018, 0x3a2a4f, 0.31, 0.699, 0.02, 0.88);
+  } else if (id === "table") {
+    cyl(0.33, 0.33, 0.05, 0x3a2747, 0, 0.7, 0, 34, 0.5, 0.06);
+    add(new THREE.TorusGeometry(0.33, 0.012, 10, 40), mat(0x4a335c, 0.5, 0.06), 0, 0.7, 0, Math.PI / 2);
+    cyl(0.045, 0.06, 0.68, 0x1c1626, 0, 0.35, 0, 18, 0.45, 0.3);
+    cyl(0.24, 0.27, 0.04, 0x1c1626, 0, 0.02, 0, 30, 0.5, 0.3);
+    // Ramen bowl with broth, noodles, egg, pork and greens.
+    cyl(0.14, 0.085, 0.09, 0xf1ede4, 0, 0.78, 0, 30, 0.32);
+    add(new THREE.TorusGeometry(0.135, 0.012, 8, 32), mat(0xe4ded2, 0.32), 0, 0.825, 0, Math.PI / 2);
+    cyl(0.122, 0.122, 0.012, 0xc98a3a, 0, 0.816, 0, 26, 0.35);
+    for (let i = 0; i < 6; i++) {
+      add(new THREE.TorusGeometry(0.052, 0.007, 6, 18, Math.PI * 1.35), mat(0xf5d27a, 0.55), Math.cos(i * 1.05) * 0.05 - 0.01, 0.826, Math.sin(i * 1.05) * 0.05, Math.PI / 2, 0, i * 1.2);
+    }
+    ball(0.034, 0xf7f1e3, 0.06, 0.838, -0.035, 1, 0.95, 0.8, 0.4);
+    ball(0.018, 0xf59e0b, 0.06, 0.856, -0.035, 1, 0.7, 1, 0.5);
+    cyl(0.042, 0.042, 0.016, 0x9a5b3c, -0.045, 0.834, 0.045, 18, 0.55);
+    cyl(0.038, 0.038, 0.014, 0x8b4c31, -0.095, 0.84, -0.015, 18, 0.55);
+    for (let i = 0; i < 6; i++) cyl(0.011, 0.011, 0.012, 0x4ade80, -0.03 + i * 0.022, 0.827, 0.06 - (i % 2) * 0.03, 10, 0.5);
+    cyl(0.007, 0.011, 0.09, 0x1ca86b, 0.03, 0.85, -0.07, 10, 0.6, 0, 0.25, 0, 0.15);
+    cyl(0.006, 0.004, 0.34, 0x2b1d1a, 0.2, 0.845, 0.03, 8, 0.5, 0, Math.PI / 2, 0, 0.16);
+    cyl(0.006, 0.004, 0.34, 0x2b1d1a, 0.225, 0.845, 0.03, 8, 0.5, 0, Math.PI / 2, 0, 0.11);
+    cyl(0.05, 0.04, 0.02, 0x2a1c33, 0.2, 0.8, -0.12, 18, 0.4);
+  } else if (id === "gaming") {
+    rbox(1.26, 0.06, 0.58, 0.025, 0x1d1828, 0, 0.76, 0, 0.5, 0.12);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) cyl(0.028, 0.034, 0.76, 0x0f0d16, sx * 0.56, 0.38, sz * 0.22, 14, 0.4, 0.35);
+    }
+    rbox(0.94, 0.46, 0.045, 0.02, 0x0b0b12, 0, 1.09, -0.14, 0.35, 0.4);
+    add(new THREE.PlaneGeometry(0.86, 0.37), new THREE.MeshStandardMaterial({ color: 0x0c1830, emissive: palette.fill, emissiveIntensity: 0.6, roughness: 0.2 }), 0, 1.09, -0.115);
+    rbox(0.3, 0.014, 0.014, 0.006, 0x67e8f9, -0.18, 1.2, -0.112, 0.3, 0.4);
+    rbox(0.2, 0.014, 0.014, 0.006, 0xf472b6, -0.23, 1.15, -0.112, 0.3, 0.4);
+    rbox(0.12, 0.014, 0.014, 0.006, 0xfbbf24, -0.27, 1.1, -0.112, 0.3, 0.4);
+    rbox(0.3, 0.025, 0.15, 0.012, 0x1a1524, 0, 0.8, -0.12, 0.4, 0.5);
+    cyl(0.03, 0.036, 0.14, 0x1c1726, 0, 0.88, -0.16, 14, 0.4, 0.4);
+    rbox(0.2, 0.46, 0.4, 0.025, 0x12101b, 0.5, 0.23, 0.05, 0.4, 0.5);
+    for (const y of [0.13, 0.25, 0.37]) {
+      add(new THREE.TorusGeometry(0.055, 0.009, 8, 24), glowMat(palette.rim, 1.6), 0.5, y, 0.255);
+      add(new THREE.CircleGeometry(0.045, 20), mat(0x0a0912, 0.4), 0.5, y, 0.252);
+    }
+    add(new THREE.BoxGeometry(0.012, 0.4, 0.32), glowMat(palette.fill, 0.8), 0.402, 0.23, 0.05);
+    rbox(0.47, 0.022, 0.16, 0.009, 0x241f31, 0, 0.8, 0.12, 0.5, 0.2);
+    for (let row = 0; row < 3; row++) rbox(0.4, 0.006, 0.028, 0.004, 0x3a3450, 0, 0.813, 0.07 + row * 0.045, 0.4);
+    rbox(0.32, 0.012, 0.26, 0.02, 0x15121f, 0.32, 0.775, 0.12, 0.92);
+    ball(0.04, 0x2a2438, 0.32, 0.8, 0.12, 1.25, 0.55, 0.9, 0.5);
+    add(new THREE.TorusGeometry(0.07, 0.012, 8, 22, Math.PI), mat(0x181822, 0.4, 0.5), -0.5, 0.86, 0.08, 0, 0.5, 0);
+    for (const sx of [-0.07, 0.07]) ball(0.035, 0x181822, -0.5 + sx * Math.cos(0.5), 0.845, 0.08 + sx * Math.sin(0.5), 1, 1, 0.55, 0.45, 0.5);
+    cyl(0.03, 0.07, 0.02, 0x181822, -0.5, 0.785, 0.08, 18, 0.4, 0.5);
+  } else if (id === "peripherals") {
+    rbox(0.62, 0.012, 0.34, 0.018, 0x15121f, 0, 0.012, 0, 0.92);
+    add(new THREE.BoxGeometry(0.62, 0.004, 0.02), glowMat(palette.rim, 1.3), 0, 0.021, -0.155);
+    rbox(0.44, 0.024, 0.15, 0.01, 0x241f31, -0.04, 0.045, -0.02, 0.5, 0.2);
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 8; col++) rbox(0.038, 0.008, 0.032, 0.006, 0x3a3450, -0.2 + col * 0.046, 0.06, -0.06 + row * 0.04, 0.45);
+    }
+    ball(0.036, 0x2a2438, 0.3, 0.05, 0.0, 1.2, 0.6, 0.92, 0.5);
+    ball(0.014, 0x67e8f9, 0.3, 0.07, -0.02, 1, 0.4, 1, 0.4);
+    rbox(0.16, 0.24, 0.14, 0.025, 0x12101b, 0.42, 0.14, 0.1, 0.6, 0.2);
+    rbox(0.1, 0.12, 0.02, 0.01, 0x8b5cf6, 0.42, 0.14, 0.172, 0.5);
+    add(new THREE.TorusGeometry(0.075, 0.013, 10, 24, Math.PI), mat(0x181822, 0.4, 0.5), -0.42, 0.16, 0.02, 0, 0, 0);
+    for (const sx of [-0.075, 0.075]) {
+      const cup = add(new THREE.CylinderGeometry(0.036, 0.042, 0.03, 18), mat(0x181822, 0.45, 0.5), -0.42 + sx, 0.15, 0.02, 0, 0, Math.PI / 2);
+      cup.castShadow = true;
+      add(new THREE.TorusGeometry(0.036, 0.008, 8, 20), glowMat(palette.rim, 1.1), -0.42 + sx * 1.02, 0.15, 0.02, 0, Math.PI / 2, 0);
+    }
+  } else if (id === "petbed") {
+    cyl(0.34, 0.29, 0.1, 0x5b4a78, 0, 0.06, 0, 30, 0.96);
+    add(new THREE.TorusGeometry(0.27, 0.085, 14, 32), mat(0x6d5a8f, 0.96), 0, 0.14, 0, Math.PI / 2);
+    cyl(0.24, 0.24, 0.04, 0xd9c7ef, 0, 0.115, 0, 30, 0.96);
+    ball(0.14, 0x26202f, 0, 0.2, 0.01, 1.35, 0.85, 1.05, 0.94);
+    ball(0.095, 0x26202f, 0.125, 0.255, 0.045, 1, 0.95, 1, 0.94);
+    for (const sx of [-0.055, 0.055]) {
+      add(new THREE.ConeGeometry(0.038, 0.075, 14), mat(0x26202f, 0.94), 0.125 + sx, 0.345, 0.04, 0, 0, sx * -1.8);
+    }
+    ball(0.052, 0xf1e9f7, 0.175, 0.21, 0.08, 1, 0.7, 0.6, 0.95);
+    add(new THREE.TorusGeometry(0.13, 0.03, 10, 26, Math.PI * 1.25), mat(0x26202f, 0.94), -0.02, 0.16, -0.06, Math.PI / 2, 0, 0.4);
+  } else if (id === "crib") {
+    rbox(0.86, 0.12, 1.12, 0.04, 0x3b2a5c, 0, 0.35, 0, 0.86);
+    rbox(0.78, 0.12, 1.02, 0.06, 0xdfd4f0, 0, 0.44, 0, 0.94);
+    rbox(0.52, 0.08, 0.32, 0.04, 0xf1ead9, -0.02, 0.52, -0.24, 0.94);
+    rbox(0.7, 0.04, 0.8, 0.03, 0x7c5fb5, 0, 0.5, 0.14, 0.94);
+    for (const sx of [-0.4, 0.4]) {
+      for (const sz of [-0.52, 0.52]) rbox(0.055, 0.72, 0.055, 0.02, 0x2c2045, sx, 0.37, sz, 0.82);
+    }
+    for (const sz of [-0.52, 0.52]) {
+      rbox(0.84, 0.045, 0.045, 0.018, 0x2c2045, 0, 0.7, sz, 0.82);
+      for (let i = -3; i <= 3; i++) cyl(0.014, 0.014, 0.3, 0x2c2045, i * 0.105, 0.55, sz, 10, 0.82);
+    }
+    for (const sx of [-0.4, 0.4]) {
+      rbox(0.045, 0.045, 1.02, 0.018, 0x2c2045, sx, 0.7, 0, 0.82);
+      for (let i = -3; i <= 3; i++) cyl(0.014, 0.014, 0.3, 0x2c2045, sx, 0.55, i * 0.145, 10, 0.82);
+    }
+    // Hanging mobile with three little stars.
+    cyl(0.012, 0.012, 0.55, 0x2c2045, 0, 1.0, -0.1, 10, 0.6);
+    add(new THREE.TorusGeometry(0.22, 0.012, 8, 30), mat(0x2c2045, 0.7), 0, 1.26, -0.1, Math.PI / 2);
+    const starColors = [0xfbbf24, 0x67e8f9, 0xf472b6];
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3;
+      const sx = Math.cos(angle) * 0.22;
+      const sz = -0.1 + Math.sin(angle) * 0.22;
+      cyl(0.005, 0.005, 0.16, 0xd8cfe8, sx, 1.17, sz, 8, 0.6);
+      add(new THREE.OctahedronGeometry(0.045, 1), mat(starColors[i], 0.45, 0.3), sx, 1.07, sz);
+    }
+  } else if (id === "plant") {
+    cyl(0.15, 0.11, 0.23, 0x2a1c33, 0, 0.115, 0, 28, 0.55, 0.1);
+    add(new THREE.TorusGeometry(0.15, 0.018, 10, 30), mat(0x3a2847, 0.5, 0.1), 0, 0.23, 0, Math.PI / 2);
+    cyl(0.125, 0.125, 0.02, 0x1a1220, 0, 0.225, 0, 24, 0.98);
+    cyl(0.018, 0.026, 0.52, 0x3b6b4a, 0, 0.47, 0, 12, 0.85, 0, 0.06, 0, 0.04);
+    const leafColors = [0x2f6b4f, 0x3b8a5f, 0x24573f, 0x48a06b];
+    for (let i = 0; i < 12; i++) {
+      const angle = i * 2.14;
+      const height = 0.34 + (i % 4) * 0.09;
+      const reach = 0.16 + (i % 3) * 0.045;
+      const lx = Math.cos(angle) * reach;
+      const lz = Math.sin(angle) * reach;
+      cyl(0.008, 0.008, reach * 0.95, 0x3b6b4a, Math.cos(angle) * reach * 0.5, height - 0.03, Math.sin(angle) * reach * 0.5, 8, 0.85, 0, 0, -angle, Math.PI / 2);
+      const leaf = add(new THREE.SphereGeometry(0.1, 16, 10), mat(leafColors[i % leafColors.length], 0.78), lx, height + 0.05, lz, 0, -angle, 0);
+      leaf.scale.set(0.5, 1.65, 0.16);
+      leaf.rotation.z = 0.55;
+      leaf.rotation.y = -angle;
+    }
+    for (let i = 0; i < 4; i++) ball(0.04, 0x3b8a5f, 0.15 + i * 0.012, 0.24 - i * 0.07, 0.06 - i * 0.02, 0.8, 1.15, 0.6, 0.82);
+    rbox(0.05, 0.32, 0.05, 0.02, 0x3b6b4a, 0.02, 0.36, 0, 0.85);
+  } else if (id === "lamp") {
+    cyl(0.17, 0.2, 0.035, 0x17121f, 0, 0.02, 0, 30, 0.45, 0.55);
+    add(new THREE.TorusGeometry(0.17, 0.014, 10, 30), mat(0x2c2438, 0.4, 0.6), 0, 0.04, 0, Math.PI / 2);
+    cyl(0.02, 0.028, 1.16, 0x2a2335, 0, 0.62, 0, 16, 0.35, 0.7);
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: palette.window, emissiveIntensity: 0.55, roughness: 0.7, side: THREE.DoubleSide });
+    add(new THREE.CylinderGeometry(0.14, 0.27, 0.3, 28, 1, true), shadeMat, 0, 1.3, 0);
+    add(new THREE.TorusGeometry(0.14, 0.012, 8, 28), mat(0x3a2f47, 0.5, 0.4), 0, 1.45, 0, Math.PI / 2);
+    add(new THREE.TorusGeometry(0.27, 0.014, 8, 30), mat(0x3a2f47, 0.5, 0.4), 0, 1.15, 0, Math.PI / 2);
+    ball(0.055, 0xffe4b8, 0, 1.29, 0, 1, 1, 1, 0.4);
+    const light = new THREE.PointLight(palette.window, 1.4, 3.4, 2);
+    light.position.set(0, 1.28, 0);
+    group.add(light);
+  } else if (id === "poster") {
+    rbox(0.58, 0.78, 0.035, 0.015, 0x17121f, 0, 1.55, 0, 0.45, 0.5);
+    add(new THREE.PlaneGeometry(0.5, 0.7), mat(0x1b1440, 0.7), 0, 1.55, 0.02);
+    ball(0.11, 0xf472b6, 0.08, 1.68, 0.026, 1, 1, 0.06, 0.5);
+    add(new THREE.ConeGeometry(0.17, 0.28, 3), mat(0x22d3ee, 0.6, 0.1), -0.08, 1.36, 0.025, 0, 0, 0);
+    add(new THREE.ConeGeometry(0.14, 0.22, 3), mat(0x8b5cf6, 0.6, 0.1), 0.09, 1.34, 0.024, 0, 0, 0);
+    for (let i = 0; i < 5; i++) rbox(0.045, 0.14 - i * 0.012, 0.006, 0.003, i % 2 ? 0xfbbf24 : 0x67e8f9, -0.2 + i * 0.1, 1.23, 0.024, 0.5);
+    for (let i = 0; i < 4; i++) rbox(0.03, 0.03, 0.006, 0.003, 0xffffff, -0.16 + i * 0.1, 1.77, 0.024, 0.4);
+  } else if (id === "rug") {
+    const base = new THREE.Mesh(new THREE.CircleGeometry(0.86, 56), mat(0x2a1b46, 0.98));
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = 0.012;
+    base.receiveShadow = true;
+    group.add(base);
+    add(new THREE.RingGeometry(0.68, 0.76, 56), mat(0x6d4ab0, 0.95), 0, 0.014, 0, -Math.PI / 2);
+    add(new THREE.RingGeometry(0.22, 0.27, 40), mat(0x8b5cf6, 0.95), 0, 0.015, 0, -Math.PI / 2);
+    add(new THREE.RingGeometry(0.83, 0.86, 56), mat(0x9d7be0, 0.95), 0, 0.016, 0, -Math.PI / 2);
+  } else if (id === "arcade") {
+    rbox(0.62, 1.5, 0.46, 0.045, 0x1a1030, 0, 0.75, 0, 0.55, 0.15);
+    rbox(0.56, 1.0, 0.02, 0.012, 0x2a1650, 0, 0.55, -0.235, 0.5, 0.15);
+    rbox(0.5, 0.4, 0.03, 0.02, 0x0b0b12, 0, 1.2, 0.232, 0.35, 0.35);
+    add(new THREE.PlaneGeometry(0.42, 0.32), glowMat(palette.rim, 1.1), 0, 1.2, 0.25);
+    rbox(0.1, 0.05, 0.008, 0.003, 0x0a0912, -0.1, 1.26, 0.256, 0.5);
+    rbox(0.14, 0.04, 0.008, 0.003, 0x0a0912, 0.08, 1.25, 0.256, 0.5);
+    rbox(0.06, 0.06, 0.008, 0.003, 0x0a0912, -0.12, 1.16, 0.256, 0.5);
+    rbox(0.1, 0.03, 0.008, 0.003, 0x0a0912, 0.04, 1.14, 0.256, 0.5);
+    rbox(0.58, 0.15, 0.07, 0.025, 0x241447, 0, 1.52, 0.2, 0.5, 0.15);
+    add(new THREE.PlaneGeometry(0.5, 0.1), glowMat(palette.fill, 1.3), 0, 1.52, 0.238);
+    rbox(0.58, 0.07, 0.3, 0.025, 0x2a1b46, 0, 0.95, 0.3, 0.55, 0.2, 0.12);
+    cyl(0.012, 0.012, 0.12, 0x0b0b12, -0.16, 1.03, 0.32, 10, 0.4, 0.5, 0, 0, 0.1);
+    ball(0.045, 0xf472b6, -0.165, 1.1, 0.32, 1, 1, 1, 0.35, 0.2);
+    const buttonColors = [0x22d3ee, 0xfbbf24, 0x4ade80, 0xf87171];
+    for (let i = 0; i < 4; i++) cyl(0.028, 0.028, 0.025, buttonColors[i], 0.02 + (i % 2) * 0.09, 1.005, 0.27 + Math.floor(i / 2) * 0.07, 16, 0.35, 0.2);
+    rbox(0.22, 0.2, 0.02, 0.012, 0x12101b, 0, 0.42, 0.235, 0.4, 0.4);
+    rbox(0.12, 0.03, 0.01, 0.004, 0xfbbf24, 0, 0.47, 0.247, 0.4, 0.6);
+    rbox(0.05, 0.02, 0.01, 0.004, 0xf472b6, -0.02, 0.39, 0.247, 0.4, 0.6);
+    rbox(0.05, 0.02, 0.01, 0.004, 0x22d3ee, 0.02, 0.39, 0.247, 0.4, 0.6);
+  }
+  return group;
+}
+
 /** Rebuilds placed furniture without touching the avatar, camera or room shell. */
 function fillShopFurniture(group: THREE.Group, layout: RoomPlacement[], palette: RoomPalette) {
   for (const child of [...group.children]) {
@@ -399,7 +733,17 @@ function mergeStaticMeshes(root: THREE.Object3D) {
   });
   for (const meshes of groups.values()) {
     if (meshes.length < 2) continue;
-    const geometries = meshes.map((mesh) => mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)));
+    const geometries = meshes.map((mesh) => {
+      const applied = mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld));
+      // Merge needs one index style. Rounded boxes and standard primitives mix
+      // indexed and non-indexed geometry, so flatten both to non-indexed.
+      if (applied.index) {
+        const flat = applied.toNonIndexed();
+        applied.dispose();
+        return flat;
+      }
+      return applied;
+    });
     const merged = mergeGeometries(geometries, false);
     for (const geometry of geometries) geometry.dispose();
     if (!merged) continue;
@@ -556,6 +900,8 @@ export default function VrmStage({
     let lastReactionSignal = reactionRef.current;
     let lastActivitySignal = activityRef.current;
     let lastActivity = performance.now();
+    let autoIndex = 0;
+    let autoNextAt = 0;
     let greetingUntil = 0;
     let reactionUntil = 0;
     let nextGlanceAt = performance.now() + 6000;
@@ -675,23 +1021,45 @@ export default function VrmStage({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = !lowPower;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
+    // Image-based lighting gives soft, realistic reflections on skin, cloth,
+    // metal and wood. It costs no per-frame work after the first frame.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTexture;
+    scene.environmentIntensity = lowPower ? 0.28 : 0.4;
+    pmrem.dispose();
+
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, lowPower ? 1.35 : 1.6);
     scene.add(hemi);
     const key = new THREE.DirectionalLight(0xfff1e0, 2.2);
     key.position.set(1.8, 3.2, 2.4);
+    key.target.position.set(0, 0.95, -0.45);
     key.castShadow = !lowPower;
-    key.shadow.mapSize.set(512, 512);
-    key.shadow.bias = -0.001;
+    key.shadow.mapSize.set(lowPower ? 512 : 2048, lowPower ? 512 : 2048);
+    key.shadow.camera.left = -2.6;
+    key.shadow.camera.right = 2.6;
+    key.shadow.camera.top = 3.2;
+    key.shadow.camera.bottom = -1.4;
+    key.shadow.camera.near = 0.6;
+    key.shadow.camera.far = 9;
+    key.shadow.bias = -0.0007;
+    key.shadow.normalBias = 0.018;
+    key.shadow.radius = 3;
     scene.add(key);
+    scene.add(key.target);
     const rim = new THREE.PointLight(palette.rim, 5.5, 6);
     rim.position.set(-1.8, 1.6, -0.8);
     scene.add(rim);
+    // Soft warm bounce that lifts the front of the avatar and furniture.
+    const warmFill = new THREE.PointLight(0xffc98a, lowPower ? 0.7 : 1.1, 6, 2);
+    warmFill.position.set(-0.9, 2.1, 0.9);
+    scene.add(warmFill);
 
     // The room is built from real textured geometry, so the avatar stands in a
     // place instead of floating on a flat backdrop. Every surface is original.
@@ -902,6 +1270,187 @@ export default function VrmStage({
     windowLight.position.set(1.2, 1.55, -1.2);
     room.add(windowLight);
 
+    // ── Interior architecture ──────────────────────────────────────────
+    // Baseboards, wall panelling, a proper window frame, curtains, shelves,
+    // framed art, a pendant lamp and warm string lights. These details make
+    // the room read as a built space with depth and material contrast.
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x171326, roughness: 0.58, metalness: 0.18 });
+    const woodTrimMat = new THREE.MeshStandardMaterial({ color: 0x7b5334, roughness: 0.52, metalness: 0.12 });
+    const addRoomMesh = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      x: number,
+      y: number,
+      z: number,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      room.add(mesh);
+      return mesh;
+    };
+    addRoomMesh(new RoundedBoxGeometry(5.96, 0.15, 0.055, 2, 0.02), trimMat, 0, 0.075, -2.02);
+    addRoomMesh(new RoundedBoxGeometry(4.96, 0.15, 0.055, 2, 0.02), trimMat, -2.52, 0.075, -0.5, 0, Math.PI / 2);
+    addRoomMesh(new RoundedBoxGeometry(5.96, 0.055, 0.04, 2, 0.015), trimMat, 0, 1.06, -2.02);
+    addRoomMesh(new RoundedBoxGeometry(4.96, 0.055, 0.04, 2, 0.015), trimMat, -2.52, 1.06, -0.5, 0, Math.PI / 2);
+    addRoomMesh(new RoundedBoxGeometry(5.96, 0.09, 0.09, 2, 0.025), trimMat, 0, 3.12, -2.01);
+    // Wainscot battens on the visible wall areas (left of the window).
+    for (let x = -2.72; x <= 0.18; x += 0.41) {
+      addRoomMesh(new RoundedBoxGeometry(0.035, 0.84, 0.025, 2, 0.01), trimMat, x, 0.57, -2.025);
+    }
+    for (let z = -2.78; z <= 1.86; z += 0.41) {
+      addRoomMesh(new RoundedBoxGeometry(0.035, 0.84, 0.025, 2, 0.01), trimMat, -2.525, 0.57, z, 0, Math.PI / 2);
+    }
+    // Window trim and sill.
+    addRoomMesh(new RoundedBoxGeometry(1.92, 0.085, 0.12, 2, 0.025), trimMat, 1.2, 2.33, -1.94);
+    addRoomMesh(new RoundedBoxGeometry(1.92, 0.085, 0.12, 2, 0.025), trimMat, 1.2, 0.91, -1.94);
+    addRoomMesh(new RoundedBoxGeometry(0.085, 1.5, 0.12, 2, 0.025), trimMat, 0.275, 1.62, -1.94);
+    addRoomMesh(new RoundedBoxGeometry(0.085, 1.5, 0.12, 2, 0.025), trimMat, 2.125, 1.62, -1.94);
+    addRoomMesh(new RoundedBoxGeometry(2.02, 0.07, 0.26, 2, 0.025), woodTrimMat, 1.2, 0.9, -1.88);
+    // Ceiling keeps the top of the frame closed.
+    addRoomMesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshStandardMaterial({ color: 0x100d1c, roughness: 0.95 }), 0, 3.2, -0.6, Math.PI / 2);
+
+    // Curtains: a rod, rings and soft vertical folds on both sides.
+    const fabricColor = new THREE.Color(palette.rugA).lerp(new THREE.Color("#ffffff"), 0.2).getHex();
+    const fabricMat = new THREE.MeshStandardMaterial({ color: fabricColor, roughness: 0.94 });
+    addRoomMesh(new THREE.CylinderGeometry(0.022, 0.022, 2.28, 14), trimMat, 1.2, 2.48, -1.84, 0, 0, Math.PI / 2);
+    for (const ball of [-1.11, 1.11]) {
+      addRoomMesh(new THREE.SphereGeometry(0.04, 16, 12), trimMat, 1.2 + ball, 2.48, -1.84);
+    }
+    const addCurtainPanel = (centerX: number) => {
+      for (let i = 0; i < 6; i++) {
+        const offset = (i - 2.5) * 0.055;
+        const fold = addRoomMesh(
+          new THREE.CapsuleGeometry(0.052, 1.42, 6, 12),
+          fabricMat,
+          centerX + offset,
+          1.67,
+          -1.82 + (i % 2 === 0 ? 0.026 : -0.016),
+        );
+        fold.scale.set(0.9, 1, 1.35);
+        addRoomMesh(new THREE.TorusGeometry(0.032, 0.008, 8, 16), trimMat, centerX + offset, 2.45, -1.84, 0, Math.PI / 2);
+      }
+      addRoomMesh(new RoundedBoxGeometry(0.34, 0.055, 0.1, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.6, metalness: 0.2 }), centerX, 1.28, -1.82);
+    };
+    addCurtainPanel(0.1);
+    addCurtainPanel(2.3);
+
+    // Framed wall art with original mini illustrations.
+    const artTextureA = makeTexture(512, 640, (context, width, height) => {
+      const sky = context.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#160f3a");
+      sky.addColorStop(0.55, "#4c1d95");
+      sky.addColorStop(1, "#f472b6");
+      context.fillStyle = sky;
+      context.fillRect(0, 0, width, height);
+      context.fillStyle = "rgba(255,255,255,0.85)";
+      for (let i = 0; i < 70; i++) context.fillRect(Math.random() * width, Math.random() * height * 0.45, 2, 2);
+      context.fillStyle = "#fde68a";
+      context.beginPath();
+      context.arc(width * 0.68, height * 0.34, 76, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#1b1040";
+      context.beginPath();
+      context.moveTo(0, height);
+      context.lineTo(width * 0.28, height * 0.5);
+      context.lineTo(width * 0.56, height * 0.78);
+      context.lineTo(width * 0.8, height * 0.46);
+      context.lineTo(width, height * 0.7);
+      context.lineTo(width, height);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "rgba(103,232,249,0.75)";
+      context.fillRect(0, height * 0.82, width, 4);
+      context.fillStyle = "rgba(255,255,255,0.9)";
+      context.font = "600 26px sans-serif";
+      context.fillText("NIGHT SKY", 34, height - 30);
+    });
+    const artTextureB = makeTexture(512, 640, (context, width, height) => {
+      const bg = context.createLinearGradient(0, 0, 0, height);
+      bg.addColorStop(0, "#062a2a");
+      bg.addColorStop(1, "#0f172a");
+      context.fillStyle = bg;
+      context.fillRect(0, 0, width, height);
+      context.strokeStyle = "rgba(45,212,191,0.7)";
+      context.lineWidth = 3;
+      for (let i = 0; i < 7; i++) context.strokeRect(70 + i * 22, 120 + i * 28, 240 - i * 12, 320 - i * 24);
+      context.fillStyle = "#67e8f9";
+      context.beginPath();
+      context.arc(width / 2, height * 0.44, 70, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#0f172a";
+      context.fillRect(width / 2 - 6, height * 0.44 - 80, 12, 160);
+      context.fillStyle = "rgba(255,255,255,0.85)";
+      context.font = "600 26px sans-serif";
+      context.fillText("AFTER HOURS", 34, height - 30);
+    });
+    const addFramedArt = (texture: THREE.Texture, width: number, height: number, x: number, y: number, z: number, ry = 0) => {
+      addRoomMesh(new RoundedBoxGeometry(width + 0.1, height + 0.1, 0.045, 2, 0.02), woodTrimMat, x, y, z, 0, ry);
+      addRoomMesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.75 }), x, y, z + (ry === 0 ? 0.026 : 0), 0, ry);
+    };
+    addFramedArt(artTextureA, 0.62, 0.78, -1.38, 1.98, -2.04);
+    // Side-wall art uses its own offset along +x.
+    addRoomMesh(new RoundedBoxGeometry(0.045, 0.72, 0.56, 2, 0.02), woodTrimMat, -2.5, 1.92, -0.72);
+    addRoomMesh(new THREE.PlaneGeometry(0.48, 0.64), new THREE.MeshStandardMaterial({ map: artTextureB, roughness: 0.75 }), -2.474, 1.92, -0.72, 0, Math.PI / 2);
+
+    // Floating shelf with books and a small plant.
+    addRoomMesh(new RoundedBoxGeometry(0.86, 0.045, 0.22, 2, 0.018), woodTrimMat, -0.44, 1.62, -1.95);
+    const shelfBookColors = [0x8b5cf6, 0x22d3ee, 0xfbbf24, 0xf472b6, 0x4ade80, 0xe9e2f3];
+    let shelfX = -0.78;
+    for (let i = 0; i < 7; i++) {
+      const bw = 0.035 + (i % 3) * 0.012;
+      const bh = 0.19 + ((i * 7) % 4) * 0.022;
+      addRoomMesh(new RoundedBoxGeometry(bw, bh, 0.15, 2, 0.008), new THREE.MeshStandardMaterial({ color: shelfBookColors[i % shelfBookColors.length], roughness: 0.8 }), shelfX + bw / 2, 1.645 + bh / 2, -1.95);
+      shelfX += bw + 0.012;
+    }
+    const shelfPlant = buildRoomItem("plant", palette);
+    shelfPlant.scale.set(0.42, 0.42, 0.42);
+    shelfPlant.position.set(-0.14, 1.64, -1.95);
+    room.add(shelfPlant);
+
+    // Warm string lights across the top of the back wall.
+    const stringCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.45, 2.68, -1.96),
+      new THREE.Vector3(-1.2, 2.52, -1.94),
+      new THREE.Vector3(0, 2.46, -1.93),
+      new THREE.Vector3(1.2, 2.56, -1.94),
+      new THREE.Vector3(2.45, 2.7, -1.96),
+    ]);
+    addRoomMesh(new THREE.TubeGeometry(stringCurve, 56, 0.006, 6, false), trimMat, 0, 0, 0);
+    const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffcf8a, emissiveIntensity: 2.1, roughness: 0.35 });
+    for (let i = 0; i < 17; i++) {
+      const point = stringCurve.getPoint(0.04 + (i / 16) * 0.92);
+      const bulb = addRoomMesh(new THREE.SphereGeometry(0.026, 14, 10), bulbMat, point.x, point.y - 0.045, point.z);
+      bulb.castShadow = false;
+      addRoomMesh(new THREE.CylinderGeometry(0.012, 0.018, 0.03, 10), trimMat, point.x, point.y - 0.02, point.z).castShadow = false;
+    }
+    const stringGlowA = new THREE.PointLight(0xffc98a, lowPower ? 0.65 : 0.95, 3.6, 2);
+    stringGlowA.position.set(-1.3, 2.35, -1.55);
+    room.add(stringGlowA);
+    const stringGlowB = new THREE.PointLight(0xffc98a, lowPower ? 0.65 : 0.95, 3.6, 2);
+    stringGlowB.position.set(1.25, 2.35, -1.55);
+    room.add(stringGlowB);
+
+    // Pendant lamp over the centre of the room.
+    addRoomMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.46, 8), trimMat, 0.1, 2.97, -0.25).castShadow = false;
+    const pendantShadeMat = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: palette.window, emissiveIntensity: 0.32, roughness: 0.62, side: THREE.DoubleSide });
+    addRoomMesh(new THREE.ConeGeometry(0.3, 0.24, 30, 1, true), pendantShadeMat, 0.1, 2.62, -0.25);
+    addRoomMesh(new THREE.SphereGeometry(0.05, 16, 12), bulbMat, 0.1, 2.56, -0.25).castShadow = false;
+    const pendantLight = new THREE.PointLight(0xffe0b0, lowPower ? 0.65 : 1.05, 5.2, 2);
+    pendantLight.position.set(0.1, 2.45, -0.25);
+    room.add(pendantLight);
+
+    // A tall plant softens the corner near the window.
+    const cornerPlant = buildRoomItem("plant", palette);
+    cornerPlant.scale.set(1.15, 1.15, 1.15);
+    cornerPlant.position.set(2.52, 0, -1.72);
+    room.add(cornerPlant);
+
     // A cheap contact shadow grounds the avatar on phones, where the dynamic
     // shadow map is off. The ellipse follows her feet and costs one quad.
     const contactCanvas = document.createElement("canvas");
@@ -958,88 +1507,31 @@ export default function VrmStage({
     fixedFurniture.visible = !hideFurniture;
     room.add(fixedFurniture);
 
-    const deskWood = new THREE.MeshStandardMaterial({ color: 0x2a1c33, roughness: 0.6, metalness: 0.1 });
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.06, 0.55), deskWood);
-    desk.position.set(-1.35, 0.78, -1.5);
-    desk.castShadow = true;
-    fixedFurniture.add(desk);
-    for (const x of [-0.6, 0.6]) {
-      for (const z of [-0.22, 0.22]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.78, 0.05), frameMaterial);
-        leg.position.set(-1.35 + x, 0.39, -1.5 + z);
-        fixedFurniture.add(leg);
-      }
-    }
-    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.38, 0.04), frameMaterial);
-    monitor.position.set(-1.35, 1.06, -1.62);
-    fixedFurniture.add(monitor);
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.55, 0.31),
-      new THREE.MeshStandardMaterial({ color: 0x101a30, emissive: palette.fill, emissiveIntensity: 0.7, roughness: 0.25 }),
-    );
-    screen.position.set(-1.35, 1.06, -1.59);
-    fixedFurniture.add(screen);
+    // Sculpted fixed furniture. Each piece is built from rounded, layered
+    // parts so the room reads as a designed interior instead of flat boxes.
+    const fixedDesk = buildRoomItem("desk", palette);
+    fixedDesk.name = "fixed-desk";
+    fixedDesk.position.set(-1.35, 0, -1.5);
+    fixedFurniture.add(fixedDesk);
 
-    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.28, 1.9), frameMaterial);
-    bedFrame.position.set(1.55, 0.16, -1.1);
-    bedFrame.castShadow = true;
-    fixedFurniture.add(bedFrame);
-    const mattress = new THREE.Mesh(
-      new THREE.BoxGeometry(1.25, 0.2, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0x2b2440, roughness: 0.95 }),
-    );
-    mattress.position.set(1.55, 0.39, -1.1);
-    mattress.castShadow = true;
-    mattress.receiveShadow = true;
-    fixedFurniture.add(mattress);
-    const pillow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.82, 0.14, 0.34),
-      new THREE.MeshStandardMaterial({ color: 0xe4dcf0, roughness: 0.9 }),
-    );
-    pillow.position.set(1.55, 0.54, -1.68);
-    fixedFurniture.add(pillow);
-    // A chair and a small table give the sit and eat states a real place to
-    // happen. They sit near the centre so the character stays in frame.
-    const chairMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2a4d, roughness: 0.75 });
-    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.52), chairMaterial);
-    chairSeat.position.set(-0.45, 0.45, -0.72);
-    chairSeat.castShadow = true;
-    fixedFurniture.add(chairSeat);
-    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.07), chairMaterial);
-    chairBack.position.set(-0.45, 0.76, -0.99);
-    chairBack.castShadow = true;
-    fixedFurniture.add(chairBack);
-    for (const x of [-0.22, 0.22]) {
-      for (const z of [-0.18, 0.18]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), frameMaterial);
-        leg.position.set(-0.45 + x, 0.225, -0.72 + z);
-        fixedFurniture.add(leg);
-      }
-    }
+    const fixedBed = buildRoomItem("bed", palette);
+    fixedBed.name = "fixed-bed";
+    fixedBed.position.set(1.55, 0, -1.1);
+    fixedBed.scale.set(1.14, 1, 1.03);
+    fixedFurniture.add(fixedBed);
 
-    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.46), deskWood);
-    tableTop.position.set(-0.3, 0.55, 0.55);
-    tableTop.castShadow = true;
-    fixedFurniture.add(tableTop);
-    for (const x of [-0.24, 0.24]) {
-      for (const z of [-0.16, 0.16]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.72, 0.045), frameMaterial);
-        leg.position.set(-0.3 + x, 0.27, 0.55 + z);
-        fixedFurniture.add(leg);
-      }
-    }
-    const bowl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.075, 0.07, 18),
-      new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.45 }),
-    );
-    bowl.position.set(-0.3, 0.62, 0.55);
-    fixedFurniture.add(bowl);
-    const food = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.8 }),
-    );
-    food.position.set(-0.3, 0.64, 0.55);
-    fixedFurniture.add(food);
+    const fixedChair = buildRoomItem("chair", palette);
+    fixedChair.name = "fixed-chair";
+    fixedChair.position.set(-0.45, 0, -0.72);
+    fixedChair.rotation.y = 0.08;
+    fixedChair.scale.set(0.95, 0.95, 0.95);
+    fixedFurniture.add(fixedChair);
+
+    const fixedTable = buildRoomItem("table", palette);
+    fixedTable.name = "fixed-table";
+    fixedTable.position.set(-0.3, 0, 0.55);
+    fixedTable.scale.set(0.95, 0.9, 0.95);
+    fixedFurniture.add(fixedTable);
 
     // The sofa is part of the original loft. Shop items are added around it;
     // they never replace this seat, the bed, the desk or the window.
@@ -1620,12 +2112,27 @@ export default function VrmStage({
         const nextTime = timeOfDayFor(getLocalHour());
         if (nextTime !== timeState) {
           timeState = nextTime;
+          autoIndex = 0;
+          autoNextAt = 0;
           applyTimeOfDay(timeState);
           timeCallbackRef.current?.(timeState);
         }
       }
       const greeting = now < greetingUntil;
       const reacting = now < reactionUntil;
+
+      // On her own, she moves through a small daily loop: walk, look out of
+      // the window, sit, eat, wave, check her phone and at night sleep in bed.
+      const autoSeq = MOTION_CYCLE.filter((item) => timeState === "night" || item.state !== "sleep");
+      const autoAllowed = !forcedMotion && !sleepingRef.current && !greeting && !reacting;
+      const autoEntry = autoAllowed ? autoSeq[autoIndex % autoSeq.length] : undefined;
+      if (autoAllowed && (autoNextAt === 0 || now >= autoNextAt)) {
+        if (autoNextAt !== 0) autoIndex = (autoIndex + 1) % autoSeq.length;
+        autoNextAt = now + autoSeq[autoIndex % autoSeq.length].duration * 2600;
+        motionState = autoSeq[autoIndex % autoSeq.length].state;
+        motionStarted = now;
+        motionCallbackRef.current?.(motionState);
+      }
 
       if (vrm) {
         if (!baseCaptured) {
@@ -1642,19 +2149,21 @@ export default function VrmStage({
         }
         const forcedStep = forcedMotion ? MOTION_CYCLE.find((item) => item.state === forcedMotion) : undefined;
         const timeMotion = TIME_MOTION[timeState];
-        if (!forcedMotion && motionState !== timeMotion) {
+        if (!autoAllowed && !forcedMotion && motionState !== timeMotion) {
           motionState = timeMotion;
           motionStarted = now;
           motionCallbackRef.current?.(motionState);
         }
         const step = forcedMotion
           ? (forcedStep ?? MOTION_CYCLE[0])
-          : (MOTION_CYCLE.find((item) => item.state === timeMotion) ?? MOTION_CYCLE[0]);
+          : (autoEntry ?? MOTION_CYCLE.find((item) => item.state === timeMotion) ?? MOTION_CYCLE[0]);
         const activeMotion: VrmMotion = forcedMotion
           ? (forcedStep?.state ?? motionState)
           : greeting || reacting
             ? "wave"
-            : timeMotion;
+            : autoEntry
+              ? autoEntry.state
+              : timeMotion;
         const sitting = activeMotion === "sit" || activeMotion === "eat";
         const sleeping = activeMotion === "sleep" || sleepingRef.current;
         // Walk to the bed first, then lie down. The legs and arms swing while
