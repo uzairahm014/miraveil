@@ -51,6 +51,8 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
 export const APP_DAILY_LIMITS: Record<string, number> = {
   intelligence: 40,
   detective: 30,
+  scene: 30,
+  psychology: 25,
 };
 
 function today(): string {
@@ -548,10 +550,11 @@ export async function runIntelligence(options: {
   system: string;
   messages: ChatMessage[];
   temperature?: number;
+  maxTokens?: number;
 }): Promise<string> {
   return completeChat(options.model, [{ role: "system", content: options.system }, ...options.messages], {
     temperature: options.temperature ?? 0.6,
-    maxTokens: 1800,
+    maxTokens: options.maxTokens ?? 1800,
     timeoutMs: 100_000,
   });
 }

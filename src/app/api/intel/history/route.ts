@@ -5,7 +5,7 @@ import { deleteHistory, listHistory, saveHistory } from "@/lib/intel";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const APPS = new Set(["intelligence", "detective"]);
+const APPS = new Set(["intelligence", "detective", "scene", "psychology"]);
 
 function appParam(value: string | null): string {
   const app = String(value ?? "");

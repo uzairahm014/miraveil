@@ -2138,6 +2138,9 @@ function StreamWatchView({
     (iframeUnavailable ||
       !safeIframeSrc ||
       (isAuto && autoState.status !== "ready"));
+  // True whenever the embedded provider player is on screen (manual server or AUTO
+  // when the built-in HD player has no source). Safe controls must show for it too.
+  const iframeVisible = !nativeReady && !playerBusy && !playerBlocked && Boolean(safeIframeSrc);
 
   const downloadBusy =
     downloadState.status === "resolving" ||
@@ -2741,7 +2744,7 @@ function StreamWatchView({
 
       {/* Safe controls under the player box. They sit outside the video frame,
           so they stay clickable even when the in-player buttons do not respond. */}
-      {(nativeReady || (!isAuto && safeIframeSrc && !playerBusy && !playerBlocked)) && (
+      {(nativeReady || iframeVisible) && (
         <div className="sw-safe-controls" data-testid="safe-controls" role="toolbar" aria-label="Episode controls">
           {nativeReady ? (
             <>
@@ -2820,7 +2823,7 @@ function StreamWatchView({
                 className="sw-safe-btn"
                 data-testid="sc-skip-intro"
                 disabled
-                title="Skip intro is available in the built-in player"
+                title="This provider plays inside its own frame. Skip intro and seeking work in the built-in HD player; use the provider timeline here."
               >
                 Skip intro
               </button>

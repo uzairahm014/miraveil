@@ -64,6 +64,8 @@ export default function ServerPlayer({
   const [attempt, setAttempt] = useState(0);
   const [dub, setDub] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
   const [sourceNotice, setSourceNotice] = useState("");
   const [resumeNotice, setResumeNotice] = useState("");
@@ -434,12 +436,15 @@ export default function ServerPlayer({
         poster=""
         data-testid="server-video"
         onPlay={() => {
+          setPaused(false);
           save(true);
           if (!countedPlay.current) {
             countedPlay.current = true;
             recordActivity("play", `episode:${ref}`);
           }
         }}
+        onPause={() => setPaused(true)}
+        onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
       >
         {subtitleUrl ? <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang="en" label="English subtitles" default /> : null}
       </video>
@@ -461,6 +466,57 @@ export default function ServerPlayer({
           </label>
         ) : null}
         {subtitleUrl ? <span className="chip !px-2 !py-0.5 text-[0.58rem]" data-testid="subtitle-track">CC · English</span> : null}
+        <button
+          type="button"
+          className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[0.64rem] font-medium text-[#d4d4e2] hover:bg-white/[0.09]"
+          data-testid="sp-play"
+          onClick={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            if (video.paused) void video.play().catch(() => undefined);
+            else video.pause();
+          }}
+        >
+          {paused ? "Play" : "Pause"}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[0.64rem] font-medium text-[#d4d4e2] hover:bg-white/[0.09]"
+          data-testid="sp-back"
+          onClick={() => {
+            const video = videoRef.current;
+            if (video) video.currentTime = Math.max(0, video.currentTime - 10);
+          }}
+        >
+          −10s
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[0.64rem] font-medium text-[#d4d4e2] hover:bg-white/[0.09]"
+          data-testid="sp-forward"
+          onClick={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            const end = Number.isFinite(video.duration) ? video.duration : video.currentTime + 10;
+            video.currentTime = Math.min(end, video.currentTime + 10);
+          }}
+        >
+          +10s
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[0.64rem] font-medium text-[#d4d4e2] hover:bg-white/[0.09]"
+          data-testid="sp-mute"
+          aria-pressed={muted}
+          onClick={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            video.muted = !video.muted;
+            setMuted(video.muted);
+          }}
+        >
+          {muted ? "Unmute" : "Mute"}
+        </button>
         <button
           type="button"
           className="icon-btn h-7 border-0 px-2 text-[0.64rem]"

@@ -45,6 +45,8 @@ export const NAV_GROUPS = [
     items: [
       { href: "/intel", label: "Anime Intelligence", icon: "BrainCircuit" },
       { href: "/detective", label: "Anime Detective", icon: "Crosshair" },
+      { href: "/scene", label: "Scene Explainer", icon: "Clapperboard" },
+      { href: "/psychology", label: "Psychology Lab", icon: "HeartHandshake" },
     ],
   },
   {

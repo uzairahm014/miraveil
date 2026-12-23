@@ -1,7 +1,24 @@
 {
-  "updatedAt": "2026-12-23T18:53:02.588Z",
-  "latest": "2.4.0",
+  "updatedAt": "2026-12-23T20:43:37.002Z",
+  "latest": "2.5.0",
   "entries": [
+    {
+      "version": "2.5.0",
+      "title": "Scene Explainer, Character Psychology Lab, and safe controls on every player",
+      "date": "2026-12-23",
+      "summary": "Two new AI apps join Anime Intelligence and Anime Detective: Scene Explainer reads a single scene you describe and Character Psychology Lab builds a structured character file. The episode player now shows the safe-control bar under the embedded provider too, not only under the built-in HD player, and the watch page bar adds Play/Pause, -10s, +10s and Mute.",
+      "features": [
+        "Anime Scene Explainer (/scene): cinematic scene desk with AniList anime search, spoiler guard (no spoilers / up to your episode / full series / full + manga), seven focus angles (full breakdown, what happens, motive, dialogue, symbolism, fight and abilities, continuity), scene description, dialogue, timestamp and an optional screenshot. The screenshot is read on your device only for size, brightness and dominant colours; the image is never uploaded.",
+        "Scene Explainer answers are labelled Confirmed canon, Interpretation and Fan theory, are filtered against later episode titles after generation, are saved to your scene history and can be copied or exported as Markdown. Uses the existing intelligence model layer (connected model or the free built-in model) with a 30 runs/day allowance.",
+        "Anime Character Psychology Lab (/psychology): six modes (Personality lab, Relationship analyser, Character evolution, Decision analyser, Character comparison, What-if laboratory) with real AniList cast chips to pick character names from the selected anime.",
+        "Psychology Lab output is structured: trait bars, a relationship constellation map, decision cards, a visual growth timeline, a side-by-side comparison table and a clearly marked NOT CANON what-if card. Every card says it is an interpretation of a fictional character, not a clinical diagnosis. Saved to character-file history with copy and Markdown export; 25 runs/day allowance.",
+        "Safe controls fix: the bar under the episode player (Skip intro, SUB/DUB, Prev/Next episode, Fullscreen, Mute, etc.) now also appears when AUTO mode falls back to an embedded provider because the built-in HD player has no source for that episode. Skip intro stays disabled there and says why: the provider timeline is used inside its own frame.",
+        "Watch page bar: the native episode player on /anime/[id]/watch now has Play/Pause, -10s, +10s and Mute buttons under the video, next to Skip intro, audio track, quality and Fullscreen.",
+        "Sidebar navigation: Scene Explainer and Psychology Lab are listed under Intelligence.",
+        "Not built yet from the 20-app expansion brief: Universe Explorer, AI Creator Studio, Power System Lab, Theory Lab, Daily briefing, Watch Companion, Timeline and Lore engine, Challenge Arcade, Debate arena, Personality lab, Industry Insider, Voice experience, World simulator, Image understanding, Collaboration workspace, Learning Academy. This update does not claim they exist."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.4.0",
       "title": "Your anime avatar in Nightfall, updates in the sidebar, sleeker sign-in",
