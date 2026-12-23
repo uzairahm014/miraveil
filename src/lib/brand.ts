@@ -37,7 +37,6 @@ export const NAV_GROUPS = [
       { href: "/clips", label: "Clips", icon: "Film" },
       { href: "/studio", label: "Creator Studio", icon: "Radio" },
       { href: "/studio/anime", label: "Create an Anime", icon: "Sparkles" },
-      { href: "/tools/upscale", label: "4K Upscaler", icon: "ImageUp" },
     ],
   },
   {
@@ -63,6 +62,7 @@ export const NAV_GROUPS = [
       { href: "/downloads", label: "Downloads", icon: "Download" },
       { href: "/profile", label: "Profile", icon: "User" },
       { href: "/settings", label: "Settings", icon: "Settings" },
+      { href: "/updates", label: "Updates", icon: "Megaphone" },
     ],
   },
 ] as const;

@@ -17,7 +17,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/terms", priority: 0.3, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "monthly" },
   { path: "/download", priority: 0.7, changeFrequency: "weekly" },
-  { path: "/tools/upscale", priority: 0.6, changeFrequency: "monthly" },
+  { path: "/updates", priority: 0.5, changeFrequency: "daily" },
 ];
 
 /** Public metadata and official-link viewing routes do not require accounts. */

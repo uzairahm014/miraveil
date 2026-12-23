@@ -1,4 +1,4 @@
-import type { GameSave, GameSettings, Inventory, Quality, ZoneId } from "./types";
+import { HAIR_STYLES, type CharacterAppearance, type GameSave, type GameSettings, type HairStyle, type Inventory, type Quality, type ZoneId } from "./types";
 import { NPCS, ZONES, questText, scheduleAt, weatherAt } from "./data";
 
 export const START_MINUTES = 20 * 60 + 30;
@@ -13,10 +13,54 @@ export const DEFAULT_SETTINGS: GameSettings = {
   rain: "auto",
 };
 
+export const DEFAULT_APPEARANCE: CharacterAppearance = {
+  skin: 0xe8b894,
+  hair: 0x171b2a,
+  eye: 0x7c5cff,
+  jacket: 0x2a3350,
+  pants: 0x141824,
+  accent: 0x22d3ee,
+  hairStyle: "short",
+  height: 1.76,
+  headphones: true,
+  glasses: false,
+  cap: false,
+  apron: false,
+  scarf: false,
+};
+
+export function hexToNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 0xffffff) return Math.floor(value);
+  if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) return parseInt(value.slice(1), 16);
+  return null;
+}
+
+export function sanitiseAppearance(input: unknown): CharacterAppearance {
+  const raw = (input && typeof input === "object" ? input : {}) as Partial<CharacterAppearance>;
+  const base = DEFAULT_APPEARANCE;
+  const colour = (value: unknown, fallback: number) => hexToNumber(value) ?? fallback;
+  return {
+    skin: colour(raw.skin, base.skin),
+    hair: colour(raw.hair, base.hair),
+    eye: colour(raw.eye, base.eye ?? 0x7c5cff),
+    jacket: colour(raw.jacket, base.jacket),
+    pants: colour(raw.pants, base.pants),
+    accent: colour(raw.accent, base.accent),
+    hairStyle: HAIR_STYLES.includes(raw.hairStyle as HairStyle) ? (raw.hairStyle as HairStyle) : base.hairStyle,
+    height: num(raw.height, base.height, 1.5, 2.0),
+    glasses: Boolean(raw.glasses),
+    apron: Boolean(raw.apron),
+    cap: Boolean(raw.cap),
+    headphones: Boolean(raw.headphones),
+    scarf: Boolean(raw.scarf),
+  };
+}
+
 export function newSave(): GameSave {
   return {
     version: 1,
     player: { x: ZONES.street.spawn.x, z: ZONES.street.spawn.z, yaw: ZONES.street.spawn.yaw, stamina: 100 },
+    appearance: sanitiseAppearance(DEFAULT_APPEARANCE),
     zone: "street",
     minutes: START_MINUTES,
     day: 1,
@@ -66,6 +110,7 @@ export function sanitiseSave(input: unknown): GameSave | null {
       yaw: num(player.yaw, spawn.yaw, -Math.PI * 4, Math.PI * 4),
       stamina: num(player.stamina, 100, 0, 100),
     },
+    appearance: sanitiseAppearance(raw.appearance),
     zone,
     minutes: num(raw.minutes, START_MINUTES, 0, 1439),
     day: num(raw.day, 1, 1, 9999),

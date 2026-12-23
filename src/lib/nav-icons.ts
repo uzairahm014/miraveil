@@ -21,7 +21,7 @@ import {
   User,
   Users,
   Waves,
-  ImageUp,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,7 +29,7 @@ export const ICONS: Record<string, LucideIcon> = {
   Home,
   Clapperboard,
   Maximize2,
-  ImageUp,
+  Megaphone,
   BookOpen,
   Image: ImageIcon,
   Waves,

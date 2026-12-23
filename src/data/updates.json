@@ -1,0 +1,34 @@
+{
+  "updatedAt": "2026-12-23T20:00:00.000Z",
+  "latest": "2.0.0",
+  "entries": [
+    {
+      "version": "2.0.0",
+      "title": "Miraveil 2.0 — deeper worlds, real 4K, your character",
+      "date": "2026-12-23",
+      "summary": "A large update from this computer and the Freebuff chat. Install it to get the features below.",
+      "features": [
+        "Anime episodes now upscale in real time to 4K (3840 x 2160) on your own GPU inside the player. Press the 4K button in any episode.",
+        "The old 4K Upscaler tab is removed. Upscaling is now part of the anime player, as you asked.",
+        "Nightfall: build and customise your own character (skin, hair style and colour, eyes, outfit colours, height, glasses, cap, apron, headphones, scarf) and play the city with that character.",
+        "Nightfall: sharper graphics with edge smoothing (SMAA) and a more detailed face and eyes on your character.",
+        "New Updates tab in the side panel. It shows the latest update and asks if you want to install it."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
+    {
+      "version": "0.2.1",
+      "title": "Fallback anime art and the 4K Upscaler page",
+      "date": "2026-12-23",
+      "summary": "Earlier update from this computer.",
+      "features": [
+        "Anime Studio fallback art redrawn as cel-shaded characters and scenes.",
+        "AI Companion now moves between activities on its own.",
+        "Desktop and iOS wrapper builds v0.2.1 on GitHub releases."
+      ],
+      "source": "This computer + Freebuff chat"
+    }
+  ],
+  "syncedAt": "2026-12-23T16:28:09.905Z",
+  "syncedFrom": "this computer"
+}

@@ -19,6 +19,7 @@ import {
   Save,
   Settings,
   ShoppingBag,
+  Sparkles,
   Sun,
   Volume2,
   VolumeX,
@@ -27,8 +28,40 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { NightfallEngine } from "@/game/engine";
-import type { HudSnapshot, Quality } from "@/game/types";
+import { HAIR_STYLES, type CharacterAppearance, type HairStyle, type HudSnapshot, type Quality } from "@/game/types";
 import { MAP_LABELS, ZONES } from "@/game/data";
+
+const COLOUR_GROUPS: { key: keyof CharacterAppearance; label: string; swatches: number[] }[] = [
+  { key: "skin", label: "Skin", swatches: [0xffe0c4, 0xf2c8a0, 0xe8b894, 0xd49a72, 0xb97c58, 0x8d5a3c, 0x69432d, 0x4a2e1f] },
+  { key: "hair", label: "Hair colour", swatches: [0x14151f, 0x2b1d1a, 0x4d2f22, 0x8a5a2b, 0xd9b26a, 0xf0e6d2, 0xb43a5a, 0x5b3bb5, 0x2f7fd6, 0x28c2b8] },
+  { key: "eye", label: "Eye colour", swatches: [0x2a2030, 0x6b4423, 0x7c5cff, 0x2f9bff, 0x21c7a8, 0x34d399, 0xf59e0b, 0xef4444, 0xf472b6, 0xc4b5fd] },
+  { key: "jacket", label: "Jacket", swatches: [0x1b1d29, 0x2a3350, 0x3b2a5a, 0x6d1f3a, 0x1e4d4a, 0x8a5a2b, 0xd9d6cf, 0x50617f, 0x9b2c2c, 0x2f6f4f] },
+  { key: "pants", label: "Trousers", swatches: [0x0f1118, 0x141824, 0x23283b, 0x3a3f55, 0x4a3b2c, 0xd9d6cf, 0x2b2f3a, 0x1f3a4a] },
+  { key: "accent", label: "Accent", swatches: [0x22d3ee, 0x8b5cf6, 0xf472b6, 0xfbbf24, 0x34d399, 0xef4444, 0x60a5fa, 0xffffff] },
+];
+
+const HAIR_LABELS: Record<HairStyle, string> = {
+  short: "Short",
+  bob: "Bob",
+  ponytail: "Ponytail",
+  bun: "Bun",
+  long: "Long",
+  spiky: "Spiky",
+  twin: "Twin tails",
+  wolf: "Wolf cut",
+};
+
+const TOGGLES: { key: keyof CharacterAppearance; label: string }[] = [
+  { key: "glasses", label: "Glasses" },
+  { key: "headphones", label: "Headphones" },
+  { key: "cap", label: "Cap" },
+  { key: "apron", label: "Apron" },
+  { key: "scarf", label: "Scarf" },
+];
+
+function hex(value: number): string {
+  return `#${Math.max(0, Math.min(0xffffff, value)).toString(16).padStart(6, "0")}`;
+}
 
 const QUALITIES: { id: Quality; label: string; hint: string }[] = [
   { id: "low", label: "Low", hint: "Best for laptops and integrated graphics" },
@@ -59,6 +92,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
   const [saveMessage, setSaveMessage] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showCustomize, setShowCustomize] = useState(false);
   const [coarse, setCoarse] = useState(false);
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const stickStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -346,6 +380,16 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
     [refresh],
   );
 
+  const setLook = useCallback(
+    (patch: Partial<CharacterAppearance>) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      engine.setAppearance(patch);
+      refresh();
+    },
+    [refresh],
+  );
+
   const restart = useCallback(() => {
     if (!window.confirm("Start the night over? Your current progress will be replaced.")) return;
     void startFresh();
@@ -438,7 +482,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
         </div>
       )}
 
-      {ready && !started && !error && (
+      {ready && !started && !error && !showCustomize && (
         <div className="absolute inset-0 z-30 overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgba(5,6,12,0.55),rgba(5,6,12,0.93))] backdrop-blur-[2px]">
           <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center px-5 py-10 sm:px-8">
             <div className="flex items-center justify-between">
@@ -495,6 +539,9 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                   <RotateCcw size={15} /> New story
                 </button>
               )}
+              <button className="btn btn-lg" onClick={() => setShowCustomize(true)} data-testid="open-customize">
+                <Sparkles size={15} /> Customise character
+              </button>
               <button className="btn btn-lg" onClick={() => setShowHelp(true)}>
                 <HelpCircle size={15} /> How to play
               </button>
@@ -793,6 +840,9 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
                   <HelpCircle size={14} /> Controls
                 </button>
               </div>
+              <button className="btn" onClick={() => setShowCustomize(true)}>
+                <Sparkles size={14} /> Customise character
+              </button>
               <button className="btn" onClick={restart}>
                 <RotateCcw size={14} /> Restart the story
               </button>
@@ -804,6 +854,138 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
             <p className="mt-3 border-t border-white/[0.07] pt-3 text-[0.6rem] leading-relaxed text-[#61627a]">
               {signedIn ? "Saves sync to your Miraveil account." : "You are playing as a guest. Saves stay in this browser."}
             </p>
+          </div>
+        </div>
+      )}
+
+      {showCustomize && snapshot && (
+        <div className="pointer-events-none absolute inset-0 z-[55]">
+          <div className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-[390px] flex-col border-l border-white/10 bg-[linear-gradient(170deg,rgba(17,18,30,0.97),rgba(6,7,13,0.98))] shadow-[-24px_0_70px_rgba(0,0,0,0.55)]" data-testid="nightfall-customizer">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
+              <div>
+                <p className="eyebrow text-[0.56rem]">Character creator</p>
+                <h2 className="display mt-0.5 text-xl">Make it yours.</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-btn h-8 w-8"
+                aria-label="Close character creator"
+                onClick={() => {
+                  setShowCustomize(false);
+                  refresh();
+                }}
+                data-testid="close-customize"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+              <p className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-[0.64rem] leading-relaxed text-[#9a9ab0]">
+                Changes appear on your character at once. The look saves with your game, to your account when signed in.
+              </p>
+              <div>
+                <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Hair style</p>
+                <div className="mt-2 grid grid-cols-4 gap-1.5">
+                  {HAIR_STYLES.map((style) => (
+                    <button
+                      key={style}
+                      type="button"
+                      className="rounded-lg border px-1.5 py-2 text-[0.64rem] transition-colors"
+                      style={{
+                        borderColor: snapshot.appearance.hairStyle === style ? "color-mix(in srgb, var(--t-accent) 60%, transparent)" : "rgba(255,255,255,0.1)",
+                        background: snapshot.appearance.hairStyle === style ? "color-mix(in srgb, var(--t-accent) 18%, transparent)" : "rgba(255,255,255,0.03)",
+                      }}
+                      onClick={() => setLook({ hairStyle: style })}
+                      data-hair={style}
+                    >
+                      {HAIR_LABELS[style]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {COLOUR_GROUPS.map((group) => {
+                const raw = snapshot.appearance[group.key];
+                const value = typeof raw === "number" ? raw : 0;
+                return (
+                  <div key={group.key}>
+                    <div className="flex items-center justify-between">
+                      <p className="text-[0.72rem] font-medium text-[#c9c9d8]">{group.label}</p>
+                      <label className="flex items-center gap-1.5 text-[0.6rem] text-[#8b8b9e]">
+                        <input
+                          type="color"
+                          value={hex(value)}
+                          onChange={(event) => setLook({ [group.key]: event.target.value } as Partial<CharacterAppearance>)}
+                          className="h-6 w-7 cursor-pointer rounded border border-white/15 bg-transparent p-0"
+                          aria-label={`${group.label} custom colour`}
+                        />
+                        {hex(value).toUpperCase()}
+                      </label>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {group.swatches.map((swatch) => (
+                        <button
+                          key={swatch}
+                          type="button"
+                          className="h-7 w-7 rounded-full border transition-transform hover:scale-110"
+                          style={{
+                            background: hex(swatch),
+                            borderColor: value === swatch ? "#fff" : "rgba(255,255,255,0.22)",
+                            boxShadow: value === swatch ? "0 0 0 2px color-mix(in srgb, var(--t-accent-2) 70%, transparent)" : undefined,
+                          }}
+                          onClick={() => setLook({ [group.key]: swatch } as Partial<CharacterAppearance>)}
+                          aria-label={`${group.label} ${hex(swatch)}`}
+                          data-swatch={`${String(group.key)}-${hex(swatch)}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              <label className="block">
+                <span className="flex items-center justify-between text-[0.72rem] font-medium text-[#c9c9d8]">
+                  Height <span className="text-[#8b8b9e]">{snapshot.appearance.height.toFixed(2)} m</span>
+                </span>
+                <input
+                  type="range"
+                  min={1.5}
+                  max={2}
+                  step={0.01}
+                  value={snapshot.appearance.height}
+                  onChange={(event) => setLook({ height: Number(event.target.value) })}
+                  className="mt-2 w-full"
+                  data-testid="look-height"
+                />
+              </label>
+              <div>
+                <p className="text-[0.72rem] font-medium text-[#c9c9d8]">Accessories</p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {TOGGLES.map((toggle) => {
+                    const active = Boolean(snapshot.appearance[toggle.key]);
+                    return (
+                      <button
+                        key={toggle.key}
+                        type="button"
+                        className="rounded-lg border px-2.5 py-2 text-left text-[0.7rem] transition-colors"
+                        style={{
+                          borderColor: active ? "color-mix(in srgb, var(--t-accent) 60%, transparent)" : "rgba(255,255,255,0.1)",
+                          background: active ? "color-mix(in srgb, var(--t-accent) 18%, transparent)" : "rgba(255,255,255,0.03)",
+                        }}
+                        onClick={() => setLook({ [toggle.key]: !active } as Partial<CharacterAppearance>)}
+                        aria-pressed={active}
+                        data-toggle={String(toggle.key)}
+                      >
+                        {toggle.label} {active ? "· on" : "· off"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            <div className="border-t border-white/[0.07] px-4 py-3">
+              <button type="button" className="btn btn-primary w-full" onClick={() => { setShowCustomize(false); refresh(); }}>
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
+import { Upscale4K } from "./upscale4k";
 import {
   AlertTriangle,
   Loader2,
@@ -55,6 +56,11 @@ const NATIVE_CSS = `
   .np-root:fullscreen { width: 100vw; height: 100vh; border-radius: 0 !important; }
   .np-video { width: 100%; height: 100%; display: block; background: #000; object-fit: contain; }
   .np-video::cue { background: rgba(4, 5, 12, .78); color: #fff; font-family: Inter, system-ui, sans-serif; font-size: 1.05rem; line-height: 1.35; }
+  .np-video-hidden { opacity: 0; pointer-events: none; }
+  .np-upscale-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+  .np-caption { position: absolute; left: 0; right: 0; bottom: 96px; z-index: 3; padding: 0 7%; text-align: center; pointer-events: none; }
+  .np-caption span { display: inline-block; padding: 2px 10px; border-radius: 4px; background: rgba(4, 5, 12, .78); color: #fff; font-family: Inter, system-ui, sans-serif; font-size: clamp(.8rem, 2.1vw, 1.3rem); line-height: 1.35; white-space: pre-line; }
+  .np-4k-note { position: absolute; left: 50%; top: 58px; z-index: 4; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(248,113,113,.35); background: rgba(20, 8, 12, .86); color: #fecaca; font-size: .68rem; }
   .np-center { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
   .np-big-play {
     pointer-events: auto; display: grid; place-items: center; width: 78px; height: 78px; border-radius: 999px;
@@ -164,14 +170,93 @@ export default function NativePlayer({
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
   const [tracks, setTracks] = useState([]);
+  const [upscale, setUpscale] = useState(() => readPrefs().upscale === true);
+  const [upInfo, setUpInfo] = useState(null);
+  const [upError, setUpError] = useState("");
+  const [caption, setCaption] = useState("");
+  const canvasRef = useRef(null);
+  const upscaleRef = useRef(null);
 
   const hlsUrl = source?.hlsUrl || "";
   const sourceRef = source?.ref || "playapi";
 
-  // Keep the viewer's volume, speed, captions and quality between episodes.
+  // Keep the viewer's volume, speed, captions, quality and 4K mode between episodes.
   useEffect(() => {
-    writePrefs({ volume, muted, speed, ccOn, quality });
-  }, [volume, muted, speed, ccOn, quality]);
+    writePrefs({ volume, muted, speed, ccOn, quality, upscale });
+  }, [volume, muted, speed, ccOn, quality, upscale]);
+
+  // Real-time 4K upscale: ask the backend for the pipeline, then draw the video
+  // through the GPU shader onto a 3840 x 2160 canvas while it plays.
+  useEffect(() => {
+    setUpError("");
+    if (!upscale) {
+      upscaleRef.current?.dispose();
+      upscaleRef.current = null;
+      setUpInfo(null);
+      setCaption("");
+      return;
+    }
+    let dead = false;
+    let capTimer = 0;
+    (async () => {
+      let profile = null;
+      try {
+        const res = await fetch(`/api/stream/upscale?ref=${encodeURIComponent(sourceRef)}`, { cache: "no-store" });
+        if (res.ok) profile = await res.json();
+      } catch {
+        /* the local defaults still work */
+      }
+      if (dead) return;
+      const canvas = canvasRef.current;
+      const video = videoRef.current;
+      if (!canvas || !video) return;
+      const width = Number(profile?.target?.width) || 3840;
+      const height = Number(profile?.target?.height) || 2160;
+      const up = new Upscale4K(canvas, video, {
+        width,
+        height,
+        sharpen: typeof profile?.sharpen === "number" ? profile.sharpen : 0.65,
+        onStats: (stats) => {
+          if (!dead) setUpInfo(stats);
+        },
+        onError: (message) => {
+          if (!dead) {
+            setUpError(message || "The 4K upscaler stopped on this device.");
+            setUpscale(false);
+          }
+        },
+      });
+      upscaleRef.current = up;
+      if (!up.start()) {
+        upscaleRef.current = null;
+        return;
+      }
+      setUpInfo({ width, height, fps: 0, pending: true });
+    })();
+    capTimer = window.setInterval(() => {
+      const video = videoRef.current;
+      const list = video?.textTracks;
+      let text = "";
+      if (list) {
+        for (let i = 0; i < list.length; i++) {
+          const track = list[i];
+          if (track.mode === "showing" && track.activeCues && track.activeCues.length) {
+            text += Array.from(track.activeCues)
+              .map((cue) => cue.text || "")
+              .join("\n");
+            text += "\n";
+          }
+        }
+      }
+      setCaption(text.trim());
+    }, 150);
+    return () => {
+      dead = true;
+      window.clearInterval(capTimer);
+      upscaleRef.current?.dispose();
+      upscaleRef.current = null;
+    };
+  }, [upscale, hlsUrl, sourceRef]);
 
   const bumpControls = useCallback(() => {
     setIdle(false);
@@ -524,7 +609,7 @@ export default function NativePlayer({
       <style>{NATIVE_CSS}</style>
       <video
         ref={videoRef}
-        className="np-video"
+        className={`np-video${upscale ? " np-video-hidden" : ""}`}
         playsInline
         preload="metadata"
         onClick={() => {
@@ -601,10 +686,35 @@ export default function NativePlayer({
         ))}
       </video>
 
+      <canvas
+        ref={canvasRef}
+        className="np-upscale-canvas"
+        style={{ display: upscale ? "block" : "none" }}
+        data-testid="np-upscale-canvas"
+        onClick={() => {
+          rootRef.current?.focus?.({ preventScroll: true });
+          togglePlay();
+        }}
+        onDoubleClick={() => void toggleFullscreen()}
+        aria-label="4K upscaled video"
+      />
+      {upscale && caption ? (
+        <div className="np-caption" data-testid="np-upscale-caption">
+          <span>{caption}</span>
+        </div>
+      ) : null}
+      {upError ? <div className="np-4k-note" role="alert">{upError}</div> : null}
+
       <div className="np-topbar">
-        <span className="np-chip">
-          <i /> HD stream · no ads
-        </span>
+        {upscale ? (
+          <span className="np-chip" data-testid="np-4k-status">
+            <i /> 4K upscale · {upInfo?.width ?? 3840}×{upInfo?.height ?? 2160}{upInfo?.fps ? ` · ${upInfo.fps} fps` : ""}
+          </span>
+        ) : (
+          <span className="np-chip">
+            <i /> HD stream · no ads
+          </span>
+        )}
         <span className="np-chip">{title || "Miraveil player"}</span>
       </div>
 
@@ -714,6 +824,19 @@ export default function NativePlayer({
               {qualityLabel}
             </button>
           )}
+          <button
+            type="button"
+            className={`np-btn ${upscale ? "np-btn-active" : ""}`}
+            onClick={() => {
+              setUpscale((value) => !value);
+              bumpControls();
+            }}
+            aria-pressed={upscale}
+            title="Real-time 4K upscale on your GPU"
+            data-testid="np-4k"
+          >
+            4K
+          </button>
           {tracks.length > 0 && (
             <button
               type="button"

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildWorld, type World } from "./world";
 import { buildCat, buildCharacter, makeQuestMarker, type CatRig, type CharacterRig, type Pose } from "./character";
@@ -13,22 +14,12 @@ import {
   isRaining,
   newSave,
   restUntilMorning,
+  sanitiseAppearance,
   sanitiseSave,
   talkBonus,
   zoneLabel,
 } from "./state";
-import type { DialogueOption, DialogueView, GameSave, GameSettings, HudSnapshot, NpcDef, ZoneId } from "./types";
-
-const PLAYER_LOOK = {
-  skin: 0xe8b894,
-  hair: 0x171b2a,
-  jacket: 0x2a3350,
-  pants: 0x141824,
-  accent: 0x22d3ee,
-  hairStyle: "short" as const,
-  height: 1.76,
-  headphones: true,
-};
+import type { CharacterAppearance, DialogueOption, DialogueView, GameSave, GameSettings, HudSnapshot, NpcDef, ZoneId } from "./types";
 
 const MOVE_KEYS: Record<string, string> = {
   KeyW: "forward",
@@ -57,6 +48,7 @@ export class NightfallEngine {
   private camera: THREE.PerspectiveCamera;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
+  private smaa: SMAAPass;
   private world: World;
   private player: CharacterRig;
   private npcRigs = new Map<string, CharacterRig>();
@@ -147,7 +139,7 @@ export class NightfallEngine {
     this.world = buildWorld();
     this.scene.add(this.world.root);
 
-    this.player = buildCharacter(PLAYER_LOOK);
+    this.player = buildCharacter(this.save.appearance);
     this.scene.add(this.player.group);
 
     for (const npc of NPCS) {
@@ -183,6 +175,8 @@ export class NightfallEngine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(640, 640), 0.7, 0.55, 0.72);
     this.composer.addPass(this.bloom);
+    this.smaa = new SMAAPass();
+    this.composer.addPass(this.smaa);
     this.composer.addPass(new OutputPass());
 
     const rainGeometry = new THREE.BufferGeometry();
@@ -233,6 +227,7 @@ export class NightfallEngine {
       this.renderer.setPixelRatio(ratio);
       this.composer.setPixelRatio(ratio);
       this.bloom.setSize(width, height);
+      this.smaa.setSize(width, height);
     };
     resize();
     this.resizeObserver = new ResizeObserver(resize);
@@ -326,6 +321,7 @@ export class NightfallEngine {
     this.world.setQuality(quality);
     this.world.setTime(this.save.minutes, this.weather);
     this.bloom.strength = quality === "low" ? 0.42 : quality === "high" ? 0.88 : 0.7;
+    this.smaa.enabled = quality !== "low";
     this.renderer.shadowMap.enabled = quality !== "low";
     this.renderer.toneMappingExposure = quality === "low" ? 1.02 : 1.12;
     const counts = { low: 900, medium: 1800, high: 3000 };
@@ -984,6 +980,7 @@ export class NightfallEngine {
       started: this.started,
       muted: this.save.settings.mute,
       player: { x: this.player.group.position.x, z: this.player.group.position.z, yaw: this.player.group.rotation.y },
+      appearance: { ...this.save.appearance },
       npcs: npcList,
       markers,
       quality: this.save.settings.quality,
@@ -1055,6 +1052,25 @@ export class NightfallEngine {
     this.persistLocal();
   }
 
+  /** Change the player's look and rebuild the 3D character in place. */
+  setAppearance(patch: Partial<CharacterAppearance>): CharacterAppearance {
+    this.save.appearance = sanitiseAppearance({ ...this.save.appearance, ...patch });
+    this.rebuildPlayer();
+    this.persistLocal();
+    return this.save.appearance;
+  }
+
+  private rebuildPlayer() {
+    const position = this.player.group.position.clone();
+    const rotation = this.player.group.rotation.clone();
+    this.scene.remove(this.player.group);
+    this.player.dispose();
+    this.player = buildCharacter(this.save.appearance);
+    this.player.group.position.copy(position);
+    this.player.group.rotation.copy(rotation);
+    this.scene.add(this.player.group);
+  }
+
   toggleMutePublic() {
     this.toggleMute();
   }
@@ -1076,6 +1092,7 @@ export class NightfallEngine {
     this.save = save;
     this.stamina = save.player.stamina;
     this.weather = isRaining(save);
+    this.rebuildPlayer();
     this.applySettings();
     this.npcZone.clear();
     this.teleportToZone(save.zone, save.player.x, save.player.z, save.player.yaw, true);

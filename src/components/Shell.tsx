@@ -10,6 +10,7 @@ import type { PublicUser } from "@/lib/types";
 import SearchDialog from "./SearchDialog";
 import NotificationBell from "./NotificationBell";
 import MemberCounter from "./MemberCounter";
+import UpdatePrompt from "./UpdatePrompt";
 
 function ActiveLink({
   href,
@@ -17,18 +18,28 @@ function ActiveLink({
   icon,
   active,
   onClick,
+  badge,
 }: {
   href: string;
   label: string;
   icon: string;
   active: boolean;
   onClick?: () => void;
+  badge?: boolean;
 }) {
   const Icon = ICONS[icon] ?? ICONS.Home;
   return (
     <Link href={href} className="nav-link" data-active={active} onClick={onClick}>
       <Icon size={16} strokeWidth={1.8} />
       <span>{label}</span>
+      {badge ? (
+        <span
+          className="ml-auto inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--t-accent-2)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--t-accent-2)_16%,transparent)] px-1.5 py-0.5 text-[0.52rem] font-semibold uppercase tracking-[0.1em] text-[color:color-mix(in_srgb,var(--t-accent-2)_72%,white)]"
+          data-testid="update-badge"
+        >
+          New
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -77,6 +88,34 @@ export default function Shell({
   useEffect(() => {
     setDrawer(false);
     setSearch(false);
+  }, [pathname]);
+
+  const [hasUpdate, setHasUpdate] = useState(false);
+  useEffect(() => {
+    let dead = false;
+    const check = async () => {
+      try {
+        const response = await fetch("/api/updates", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as { latest?: string };
+        let seen: string | null = null;
+        try {
+          seen = localStorage.getItem("miraveil.updates.seen");
+        } catch {
+          seen = null;
+        }
+        if (!dead && data.latest) setHasUpdate(seen !== data.latest);
+      } catch {
+        /* ignore */
+      }
+    };
+    void check();
+    const onInstalled = () => setHasUpdate(false);
+    window.addEventListener("miraveil:update-installed", onInstalled);
+    return () => {
+      dead = true;
+      window.removeEventListener("miraveil:update-installed", onInstalled);
+    };
   }, [pathname]);
 
   // Mobile drawer: lock page scroll, move focus into the panel, keep Tab inside
@@ -164,7 +203,7 @@ export default function Shell({
               <div key={group.label}>
                 <div className="nav-group-label">{group.label}</div>
                 {group.items.map((item) => (
-                  <ActiveLink key={item.href} {...item} active={best === item.href} />
+                  <ActiveLink key={item.href} {...item} active={best === item.href} badge={item.href === "/updates" && hasUpdate} />
                 ))}
               </div>
             ))}
@@ -311,7 +350,7 @@ export default function Shell({
                 <div key={group.label}>
                   <div className="nav-group-label">{group.label}</div>
                   {group.items.map((item) => (
-                    <ActiveLink key={item.href} {...item} active={best === item.href} onClick={() => setDrawer(false)} />
+                    <ActiveLink key={item.href} {...item} active={best === item.href} onClick={() => setDrawer(false)} badge={item.href === "/updates" && hasUpdate} />
                   ))}
                 </div>
               ))}
@@ -340,6 +379,7 @@ export default function Shell({
       )}
 
       <SearchDialog open={search} onClose={() => setSearch(false)} />
+      <UpdatePrompt />
     </>
   );
 }

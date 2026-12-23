@@ -15,6 +15,7 @@ export type Inventory = Record<string, number>;
 export type GameSave = {
   version: 1;
   player: { x: number; z: number; yaw: number; stamina: number };
+  appearance: CharacterAppearance;
   zone: ZoneId;
   minutes: number;
   day: number;
@@ -28,18 +29,23 @@ export type GameSave = {
   savedAt: string;
 };
 
+export const HAIR_STYLES = ["short", "bob", "ponytail", "bun", "long", "spiky", "twin", "wolf"] as const;
+export type HairStyle = (typeof HAIR_STYLES)[number];
+
 export type CharacterAppearance = {
   skin: number;
   hair: number;
+  eye?: number;
   jacket: number;
   pants: number;
   accent: number;
-  hairStyle: "short" | "bob" | "ponytail" | "bun" | "long" | "spiky";
+  hairStyle: HairStyle;
   height: number;
   glasses?: boolean;
   apron?: boolean;
   cap?: boolean;
   headphones?: boolean;
+  scarf?: boolean;
 };
 
 export type ScheduleEntry = {
@@ -125,6 +131,7 @@ export type HudSnapshot = {
   started: boolean;
   muted: boolean;
   player: { x: number; z: number; yaw: number };
+  appearance: CharacterAppearance;
   npcs: { id: string; name: string; x: number; z: number; quest: boolean }[];
   markers: { id: string; x: number; z: number; label: string }[];
   quality: Quality;

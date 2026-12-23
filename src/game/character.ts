@@ -80,6 +80,7 @@ export function buildCharacter(look: CharacterAppearance, outlineScale = 1.055):
   root.scale.setScalar(look.height / 1.75);
 
   const skin = toon(look.skin);
+  const eyeMat = flat(look.eye ?? 0x2a2030);
   const hairMat = toon(look.hair);
   const jacketMat = toon(look.jacket);
   const pantsMat = toon(look.pants);
@@ -156,7 +157,8 @@ export function buildCharacter(look: CharacterAppearance, outlineScale = 1.055):
   head.add(eyeGroup);
   for (const side of [-1, 1]) {
     faceFeature(eyeGroup, new THREE.SphereGeometry(0.03, 12, 10), whiteMat, [side * 0.062, 0.112, 0.148]);
-    faceFeature(eyeGroup, new THREE.SphereGeometry(0.016, 12, 10), flat(0x2a2030), [side * 0.062, 0.11, 0.17]);
+    faceFeature(eyeGroup, new THREE.SphereGeometry(0.016, 12, 10), eyeMat, [side * 0.062, 0.11, 0.17]);
+    faceFeature(eyeGroup, new THREE.SphereGeometry(0.0075, 10, 8), flat(0x0a0812), [side * 0.062, 0.109, 0.181]);
     faceFeature(eyeGroup, new THREE.SphereGeometry(0.006, 8, 8), flat(0xffffff), [side * 0.057, 0.119, 0.181]);
     part(head, new THREE.BoxGeometry(0.055, 0.008, 0.01), hairMat, [side * 0.062, 0.152, 0.158], {
       rotation: [0, 0, side * 0.1],
@@ -222,6 +224,29 @@ export function buildCharacter(look: CharacterAppearance, outlineScale = 1.055):
       });
     }
   }
+  if (look.hairStyle === "twin") {
+    hairTail = new THREE.Group();
+    hairTail.position.set(0, 0.2, -0.1);
+    hair.add(hairTail);
+    for (const side of [-1, 1]) {
+      part(hair, new RoundedBoxGeometry(0.075, 0.36, 0.085, 3, 0.03), hairMat, [side * 0.17, -0.06, -0.07], {
+        rotation: [0.12, 0, side * 0.16],
+        outline: outlineScale,
+      });
+      part(hairTail, new THREE.SphereGeometry(0.042, 10, 8), accentMat, [side * 0.17, 0.015, -0.06]);
+    }
+  }
+  if (look.hairStyle === "wolf") {
+    part(hair, new RoundedBoxGeometry(0.3, 0.3, 0.12, 3, 0.05), hairMat, [0, 0.0, -0.13], { outline: outlineScale });
+    for (const side of [-1, 1]) {
+      part(hair, new RoundedBoxGeometry(0.07, 0.3, 0.09, 3, 0.03), hairMat, [side * 0.152, -0.02, 0.01], {
+        rotation: [0, 0, side * -0.08],
+      });
+      part(hair, new THREE.ConeGeometry(0.04, 0.16, 5), hairMat, [side * 0.13, 0.235, -0.02], {
+        rotation: [0.3, 0, side * 0.55],
+      });
+    }
+  }
 
   if (look.glasses) {
     const glassMat = flat(0x1b1e2a);
@@ -232,6 +257,16 @@ export function buildCharacter(look: CharacterAppearance, outlineScale = 1.055):
   if (look.cap) {
     part(hair, new THREE.CylinderGeometry(0.15, 0.16, 0.1, 14), accentMat, [0, 0.22, -0.01], { outline: outlineScale });
     part(hair, new THREE.BoxGeometry(0.24, 0.02, 0.15), accentMat, [0, 0.19, 0.14], { rotation: [-0.12, 0, 0] });
+  }
+
+  if (look.scarf) {
+    part(torso, new THREE.TorusGeometry(0.105, 0.042, 8, 20), accentMat, [0, 0.27, 0.01], {
+      rotation: [Math.PI / 2, 0, 0],
+    });
+    part(torso, new RoundedBoxGeometry(0.11, 0.34, 0.05, 3, 0.02), toon(look.accent), [-0.09, 0.06, 0.15], {
+      rotation: [0, 0, 0.12],
+      outline: outlineScale,
+    });
   }
 
   // arms
