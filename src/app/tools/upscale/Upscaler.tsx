@@ -245,8 +245,8 @@ export default function Upscaler() {
         <p className="mt-3 flex max-w-2xl items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[0.76rem] leading-relaxed text-[#c2c2d4]">
           <Smartphone size={14} className="mt-0.5 shrink-0 text-[color:var(--t-accent-2)]" />
           <span>
-            The full 4K upscaler is made for the Miraveil mobile and desktop apps. In the apps it also works offline.
-            In this browser tab it works on the same engine, but very large images can stop on phones with low memory.
+            The full 4K upscaler is optimised for the Miraveil mobile and desktop apps. This browser tab uses the same
+            engine, but very large images can stop on phones with low memory.
           </span>
         </p>
       </div>
@@ -396,7 +396,8 @@ export default function Upscaler() {
             {busy ? "Upscaling…" : "Upscale to 4K"}
           </button>
           <p className="mt-2 text-[0.66rem] leading-relaxed text-[#61627a]">
-            Very large sizes use a lot of memory. If the tab stops, choose Full HD or 2×, or close other tabs.
+            Very large sizes use a lot of memory. If the tab stops, choose Full HD or 2×, or close other tabs. True 4K
+            AI detail rebuild is planned for the mobile and desktop apps only.
           </p>
         </aside>
       </div>
