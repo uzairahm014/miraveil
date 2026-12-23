@@ -461,6 +461,19 @@ export default function ServerPlayer({
           </label>
         ) : null}
         {subtitleUrl ? <span className="chip !px-2 !py-0.5 text-[0.58rem]" data-testid="subtitle-track">CC · English</span> : null}
+        <button
+          type="button"
+          className="icon-btn h-7 border-0 px-2 text-[0.64rem]"
+          data-testid="player-skip-intro"
+          aria-label="Skip intro"
+          onClick={() => {
+            const video = videoRef.current;
+            if (!video || !Number.isFinite(video.duration) || video.duration <= 110) return;
+            if (video.currentTime < 88) video.currentTime = 88;
+          }}
+        >
+          Skip intro
+        </button>
         {sources.length > 1 ? (
           <label className="ml-auto flex items-center gap-1.5 text-[0.66rem] text-[#b9b9c9]">
             <Gauge size={12} /> Quality

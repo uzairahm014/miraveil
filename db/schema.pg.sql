@@ -691,3 +691,27 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 
 CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback (created_at);
+
+-- Saved results and usage counters for the Miraveil anime intelligence apps.
+CREATE TABLE IF NOT EXISTS app_history (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  app TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'result',
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS app_history_user_app_idx ON app_history (user_id, app, updated_at);
+
+CREATE TABLE IF NOT EXISTS app_usage (
+  user_id TEXT NOT NULL,
+  app TEXT NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, app, day)
+);

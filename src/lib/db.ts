@@ -80,7 +80,7 @@ function pool(): Pool {
 
 export type Row = Record<string, unknown>;
 
-const SCHEMA_VERSION = "16";
+const SCHEMA_VERSION = "17";
 
 async function applySchema(client: PoolClient) {
   const schemaPath = path.join(process.cwd(), "db", "schema.pg.sql");

@@ -40,6 +40,13 @@ export const NAV_GROUPS = [
     ],
   },
   {
+    label: "Intelligence",
+    items: [
+      { href: "/intel", label: "Anime Intelligence", icon: "BrainCircuit" },
+      { href: "/detective", label: "Anime Detective", icon: "Crosshair" },
+    ],
+  },
+  {
     label: "Connect",
     items: [
       { href: "/community", label: "Community", icon: "Users" },

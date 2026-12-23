@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import Hls from "hls.js";
 import { Upscale4K } from "./upscale4k";
 import {
@@ -123,14 +123,13 @@ function formatTime(seconds) {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-export default function NativePlayer({
-  source,
-  title,
-  startAt = 0,
-  onProgress,
-  onEnded,
-  onError,
-}) {
+/** Seconds of a standard TV anime opening that the Skip intro control jumps past. */
+export const INTRO_END_SEC = 88;
+
+const NativePlayer = forwardRef(function NativePlayer(
+  { source, title, startAt = 0, onProgress, onEnded, onError, onState },
+  ref,
+) {
   const rootRef = useRef(null);
   const helpRef = useRef(null);
   const wasHelpOpen = useRef(false);
@@ -139,8 +138,8 @@ export default function NativePlayer({
   const hideTimer = useRef(null);
   const lastReport = useRef(0);
   const startedAtRef = useRef(false);
-  const callbacks = useRef({ onProgress, onEnded, onError });
-  callbacks.current = { onProgress, onEnded, onError };
+  const callbacks = useRef({ onProgress, onEnded, onError, onState });
+  callbacks.current = { onProgress, onEnded, onError, onState };
 
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -518,6 +517,74 @@ export default function NativePlayer({
     setQuality(order[(index + 1) % order.length]);
     bumpControls();
   }
+
+  /** Skip the opening: jump to the end of a standard opening when still inside it. */
+  function skipIntro() {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 110) return;
+    if (video.currentTime < INTRO_END_SEC) {
+      seekTo(INTRO_END_SEC);
+    } else {
+      bumpControls();
+    }
+  }
+
+  function toggleCC() {
+    if (!tracks.length) return;
+    setCcOn((value) => !value);
+    bumpControls();
+  }
+
+  // Live state for external control bars rendered outside this player.
+  useEffect(() => {
+    callbacks.current.onState?.({
+      ready,
+      playing,
+      waiting,
+      current,
+      duration,
+      volume,
+      muted,
+      ccOn,
+      hasTracks: tracks.length > 0,
+      quality,
+      qualityLabel: quality === "auto" ? (autoHeight ? `Auto ${autoHeight}p` : "Auto") : `${quality}p`,
+      hasLevels: levels.length > 0,
+      upscale,
+      fullscreen,
+      error,
+      introEnd: INTRO_END_SEC,
+    });
+  }, [
+    ready,
+    playing,
+    waiting,
+    current,
+    duration,
+    volume,
+    muted,
+    ccOn,
+    tracks.length,
+    quality,
+    levels.length,
+    autoHeight,
+    upscale,
+    fullscreen,
+    error,
+  ]);
+
+  useImperativeHandle(ref, () => ({
+    togglePlay,
+    seekBy,
+    seekTo,
+    skipIntro,
+    toggleMute: () => setMuted((value) => !value),
+    toggleCC,
+    cycleQuality,
+    toggleUpscale: () => setUpscale((value) => !value),
+    toggleFullscreen,
+    togglePiP,
+  }));
 
   function onKeyDown(event) {
     const target = event.target;
@@ -914,4 +981,6 @@ export default function NativePlayer({
       )}
     </div>
   );
-}
+});
+
+export default NativePlayer;

@@ -24,7 +24,7 @@ import WatchParty from "./WatchParty";
 import { downloadValidatedFile } from "./mediaProvider";
 import { downloadEpisode } from "./downloadEpisode";
 import { STREAM_SANDBOX, safeIframeProps, streamSafetySummary } from "./streamSafety";
-import NativePlayer from "./NativePlayer";
+import NativePlayer, { INTRO_END_SEC } from "./NativePlayer";
 import BatchDownloadPanel from "./BatchDownloadPanel";
 import { LazyMount } from "./virtualGrid";
 import { emitMediaActivity } from "./platformState";
@@ -1719,6 +1719,10 @@ function StreamWatchView({
   const lastHistRef = useRef(0);
   const [nativeState, setNativeState] = useState({ status: "idle", source: null, note: "" });
   const [nativeFailed, setNativeFailed] = useState(false);
+  const playerRef = useRef(null);
+  const [playerState, setPlayerState] = useState(null);
+  const safeShellRef = useRef(null);
+  const [safeFullscreen, setSafeFullscreen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
 
   useEffect(() => {
@@ -2075,6 +2079,32 @@ function StreamWatchView({
     if (endedOpen && globalEp < totalEps) setNextIn(next ? 5 : 0);
   }
 
+  useEffect(() => {
+    const onChange = () => setSafeFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  /* Fullscreen on the shell that holds the player AND the safe control bar,
+     so the controls stay visible on screen while fullscreen. */
+  async function toggleSafeFullscreen() {
+    const el = safeShellRef.current || wrapRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+      } else {
+        await goFullscreen();
+      }
+    } catch {
+      /* fullscreen can be denied by the browser; keep playing */
+    }
+  }
+
   /* Native fullscreen on the wrapper div — works on iOS Safari */
   async function goFullscreen() {
     const el = wrapRef.current;
@@ -2323,6 +2353,7 @@ function StreamWatchView({
       )}
 
       {/* Player — fullscreen requested on wrapper div, not iframe */}
+      <div ref={safeShellRef} className="sw-safe-shell">
       <div
         ref={wrapRef}
         className="player-frame"
@@ -2337,10 +2368,12 @@ function StreamWatchView({
       >
         {nativeReady ? (
           <NativePlayer
+            ref={playerRef}
             key={`${nativeState.source.hlsUrl}-${globalEp}-${isDub}-${playerNonce}`}
             source={nativeState.source}
             title={`${title} · EP ${globalEp} · ${isDub ? "DUB" : "SUB"}`}
             startAt={resumeAt}
+            onState={setPlayerState}
             onProgress={(sec) => {
               setProgressSec(sec);
               const now = Date.now();
@@ -2704,6 +2737,145 @@ function StreamWatchView({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Safe controls under the player box. They sit outside the video frame,
+          so they stay clickable even when the in-player buttons do not respond. */}
+      {(nativeReady || (!isAuto && safeIframeSrc && !playerBusy && !playerBlocked)) && (
+        <div className="sw-safe-controls" data-testid="safe-controls" role="toolbar" aria-label="Episode controls">
+          {nativeReady ? (
+            <>
+              <button
+                type="button"
+                className="sw-safe-btn primary"
+                data-testid="sc-play"
+                onClick={() => playerRef.current?.togglePlay()}
+              >
+                {playerState?.playing ? "Pause" : "Play"}
+              </button>
+              <button type="button" className="sw-safe-btn" data-testid="sc-back" onClick={() => playerRef.current?.seekBy(-10)}>
+                −10s
+              </button>
+              <button type="button" className="sw-safe-btn" data-testid="sc-forward" onClick={() => playerRef.current?.seekBy(10)}>
+                +10s
+              </button>
+              <button
+                type="button"
+                className="sw-safe-btn"
+                data-testid="sc-skip-intro"
+                disabled={
+                  !playerState || playerState.duration <= 110 || playerState.current >= INTRO_END_SEC
+                }
+                onClick={() => playerRef.current?.skipIntro()}
+              >
+                Skip intro
+              </button>
+              <button
+                type="button"
+                className="sw-safe-btn"
+                data-testid="sc-mute"
+                aria-pressed={Boolean(playerState?.muted)}
+                onClick={() => playerRef.current?.toggleMute()}
+              >
+                {playerState?.muted ? "Unmute" : "Mute"}
+              </button>
+              {playerState?.hasTracks && (
+                <button
+                  type="button"
+                  className="sw-safe-btn"
+                  data-testid="sc-cc"
+                  aria-pressed={Boolean(playerState?.ccOn)}
+                  onClick={() => playerRef.current?.toggleCC()}
+                >
+                  CC {playerState?.ccOn ? "on" : "off"}
+                </button>
+              )}
+              {playerState?.hasLevels && (
+                <button
+                  type="button"
+                  className="sw-safe-btn"
+                  data-testid="sc-quality"
+                  onClick={() => playerRef.current?.cycleQuality()}
+                >
+                  Quality {playerState?.qualityLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                className="sw-safe-btn"
+                data-testid="sc-4k"
+                aria-pressed={Boolean(playerState?.upscale)}
+                onClick={() => playerRef.current?.toggleUpscale()}
+              >
+                {playerState?.upscale ? "4K on" : "4K off"}
+              </button>
+              <span className="sw-safe-time" data-testid="sc-time">
+                {clockText(playerState?.current || 0)} / {clockText(playerState?.duration || 0)}
+              </span>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="sw-safe-btn"
+                data-testid="sc-skip-intro"
+                disabled
+                title="Skip intro is available in the built-in player"
+              >
+                Skip intro
+              </button>
+              <button
+                type="button"
+                className="sw-safe-btn"
+                data-testid="sc-subdub"
+                onClick={() => setIsDub(!isDub)}
+              >
+                {isDub ? "DUB" : "SUB"}
+              </button>
+              <span className="sw-safe-time">
+                EP {globalEp} / {totalEps}
+              </span>
+            </>
+          )}
+          <span className="sw-safe-spacer" />
+          <button
+            type="button"
+            className="sw-safe-btn"
+            data-testid="sc-prev"
+            disabled={globalEp <= 1}
+            onClick={() => globalEp > 1 && selectEp(globalEp - 1)}
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            className="sw-safe-btn"
+            data-testid="sc-next"
+            disabled={globalEp >= totalEps}
+            onClick={() => globalEp < totalEps && selectEp(globalEp + 1)}
+          >
+            Next ep
+          </button>
+          {nativeReady && (
+            <button
+              type="button"
+              className="sw-safe-btn"
+              data-testid="sc-pip"
+              onClick={() => playerRef.current?.togglePiP()}
+            >
+              Picture in picture
+            </button>
+          )}
+          <button
+            type="button"
+            className="sw-safe-btn accent"
+            data-testid="sc-fullscreen"
+            onClick={() => void toggleSafeFullscreen()}
+          >
+            {safeFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          </button>
+        </div>
+      )}
       </div>
 
       <div className="stream-download-panel" aria-label="Episode download">
@@ -5618,6 +5790,44 @@ const EMBED_CSS = `
   }
   .vault-root.mv-embed ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, color-mix(in srgb, var(--theme-accent) 45%, transparent), rgba(255,255,255,.12)); }
   .vault-root.mv-embed .vault-root > main, .vault-root.mv-embed > section { animation: none; }
+  .sw-safe-shell { display: flex; flex-direction: column; }
+  .sw-safe-shell:fullscreen {
+    width: 100vw; height: 100vh; background: #04030a; justify-content: center;
+    padding: 0 14px; overflow: auto;
+  }
+  .sw-safe-shell:fullscreen .player-frame {
+    flex: 1 1 auto; min-height: 0; aspect-ratio: auto !important;
+    width: 100%; margin-bottom: 10px !important; border-radius: 0 !important;
+  }
+  .sw-safe-shell:fullscreen .sw-safe-controls { margin: 0 0 12px; }
+  .sw-safe-controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 10px 12px; margin: -4px 0 14px;
+    border-radius: 10px;
+    background: rgba(14, 12, 24, .86);
+    border: 1px solid color-mix(in srgb, var(--theme-accent, #8b5cf6) 28%, transparent);
+    position: relative; z-index: 5;
+  }
+  .sw-safe-btn {
+    font-family: var(--font-display, Sora, sans-serif); font-size: .68rem; font-weight: 600;
+    letter-spacing: .02em; padding: 8px 11px; min-height: 34px;
+    border-radius: 8px; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.05); color: #e9e7f5; cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+  }
+  .sw-safe-btn:hover:not(:disabled) { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.28); }
+  .sw-safe-btn:active:not(:disabled) { transform: translateY(1px); }
+  .sw-safe-btn:disabled { opacity: .38; cursor: not-allowed; }
+  .sw-safe-btn.primary { background: var(--theme-accent, #8b5cf6); border-color: transparent; color: #0b0814; }
+  .sw-safe-btn.accent { border-color: color-mix(in srgb, var(--theme-accent, #8b5cf6) 55%, transparent); color: var(--theme-accent, #a78bfa); background: color-mix(in srgb, var(--theme-accent, #8b5cf6) 12%, transparent); }
+  .sw-safe-btn[aria-pressed="true"] { border-color: var(--theme-accent, #8b5cf6); color: var(--theme-accent, #a78bfa); }
+  .sw-safe-spacer { flex: 1 1 auto; }
+  .sw-safe-time { font-family: var(--font-display, monospace); font-size: .66rem; color: #9ca3af; padding: 0 4px; }
+  @media (max-width: 640px) {
+    .sw-safe-controls { gap: 5px; padding: 8px; }
+    .sw-safe-btn { font-size: .64rem; padding: 8px 9px; }
+    .sw-safe-spacer { display: none; }
+  }
   .vault-root.mv-embed .sw-resume {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
     margin-bottom: 10px; padding: 8px 12px; border-radius: 12px;

@@ -430,6 +430,10 @@ export async function testConnection(connection: ResolvedConnection): Promise<He
 
 function friendlyProviderError(status: number, body: string): string {
   const detail = body.replace(/\s+/g, " ").slice(0, 260);
+  if (/FREE_LIMIT|Free limit reached/i.test(body)) {
+    const wait = body.match(/Retry after (\d+)\s*s/i)?.[1];
+    return `The free Miraveil model allows one reply every 45 seconds.${wait ? ` Try again in ${wait} seconds` : " Try again shortly"}, or connect your own model in AI Studio for instant answers.`;
+  }
   if (status === 401 || status === 403) return "The endpoint refused the API key (401/403).";
   if (status === 404) return "Not found. Check the base URL and that the model exists.";
   if (status === 429) return "The provider is rate limiting requests (429).";

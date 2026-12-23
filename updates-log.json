@@ -1,7 +1,24 @@
 {
-  "updatedAt": "2026-12-23T20:00:00.000Z",
-  "latest": "2.0.0",
+  "updatedAt": "2026-12-23T23:30:00.000Z",
+  "latest": "2.1.0",
   "entries": [
+    {
+      "version": "2.1.0",
+      "title": "Safe controls under the player, Anime Intelligence and Anime Detective",
+      "date": "2026-12-23",
+      "summary": "A new control bar under the episode player, plus the first two apps of the intelligence expansion.",
+      "features": [
+        "New safe control bar directly under the anime player box. It sits outside the video frame, so the buttons keep working even when the in-player buttons do not respond.",
+        "Controls in the bar: Play/Pause, -10s, +10s, Skip intro, Mute, CC, Quality, 4K upscale on/off, Picture in picture, Previous/Next episode and Fullscreen. Works wherever an episode is started from.",
+        "Original uploaded episodes (ServerPlayer) also get a Skip intro button next to the quality and fullscreen controls.",
+        "Anime Intelligence: a full analysis workspace with story, character, timeline, power system, worldbuilding, symbolism, theory, ending and adaptation modes.",
+        "Anime Intelligence spoiler protection: choose No spoilers, Up to my episode, Full series or Full + manga. Later episode titles are removed from the data before the model sees it, and any that still leak are redacted in the answer.",
+        "Anime Intelligence uses AniList data for the selected title, supports follow-up questions, Regenerate, Copy, Markdown export and saved history.",
+        "Anime Detective: describe a scene, fight, quote or vague memory and it searches real AniList titles, ranks the candidates with AI, shows confidence, matched clues, alternatives and a next question to narrow the search. Saved search history and JSON export included.",
+        "Both apps use your connected model if you have one, otherwise Miraveil's free model. Daily usage limits are shown in the app."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.0.0",
       "title": "Miraveil 2.0 — deeper worlds, real 4K, your character",
@@ -13,7 +30,6 @@
         "Nightfall: build and customise your own character (skin, hair style and colour, eyes, outfit colours, height, glasses, cap, apron, headphones, scarf) and play the city with that character.",
         "Nightfall: sharper graphics with edge smoothing (SMAA) and a more detailed face and eyes on your character.",
         "New Updates tab in the side panel. It shows the latest update and asks if you want to install it."
-
       ],
       "source": "This computer + Freebuff chat"
     },

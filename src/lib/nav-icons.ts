@@ -4,6 +4,7 @@ import {
   BookOpen,
   BrainCircuit,
   Clapperboard,
+  Crosshair,
   Download,
   Film,
   Gamepad2,
@@ -28,6 +29,7 @@ import {
 export const ICONS: Record<string, LucideIcon> = {
   Home,
   Clapperboard,
+  Crosshair,
   Maximize2,
   Megaphone,
   BookOpen,
