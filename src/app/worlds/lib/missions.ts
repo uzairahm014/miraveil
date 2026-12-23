@@ -108,6 +108,6 @@ export function bumpDaily(
     progress[m.id] = Math.min(m.target, cur + Math.max(0, amount));
     changed = true;
   }
-  if (!changed) return base.date !== (daily?.date ?? "") ? base : null;
+  if (!changed) return null;
   return { date, progress, claimed: base.claimed };
 }

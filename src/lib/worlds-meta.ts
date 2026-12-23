@@ -1,0 +1,13 @@
+/** World ids and map bounds shared by the client (defs.ts) and the server routes. */
+export const WORLD_IDS = ["neon-downtown", "sakura-district"] as const;
+export type WorldId = (typeof WORLD_IDS)[number];
+
+/** Play area per district, so a crafted save cannot park the runner outside the map. */
+export const WORLD_BOUNDS: Record<WorldId, { xMax: number; zMin: number; zMax: number }> = {
+  "neon-downtown": { xMax: 11.4, zMin: -72, zMax: 72 },
+  "sakura-district": { xMax: 10.6, zMin: -58, zMax: 66 },
+};
+
+export function isWorldId(value: unknown): value is WorldId {
+  return typeof value === "string" && (WORLD_IDS as readonly string[]).includes(value);
+}

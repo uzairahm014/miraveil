@@ -1,7 +1,7 @@
 import { all } from "./db";
+import { isWorldId, type WorldId } from "./worlds-meta";
 
-export type LeaderboardWorld = "neon-downtown" | "sakura-district";
-export const LEADERBOARD_WORLDS: LeaderboardWorld[] = ["neon-downtown", "sakura-district"];
+export type LeaderboardWorld = WorldId;
 
 export type LeaderRow = {
   rank: number;
@@ -21,14 +21,14 @@ export type LeaderRow = {
 export const LEADERBOARD_LIMIT = 20;
 
 export function isLeaderboardWorld(value: unknown): value is LeaderboardWorld {
-  return value === "neon-downtown" || value === "sakura-district";
+  return isWorldId(value);
 }
 
 /** The one score formula used by the API and the page. */
 export function scoreOf(save: { shards: number; arcadeBest: number; badges: number; playtimeSec: number }): number {
   return (
     save.shards * 100 +
-    Math.min(999, Math.max(0, save.arcadeBest)) * 15 +
+    Math.min(200, Math.max(0, save.arcadeBest)) * 15 +
     Math.min(999, Math.max(0, save.badges)) * 30 +
     Math.floor(Math.min(7200, Math.max(0, save.playtimeSec)) / 60)
   );
@@ -39,11 +39,13 @@ function count(v: unknown, max: number): number {
   return Number.isFinite(n) && n > 0 ? Math.min(max, Math.floor(n)) : 0;
 }
 
-type DbRow = { user_id: string; handle: string; display_name: string; save: string; updated_at: string };
+type DbRow = { user_id: string; handle: string; display_name: string; save: string; updated_at: string; claims: number | string };
 
 /**
- * Real leaderboard built only from stored world saves. Each player has one
- * save per district, so nobody can fill the board twice for the same world.
+ * Leaderboard built only from stored world saves. Each player has one save
+ * per district, so nobody can fill the board twice for the same world. Aura
+ * badges are counted from world_daily_claims (the claims table), not the save,
+ * so the number on the board is always the real number of claimed days.
  */
 export async function getLeaderboard(
   world: LeaderboardWorld,
@@ -52,7 +54,7 @@ export async function getLeaderboard(
   let rows: DbRow[] = [];
   try {
     rows = await all<DbRow>(
-      "SELECT s.user_id, s.save, s.updated_at, u.handle, u.display_name FROM world_saves s JOIN users u ON u.id = s.user_id WHERE s.world = ? ORDER BY s.updated_at DESC LIMIT 1000",
+      "SELECT s.user_id, s.save, s.updated_at, u.handle, u.display_name, (SELECT COUNT(*) FROM world_daily_claims c WHERE c.user_id = s.user_id) AS claims FROM world_saves s JOIN users u ON u.id = s.user_id WHERE s.world = ? ORDER BY s.updated_at DESC",
       world,
     );
   } catch {
@@ -69,10 +71,10 @@ export async function getLeaderboard(
     }
     const rawShards = Array.isArray(save.shards) ? save.shards : [];
     const shards = new Set(rawShards.filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 5)).size;
-    const arcadeBest = count(save.arcadeBest, 999);
-    const badges = count(save.badges, 999);
-    const playtimeSec = count(save.playtimeSec, 60 * 60 * 24 * 30);
-    const reflexBest = count(save.reflexBest, 60000);
+    const arcadeBest = count(save.arcadeBest, 200);
+    const badges = count(row.claims, 999);
+    const playtimeSec = count(save.playtimeSec, 60 * 60 * 24);
+    const reflexBest = count(save.reflexBest, 5000);
     ranked.push({
       rank: 0,
       handle: String(row.handle || "player"),

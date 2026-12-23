@@ -43,7 +43,6 @@ export function useWorldSave(def: DistrictDef) {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const cloudOkRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [switching, setSwitching] = useState<string | null>(null);
 
   const readLocal = useCallback((): WorldSave | null => {
     try {
@@ -195,5 +194,5 @@ export function useWorldSave(def: DistrictDef) {
     };
   }, []);
 
-  return { save, saveRef, booted, status, applySave, flushSave, bumpMission, switching, setSwitching, cloudOkRef };
+  return { save, saveRef, booted, status, applySave, flushSave, bumpMission, cloudOkRef };
 }

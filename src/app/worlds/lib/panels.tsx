@@ -741,12 +741,14 @@ export function PoiPanel(p: PanelProps) {
 export function DailyPanel({
   def,
   save,
+  claiming = false,
   onClose,
   onToast,
   onClaim,
 }: {
   def: DistrictDef;
   save: WorldSave;
+  claiming?: boolean;
   onClose: () => void;
   onToast: (text: string) => void;
   onClaim: () => void;
@@ -778,7 +780,7 @@ export function DailyPanel({
       </div>
       <h3>Aura badges</h3>
       <p>
-        Badges claimed: <b style={{ color: "#fde68a" }}>{save.badges}</b>. Badges appear next to your name on the <a href="/worlds/leaderboard" style={{ color: "#67e8f9", textDecoration: "underline" }}>Worlds leaderboard</a>.
+        Badges claimed: <b style={{ color: "#fde68a" }}>{save.badges}</b>. Badges appear next to your name on the <a href={`/worlds/leaderboard?world=${def.id}`} style={{ color: "#67e8f9", textDecoration: "underline" }}>Worlds leaderboard</a>.
       </p>
       <div className="mvw-btn-row">
         {daily.claimed ? (
@@ -790,7 +792,7 @@ export function DailyPanel({
             type="button"
             className="mvw-btn"
             data-testid="daily-claim"
-            disabled={!allDone}
+            disabled={!allDone || claiming}
             onClick={() => {
               if (allDone) {
                 onClaim();
@@ -800,7 +802,7 @@ export function DailyPanel({
             }}
             title={allDone ? "Claim one aura badge" : "Finish all three missions to claim"}
           >
-            {allDone ? "Claim aura badge" : "Finish all three to claim"}
+            {claiming ? "Claiming…" : allDone ? "Claim aura badge" : "Finish all three to claim"}
           </button>
         )}
       </div>
@@ -886,14 +888,14 @@ export function SettingsPanel({
 
       <h3>Progress</h3>
       <p>
-        {def.id === "sakura-district" ? "Petals" : "Shards"} recovered: <b style={{ color: "#67e8f9" }}>{save.shards.length}/{def.shardCount}</b> · Play time: <b style={{ color: "#67e8f9" }}>{minutes}m {String(seconds).padStart(2, "0")}s</b> · Photos: <b style={{ color: "#67e8f9" }}>{save.photoCount}</b> · Aura badges: <b style={{ color: "#fde68a" }}>{save.badges}</b>
+        {(def.shardNoun.split(" ")[1] || "shards").replace(/^./, (c) => c.toUpperCase())} recovered: <b style={{ color: "#67e8f9" }}>{save.shards.length}/{def.shardCount}</b> · Play time: <b style={{ color: "#67e8f9" }}>{minutes}m {String(seconds).padStart(2, "0")}s</b> · Photos: <b style={{ color: "#67e8f9" }}>{save.photoCount}</b> · Aura badges: <b style={{ color: "#fde68a" }}>{save.badges}</b>
       </p>
       <div className="mvw-btn-row">
         <button type="button" className="mvw-btn" onClick={onSaveNow}>Save now</button>
         <button type="button" className="mvw-btn mvw-btn-ghost" onClick={onResetPosition}>{def.resetLabel}</button>
-        <a className="mvw-btn mvw-btn-ghost" href="/worlds/leaderboard">Worlds leaderboard</a>
+        <a className="mvw-btn mvw-btn-ghost" href={`/worlds/leaderboard?world=${def.id}`}>Worlds leaderboard</a>
       </div>
-      <div className="mvw-field-note" style={{ marginTop: 10 }}>{label}. Signed-in players sync to their account; guests keep progress in this browser.</div>
+      <div className="mvw-field-note" style={{ marginTop: 10 }}>{label}. Progress is saved in this browser and synced to your account.</div>
     </>
   );
 }

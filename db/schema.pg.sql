@@ -724,3 +724,12 @@ CREATE TABLE IF NOT EXISTS world_saves (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, world)
 );
+
+-- One row per claimed daily-mission badge. Aura badges and the leaderboard read the count from here.
+CREATE TABLE IF NOT EXISTS world_daily_claims (
+  user_id TEXT NOT NULL,
+  world TEXT NOT NULL,
+  day TEXT NOT NULL,
+  claimed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, world, day)
+);

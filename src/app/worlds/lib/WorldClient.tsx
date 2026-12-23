@@ -36,10 +36,12 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   const engineRef = useRef<WorldEngine | null>(null);
   const modeRef = useRef<Mode>("intro");
   const switchingRef = useRef<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState(false);
   const toastTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const toastSeq = useRef(0);
 
-  const { save, saveRef, booted, status: saveState, applySave, flushSave, bumpMission, switching, setSwitching } = useWorldSave(def);
+  const { save, saveRef, booted, status: saveState, applySave, flushSave, bumpMission } = useWorldSave(def);
 
   const [portalReady, setPortalReady] = useState(false);
   const [mode, setMode] = useState<Mode>("intro");
@@ -146,7 +148,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
 
   const closePhoto = useCallback(() => setPhoto(null), []);
 
-  const claimDaily = useCallback(() => {
+  const claimDaily = useCallback(async () => {
     const cur = saveRef.current;
     const today = todayKey();
     const daily = normalizeDaily(cur.daily, today);
@@ -158,9 +160,33 @@ export default function WorldClient({ district }: { district: DistrictId }) {
       pushToast("Finish all three missions first.");
       return;
     }
-    applySave({ badges: cur.badges + 1, daily: { ...daily, claimed: true } });
-    pushToast("Daily badge claimed · +1 aura badge");
-  }, [applySave, def.id, pushToast, saveRef]);
+    if (claiming) return;
+    setClaiming(true);
+    try {
+      // Sync today's progress first, then let the server verify and record the claim once per day.
+      const saveRes = await fetch("/api/worlds/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ world: def.id, save: { ...cur, daily } }),
+      });
+      if (!saveRes.ok) throw new Error(saveRes.status === 401 ? "Sign in again to claim your badge." : "Could not reach the server. Try again.");
+      const res = await fetch("/api/worlds/daily", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ world: def.id, date: today }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; badges?: number; already?: boolean; error?: string };
+      if (!res.ok || !data.ok) throw new Error(data.error || "Could not claim the badge. Try again.");
+      const badges = typeof data.badges === "number" ? data.badges : cur.badges + 1;
+      applySave({ badges, daily: { ...daily, claimed: true } });
+      const gained = Math.max(0, badges - cur.badges) || 1;
+      pushToast(data.already ? "Today's badge was already claimed · missions reset tomorrow" : `Daily badge claimed · +${gained} aura badge`);
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : "Could not claim the badge. Try again.");
+    } finally {
+      setClaiming(false);
+    }
+  }, [applySave, claiming, def.id, pushToast, saveRef]);
 
   /* ---------------------------------------------------------------- */
   /* engine events                                                     */
@@ -363,7 +389,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
             <p>{def.intro}</p>
             {resumeInfo && (
               <div className="mvw-save-line">
-                Resuming save · {save.shards.length}/{def.shardCount} {def.id === "sakura-district" ? "petals" : "shards"} · {Math.floor(save.playtimeSec / 60)} min played · {charName}
+                Resuming save · {save.shards.length}/{def.shardCount} {def.shardNoun.split(" ")[1] ?? "shard"}s · {Math.floor(save.playtimeSec / 60)} min played · {charName}
               </div>
             )}
 
@@ -427,7 +453,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
               {hud.cinematic && <span className="mvw-pill mvw-glass cine"><i /> Cinematic camera</span>}
             </div>
             <div className="mvw-top-right">
-              <span className="mvw-pill mvw-glass" title={def.id === "sakura-district" ? "Sakura petals recovered" : "Neon shards recovered"}>◆ {hud.shardCount}/{def.shardCount}</span>
+              <span className="mvw-pill mvw-glass" title={`${def.shardNoun[0].toUpperCase()}${def.shardNoun.slice(1)}s recovered`}>◆ {hud.shardCount}/{def.shardCount}</span>
               <span className="mvw-pill mvw-glass mvw-hide-sm" title="Frames per second">{hud.fps} FPS</span>
               <span className="mvw-pill mvw-glass mvw-hide-sm" title="Progress is saved automatically">
                 {saveState === "saving" ? "Saving…" : saveState === "error" ? "Saved locally" : "Auto-save"}
@@ -524,7 +550,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
 
       {dailyOpen && (
         <aside className="mvw-drawer" role="dialog" aria-label="Daily missions">
-          <DailyPanel def={def} save={save} onClose={closeDaily} onToast={pushToast} onClaim={claimDaily} />
+          <DailyPanel def={def} save={save} claiming={claiming} onClose={closeDaily} onToast={pushToast} onClaim={claimDaily} />
         </aside>
       )}
 

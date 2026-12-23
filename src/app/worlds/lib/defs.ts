@@ -3,6 +3,7 @@ import { buildNeonCity } from "./city-neon";
 import { buildSakuraCity } from "./city-sakura";
 import type { CityBuildOpts, CityHandle } from "./city-types";
 import type { DistrictId } from "./types";
+import { WORLD_BOUNDS } from "@/lib/worlds-meta";
 
 export type TeleportDef = { x: number; z: number; toast: string };
 export type StopDef = { key: string; name: string; note: string };
@@ -88,7 +89,7 @@ const NEON_DEF: DistrictDef = {
   photoFilePrefix: "miraveil-neon-downtown",
   avatarNote: "change it at the Holo Gallery in-world.",
   introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars.",
-  bounds: { xMax: 11.4, zMin: -72, zMax: 72, sidewalkX: 7.05, sidewalkLift: 0.26, camZMin: -76, camZMax: 86 },
+  bounds: { ...WORLD_BOUNDS["neon-downtown"], sidewalkX: 7.05, sidewalkLift: 0.26, camZMin: -76, camZMax: 86 },
   spawn: { x: 0, z: 10 },
   center: { x: 0, z: 6 },
   resetLabel: "Return to crossing",
@@ -148,7 +149,7 @@ const SAKURA_DEF: DistrictDef = {
   photoFilePrefix: "miraveil-sakura-district",
   avatarNote: "change it at the Yukata Gallery in-world.",
   introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars.",
-  bounds: { xMax: 10.6, zMin: -58, zMax: 66, sidewalkX: 6.3, sidewalkLift: 0.22, camZMin: -64, camZMax: 80 },
+  bounds: { ...WORLD_BOUNDS["sakura-district"], sidewalkX: 6.3, sidewalkLift: 0.22, camZMin: -64, camZMax: 80 },
   spawn: { x: 0, z: 38 },
   center: { x: 0, z: 32 },
   resetLabel: "Return to the bridge lane",
