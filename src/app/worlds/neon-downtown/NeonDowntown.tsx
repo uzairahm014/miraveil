@@ -429,8 +429,10 @@ export default function NeonDowntown() {
     setLabel("Lighting the signs…");
     try {
       engineRef.current = new WorldEngine(canvas, saveRef.current, (event) => handleEventRef.current(event));
-      // Read-only debug handle for QA and support; it is removed when the world closes.
-      (window as unknown as { __mvWorld?: WorldEngine }).__mvWorld = engineRef.current;
+      // Debug handle for QA only when the page is opened with ?debug=1; removed when the world closes.
+      if (new URLSearchParams(window.location.search).has("debug")) {
+        (window as unknown as { __mvWorld?: WorldEngine }).__mvWorld = engineRef.current;
+      }
     } catch (error) {
       pushToast(`This browser could not start WebGL: ${error instanceof Error ? error.message : "unknown error"}`);
       modeRef.current = "intro";
@@ -610,7 +612,7 @@ export default function NeonDowntown() {
             </div>
           </header>
 
-          <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} />
+          <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} shardsAt={shardMarks} />
 
           <div className="mvw-hint mvw-glass">
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> interact · <b>C</b> camera · drag to look · scroll to zoom

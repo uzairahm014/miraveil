@@ -27,7 +27,19 @@ function DrawerHead({ eyebrow, title, subtitle, onClose }: { eyebrow: string; ti
 /* minimap                                                             */
 /* ------------------------------------------------------------------ */
 
-export function Minimap({ hud, pois, visited, shards }: { hud: WorldHud; pois: Poi[]; visited: Set<string>; shards: number[] }) {
+export function Minimap({
+  hud,
+  pois,
+  visited,
+  shards,
+  shardsAt,
+}: {
+  hud: WorldHud;
+  pois: Poi[];
+  visited: Set<string>;
+  shards: number[];
+  shardsAt: { id: number; x: number; z: number }[];
+}) {
   const px = 48 + Math.max(-11.4, Math.min(11.4, hud.x)) * 3.1;
   const py = 130 + Math.max(-78, Math.min(78, hud.z)) * 1.5;
   const deg = ((Math.PI - hud.facing) * 180) / Math.PI;
@@ -55,14 +67,12 @@ export function Minimap({ hud, pois, visited, shards }: { hud: WorldHud; pois: P
             <circle cx={48 + p.x * 3.1} cy={130 + p.z * 1.5} r="8" fill="none" stroke={p.color} strokeOpacity={visited.has(p.id) ? 0.6 : 0.22} strokeWidth="1" />
           </g>
         ))}
-        {/* shard markers */}
-        {[
-          [-3.5, -12], [9.6, -24], [0, -62], [-9.0, 6], [9.1, 32], [-8.6, 54],
-        ].map(([x, z], i) => {
-          if (shards.includes(i)) return null;
-          const sx = 48 + x * 3.1;
-          const sy = 130 + z * 1.5;
-          return <rect key={i} x={sx - 2} y={sy - 2} width="4" height="4" fill="#fef08a" transform={`rotate(45 ${sx} ${sy})`} opacity="0.9" />;
+        {/* shard markers come from the city itself so the map can never drift from the real pickups */}
+        {shardsAt.map((shard) => {
+          if (shards.includes(shard.id)) return null;
+          const sx = 48 + shard.x * 3.1;
+          const sy = 130 + shard.z * 1.5;
+          return <rect key={shard.id} x={sx - 2} y={sy - 2} width="4" height="4" fill="#fef08a" transform={`rotate(45 ${sx} ${sy})`} opacity="0.9" />;
         })}
         {/* player arrow */}
         <circle cx={px} cy={py} r="9" fill="rgba(103,232,249,0.14)" />

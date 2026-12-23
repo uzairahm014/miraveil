@@ -158,12 +158,7 @@ export class WorldEngine {
 
   private removeListeners: (() => void)[] = [];
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    save: WorldSave,
-    emit: (event: WorldEvent) => void,
-    onDisposeNeeded?: () => void,
-  ) {
+  constructor(canvas: HTMLCanvasElement, save: WorldSave, emit: (event: WorldEvent) => void) {
     this.canvas = canvas;
     this.emit = emit;
     this.settings = { ...save.settings };
@@ -223,7 +218,6 @@ export class WorldEngine {
     this.applyQuality(this.settings.quality, false);
     this.resize();
     this.bindEvents();
-    void onDisposeNeeded;
 
     emit({ type: "loading", progress: 0.05, label: "Building Neon Downtown…" });
     // Let the first frame paint before the avatar starts loading.
@@ -315,7 +309,8 @@ export class WorldEngine {
       north: [0, -58],
       center: [0, 6],
       south: [0, 58],
-      ramen: [8.4, 14],
+      // Just off the ramen planter, inside the Midnight Ramen prompt ring.
+      ramen: [7.4, 13.4],
     };
     const [x, z] = points[spot] ?? points.center;
     this.pos.set(x, 0, z);
@@ -327,14 +322,6 @@ export class WorldEngine {
 
   markVisited(id: string) {
     this.visited.add(id);
-  }
-
-  addDrink() {
-    // Drinks live in the React save; nothing to simulate here.
-  }
-
-  getVisited(): string[] {
-    return [...this.visited];
   }
 
   getShards(): number[] {
@@ -456,7 +443,10 @@ export class WorldEngine {
       if (key === "e" || key === "enter") {
         if (!this.paused && this.nearPoi) this.emit({ type: "interact", poi: this.nearPoi });
       }
-      if (key === "c") this.toggleCameraMode();
+      if (key === "c") {
+        // Do not flip the camera behind an open drawer or while the intro is up.
+        if (!(this.paused && this.isOverlayOpen())) this.toggleCameraMode();
+      }
     });
     on<KeyboardEvent>(window, "keyup", (ev) => {
       this.keys.delete(ev.key.toLowerCase());
