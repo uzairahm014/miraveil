@@ -41,6 +41,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\")
       ? requestedNext
       : "/";
+  const nextQuery = next !== "/" ? `?next=${encodeURIComponent(next)}` : "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -149,13 +150,34 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             </h1>
             <p className="auth-sub">
               {isLogin
-                ? "Your anime library, watch progress, editor projects, wallpapers and AI studio are waiting."
-                : "One account opens anime, manga, the editor, wallpapers, music, games and your AI studio."}
+                ? "Your anime library, watch progress, editor projects, Worlds, 20 apps and AI studio are waiting."
+                : "One account opens anime, manga, the editor, Worlds, 20 apps, Neon Arena and your AI studio."}
             </p>
           </div>
 
           <form onSubmit={submit} className="auth-card" data-testid="auth-form" noValidate={false}>
             <div className="auth-card-glow" aria-hidden="true" />
+
+            <div className="auth-switch" role="tablist" aria-label="Account access">
+              <Link
+                href={`/login${nextQuery}`}
+                role="tab"
+                aria-selected={isLogin}
+                className={`auth-switch-tab ${isLogin ? "is-active" : ""}`}
+                data-testid="auth-tab-login"
+              >
+                Sign in
+              </Link>
+              <Link
+                href={`/signup${nextQuery}`}
+                role="tab"
+                aria-selected={!isLogin}
+                className={`auth-switch-tab ${!isLogin ? "is-active" : ""}`}
+                data-testid="auth-tab-signup"
+              >
+                Create account
+              </Link>
+            </div>
 
             {!isLogin && (
               <div className="mb-4 grid gap-3.5 sm:grid-cols-2">
@@ -274,7 +296,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <span />
             </div>
 
-            <Link href={isLogin ? "/signup" : "/login"} className="auth-alt-link">
+            <Link href={isLogin ? `/signup${nextQuery}` : `/login${nextQuery}`} className="auth-alt-link">
               {isLogin ? "Create an account — it takes 20 seconds" : "Sign in to your account"}
               <ArrowRight size={13} />
             </Link>
@@ -310,8 +332,8 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             <div className="auth-visual-features">
               <span><Play size={12} /> Anime + manga</span>
               <span><Clapperboard size={12} /> Editor</span>
-              <span><Sparkles size={12} /> AI studio</span>
-              <span><Star size={12} /> Worlds</span>
+              <span><Sparkles size={12} /> 20 apps</span>
+              <span><Star size={12} /> Miraveil Worlds</span>
               <span><Gamepad2 size={12} /> Kisetsu Ward</span>
             </div>
             <div className="auth-visual-crew" data-testid="auth-crew">
@@ -328,9 +350,9 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </div>
 
           <div className="auth-visual-stats" aria-hidden="true">
-            <div><strong>4K</strong><span>live upscale</span></div>
-            <div><strong>3D</strong><span>2 worlds</span></div>
-            <div><strong>24/7</strong><span>AI companion</span></div>
+            <div><strong>4K</strong><span>in-player upscale</span></div>
+            <div><strong>3D</strong><span>4 places</span></div>
+            <div><strong>20</strong><span>apps</span></div>
           </div>
 
           <div className="auth-visual-quote">

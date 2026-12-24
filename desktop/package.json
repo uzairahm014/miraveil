@@ -1,6 +1,6 @@
 {
   "name": "miraveil-desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Miraveil desktop shell",
   "main": "main.js",
@@ -19,14 +19,18 @@
       "output": "../dist/desktop",
       "buildResources": "build"
     },
-    "files": ["main.js", "preload.js", "package.json"],
+    "files": ["main.js", "preload.js", "update.js", "build/icon.png", "package.json"],
     "win": {
       "target": ["nsis", "portable"],
       "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Miraveil.Setup.${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Miraveil.${version}.${ext}"
     },
     "mac": {
       "target": ["dmg"],

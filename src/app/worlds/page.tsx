@@ -81,36 +81,18 @@ export default function WorldsPage() {
             play mini-games, finish daily missions, take photos and climb the real leaderboard.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link
-              href="/worlds/neon-downtown"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 via-sky-400 to-cyan-300 px-6 py-3.5 text-sm font-extrabold text-[#060614] shadow-[0_16px_50px_-12px_rgba(56,189,248,0.65)] transition hover:brightness-110"
-            >
-              <Play className="h-4 w-4" /> Enter Neon Downtown
-            </Link>
-            <Link
-              href="/worlds/sakura-district"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-pink-400 via-rose-400 to-amber-300 px-6 py-3.5 text-sm font-extrabold text-[#200812] shadow-[0_16px_50px_-12px_rgba(251,113,133,0.6)] transition hover:brightness-110"
-            >
-              <Play className="h-4 w-4" /> Enter Sakura District
-            </Link>
-            <Link
-              href="/worlds/rooftop-loft"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 via-orange-300 to-rose-300 px-6 py-3.5 text-sm font-extrabold text-[#1d0b06] shadow-[0_16px_50px_-12px_rgba(251,191,36,0.6)] transition hover:brightness-110"
-            >
-              <Home className="h-4 w-4" /> Enter Rooftop Loft
-            </Link>
-            <Link
-              href="/worlds/kisetsu-ward"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-bold text-white/90 transition hover:border-cyan-300/50 hover:bg-cyan-400/10"
-            >
-              <Gamepad2 className="h-4 w-4" /> Enter Kisetsu Ward
-            </Link>
             <a
               href="#districts"
-              className="inline-flex items-center gap-2 rounded-xl px-3 py-3.5 text-sm font-bold text-cyan-200 transition hover:text-white"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 via-sky-400 to-cyan-300 px-6 py-3.5 text-sm font-extrabold text-[#060614] shadow-[0_16px_50px_-12px_rgba(56,189,248,0.65)] transition hover:brightness-110"
             >
-              See all places <ArrowRight className="h-4 w-4" />
+              <Play className="h-4 w-4" /> Choose a place to enter <ArrowRight className="h-4 w-4" />
             </a>
+            <Link
+              href="/arena"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-bold text-white/90 transition hover:border-cyan-300/50 hover:bg-cyan-400/10"
+            >
+              <Gamepad2 className="h-4 w-4" /> Play Neon Arena
+            </Link>
           </div>
           <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
             <span className="inline-flex items-center gap-2"><Moon className="h-3.5 w-3.5 text-cyan-300" /> Real-time Three.js</span>
@@ -233,12 +215,6 @@ export default function WorldsPage() {
             ))}
           </div>
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            <Link
-              href="/worlds/rooftop-loft"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 via-orange-300 to-rose-300 px-6 py-3.5 text-sm font-extrabold text-[#1d0b06] transition hover:brightness-110"
-            >
-              <Home className="h-4 w-4" /> Open Rooftop Loft
-            </Link>
             <Link href="/worlds/leaderboard" className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-bold text-white/90 transition hover:border-cyan-300/50 hover:bg-cyan-400/10">
               <Award className="h-4 w-4" /> Worlds leaderboard
             </Link>

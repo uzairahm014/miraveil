@@ -64,6 +64,7 @@ export const NAV_GROUPS = [
     label: "Play",
     items: [
       { href: "/music", label: "Music", icon: "Music" },
+      { href: "/arena", label: "Neon Arena", icon: "Swords" },
       { href: "/worlds/kisetsu-ward", label: "Kisetsu Ward", icon: "Gamepad2" },
     ],
   },

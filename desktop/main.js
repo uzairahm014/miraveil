@@ -17,8 +17,7 @@ function offlinePage(message) {
     <path d="M45 17a21 21 0 1 0 0 30 24 24 0 0 1 0-30z" fill="#22d3ee"/></svg>
     <h1>Miraveil cannot reach the platform</h1>
     <p>${message}</p>
-    <p>Start the web app with <code>npm start</code> in the <code>afterhour</code> folder, then reopen this app.</p>
-    <p><a href="${TARGET}">Try again</a></p>
+    <p>Check your internet connection, then select <a href="${TARGET}">Try again</a>.</p>
   </div></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }

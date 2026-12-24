@@ -32,17 +32,22 @@ type Release = {
   released: string;
   notes: string;
   downloads: {
-    windows: { name: string; installer: Asset; portable: Asset };
-    macos: { name: string; file: string; size: number; sha256: string };
-    ios: { name: string; file: string; size: number; sha256: string };
+    windows: { name: string; tag?: string; installer: Asset; portable: Asset };
+    macos: { name: string; tag?: string; file: string; size: number; sha256: string };
+    ios: { name: string; tag?: string; file: string; size: number; sha256: string };
   };
 };
 
 const data = release as Release;
-const RELEASE_URL = `https://github.com/uzairahm014/miraveil/releases/tag/v${data.version}`;
+const latestTag = data.downloads.windows.tag ?? `v${data.version}`;
+const RELEASE_URL = `https://github.com/uzairahm014/miraveil/releases/tag/${latestTag}`;
 
-function assetUrl(file: string): string {
-  return `https://github.com/uzairahm014/miraveil/releases/download/v${data.version}/${encodeURIComponent(file)}`;
+function assetUrl(file: string, tag: string): string {
+  return `https://github.com/uzairahm014/miraveil/releases/download/${tag}/${encodeURIComponent(file)}`;
+}
+
+function versionLabel(tag: string): string {
+  return tag.replace(/^v/, "");
 }
 
 function sizeLabel(size: number): string {
@@ -72,6 +77,9 @@ export default function DownloadPage() {
   const windows = data.downloads.windows;
   const macos = data.downloads.macos;
   const ios = data.downloads.ios;
+  const windowsTag = windows.tag ?? `v${data.version}`;
+  const macTag = macos.tag ?? `v${data.version}`;
+  const iosTag = ios.tag ?? `v${data.version}`;
   const installed = "0.2.0";
   const updateReady = compareVersions(data.version, installed) > 0;
 
@@ -94,7 +102,8 @@ export default function DownloadPage() {
         </p>
         <p className="mt-1 text-[0.68rem] leading-relaxed text-[#8b8b9e]">
           The packaged app runs <code>desktop/update.js</code> on start and shows this text in a dialog with a link here.
-          This page shows the same comparison. The Electron dialog itself needs the installed 0.2.0 app.
+          This page shows the same comparison. Installed 0.2.1 builds stop at start with a missing-module error; install the 0.2.2
+          Windows build from this page to fix it.
         </p>
       </section>
 
@@ -117,10 +126,10 @@ export default function DownloadPage() {
           </dl>
           <p className="mt-3 text-[0.65rem] uppercase tracking-[0.12em] text-[#71728a]">SHA-256</p>
           <Checksum value={windows.installer.sha256} />
-          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(windows.installer.file)}>
+          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(windows.installer.file, windowsTag)}>
             <Download size={14} /> Download installer
           </a>
-          <a className="mt-2 text-center text-[0.7rem] text-[#8b8b9e] underline decoration-white/20 underline-offset-4" href={assetUrl(windows.portable.file)}>
+          <a className="mt-2 text-center text-[0.7rem] text-[#8b8b9e] underline decoration-white/20 underline-offset-4" href={assetUrl(windows.portable.file, windowsTag)}>
             Portable EXE · {sizeLabel(windows.portable.size)}
           </a>
         </section>
@@ -134,7 +143,7 @@ export default function DownloadPage() {
           <dl className="mt-3 space-y-1.5 text-[0.78rem] text-[#a6a6b8]">
             <div className="flex justify-between gap-3">
               <dt>Version</dt>
-              <dd className="text-white">{data.version}</dd>
+              <dd className="text-white">{versionLabel(macTag)}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt>Size</dt>
@@ -143,7 +152,7 @@ export default function DownloadPage() {
           </dl>
           <p className="mt-3 text-[0.65rem] uppercase tracking-[0.12em] text-[#71728a]">SHA-256</p>
           <Checksum value={macos.sha256} />
-          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(macos.file)}>
+          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(macos.file, macTag)}>
             <Download size={14} /> Download DMG
           </a>
         </section>
@@ -157,7 +166,7 @@ export default function DownloadPage() {
           <dl className="mt-3 space-y-1.5 text-[0.78rem] text-[#a6a6b8]">
             <div className="flex justify-between gap-3">
               <dt>Version</dt>
-              <dd className="text-white">{data.version}</dd>
+              <dd className="text-white">{versionLabel(iosTag)}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt>Size</dt>
@@ -166,7 +175,7 @@ export default function DownloadPage() {
           </dl>
           <p className="mt-3 text-[0.65rem] uppercase tracking-[0.12em] text-[#71728a]">SHA-256</p>
           <Checksum value={ios.sha256} />
-          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(ios.file)}>
+          <a className="btn btn-primary mt-4 w-full justify-center" href={assetUrl(ios.file, iosTag)}>
             <Download size={14} /> Download IPA
           </a>
           <p className="mt-2 text-center text-[0.65rem] text-[#71728a]">Unsigned. Signing is required to install.</p>
@@ -180,7 +189,7 @@ export default function DownloadPage() {
         </div>
         <p className="mt-2 text-[0.8rem] leading-relaxed text-[#8b8b9e]">
           Compare the SHA-256 value on this page with the file on your computer. On Windows, run
-          <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono text-[0.7rem]">Get-FileHash .\Miraveil-Setup.exe -Algorithm SHA256</code>.
+          <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono text-[0.7rem]">Get-FileHash .\{windows.installer.file} -Algorithm SHA256</code>.
           On macOS, run <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono text-[0.7rem]">shasum -a 256 Miraveil.dmg</code>.
           The values must match.
         </p>

@@ -21,6 +21,7 @@ import {
   Scissors,
   Settings,
   Sparkles,
+  Swords,
   User,
   Users,
   Waves,
@@ -53,4 +54,5 @@ export const ICONS: Record<string, LucideIcon> = {
   Download,
   User,
   Settings,
+  Swords,
 };
