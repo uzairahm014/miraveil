@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Poi } from "./city-types";
 import type { DistrictDef } from "./defs";
 import type { WorldEngine } from "./engine";
+import { FURNITURE_CATALOG, FURNITURE_MAX, FURNITURE_SLOTS } from "./furniture";
 import { allMissionsDone, dailyMissions, missionDone, normalizeDaily, progressOf, todayKey } from "./missions";
 import {
   QUALITY_INFO,
@@ -69,14 +70,15 @@ export function Minimap({
   const py = toY(hud.z);
   const deg = ((Math.PI - hud.facing) * 180) / Math.PI;
   const sakura = def.id === "sakura-district";
+  const loft = def.id === "rooftop-loft";
   return (
     <div className="mvw-minimap mvw-glass" aria-hidden="true">
       <div className="mvw-minimap-title"><span>District Map</span><span>{map.streetTop}</span></div>
       <svg viewBox="0 0 96 260" role="presentation">
         <defs>
           <linearGradient id="mvw-map-street" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={sakura ? "#3a2030" : "#15102c"} />
-            <stop offset="1" stopColor={sakura ? "#241726" : "#0b0a1d"} />
+            <stop offset="0" stopColor={sakura ? "#3a2030" : loft ? "#2a2138" : "#15102c"} />
+            <stop offset="1" stopColor={sakura ? "#241726" : loft ? "#191428" : "#0b0a1d"} />
           </linearGradient>
         </defs>
         <rect x="4" y="4" width="88" height="252" rx="14" fill="rgba(8,8,20,0.55)" stroke="rgba(255,255,255,0.08)" />
@@ -86,6 +88,15 @@ export function Minimap({
         {/* street */}
         <rect x="15" y="12" width="66" height="236" rx="3" fill="url(#mvw-map-street)" stroke="rgba(255,255,255,0.1)" />
         <line x1="48" y1="16" x2="48" y2="244" stroke="rgba(255,255,255,0.14)" strokeWidth="1" strokeDasharray="4 5" />
+        {loft && (
+          <>
+            {/* the loft interior and the pool on the rooftop map */}
+            <rect x={toX(-9.5)} y={toY(-38)} width={toX(9.5) - toX(-9.5)} height={toY(-16) - toY(-38)} rx="3" fill="rgba(251,191,36,0.16)" stroke="rgba(253,230,138,0.42)" />
+            <rect x={toX(-2.4)} y={toY(-16.4)} width={toX(2.4) - toX(-2.4)} height="4" fill="rgba(253,230,138,0.75)" />
+            <rect x={toX(-6.4)} y={toY(8)} width={toX(-2.2) - toX(-6.4)} height={toY(21) - toY(8)} rx="3" fill="rgba(56,189,248,0.32)" />
+            <circle cx={toX(4.4)} cy={toY(4)} r="2.6" fill="rgba(251,146,60,0.65)" />
+          </>
+        )}
         {sakura && (
           <>
             {/* stream and bridge on the sakura map */}
@@ -107,13 +118,13 @@ export function Minimap({
           if (shards.includes(shard.id)) return null;
           const sx = toX(shard.x);
           const sy = toY(shard.z);
-          const fill = sakura ? "#ffc2da" : "#fef08a";
+          const fill = sakura ? "#ffc2da" : loft ? "#ffe08a" : "#fef08a";
           return <rect key={shard.id} x={sx - 2} y={sy - 2} width="4" height="4" fill={fill} transform={`rotate(45 ${sx} ${sy})`} opacity="0.9" />;
         })}
         {/* player arrow */}
         <circle cx={px} cy={py} r="9" fill="rgba(103,232,249,0.14)" />
         <g transform={`translate(${px} ${py}) rotate(${deg})`}>
-          <path d="M0 -6 L4.4 4.6 L0 2.4 L-4.4 4.6 Z" fill={sakura ? "#ffb7d5" : "#67e8f9"} stroke="#04121a" strokeWidth="0.8" />
+          <path d="M0 -6 L4.4 4.6 L0 2.4 L-4.4 4.6 Z" fill={sakura ? "#ffb7d5" : loft ? "#fde68a" : "#67e8f9"} stroke="#04121a" strokeWidth="0.8" />
         </g>
       </svg>
       <div className="mvw-minimap-foot"><span>{map.footLeft}</span><span>◆ {shards.length}/{def.shardCount}</span></div>
@@ -702,6 +713,260 @@ function GalleryPanel(p: PanelProps) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Rooftop Loft: lounge, decor studio, kitchen and poolside bar        */
+/* ------------------------------------------------------------------ */
+
+const LOFT_ACTIVITIES = [
+  { id: "lights", label: "Watch the city lights", note: "Kick back on the lounge rug and let the skyline blink back at you.", toast: "You watch the skyline lights drift by" },
+  { id: "lofi", label: "Lo-fi listening session", note: "Let the chord pad loop while the kettle warms up.", toast: "Lo-fi session on the lounge speakers" },
+  { id: "catnap", label: "Cat nap on the cushions", note: "Ten quiet minutes with the string lights on.", toast: "Short cat nap, fully recharged" },
+  { id: "plan", label: "Plan tomorrow's route", note: "Sketch the next district stop on your phone notes.", toast: "You plan tomorrow's city route" },
+];
+
+function LoftPanel(p: PanelProps) {
+  const count = p.save.hangouts;
+  const hang = (activity: (typeof LOFT_ACTIVITIES)[number]) => {
+    const next = count + 1;
+    p.onUpdate({ hangouts: next });
+    p.onMission("hangout", 1);
+    p.onToast(`${activity.toast} · hangout #${next}`);
+  };
+  return (
+    <>
+      <DrawerHead eyebrow="屋上ラウンジ · Private loft" title="The Loft Lounge" onClose={p.onClose} />
+      <p className="lead">
+        Your own lounge above the city. The loft keeps a real count of every time you hang out here, and the furniture you
+        place at the Decor Studio stays exactly where you put it.
+      </p>
+      <h3>Hang out</h3>
+      <div className="mvw-menu-list">
+        {LOFT_ACTIVITIES.map((activity) => (
+          <div key={activity.id} className="mvw-menu-row">
+            <div>
+              <b>{activity.label}</b>
+              <small>{activity.note}</small>
+            </div>
+            <button type="button" className="mvw-btn" data-testid={`loft-hangout-${activity.id}`} onClick={() => hang(activity)}>
+              Hang out
+            </button>
+          </div>
+        ))}
+      </div>
+      <h3>Lounge record</h3>
+      <p>
+        Times you hung out in the loft: <b style={{ color: "#fbbf24" }} data-testid="loft-hangouts">{count}</b>
+      </p>
+      <div className="mvw-btn-row">
+        <button type="button" className="mvw-btn mvw-btn-ghost" onClick={() => p.onPhoto()}>Take a photo</button>
+      </div>
+    </>
+  );
+}
+
+function DecorPanel(p: PanelProps) {
+  const placed = p.save.furniture;
+  const used = new Set(placed.map((item) => item.slot));
+  const firstFree = FURNITURE_SLOTS.findIndex((_, index) => !used.has(index));
+  const [slot, setSlot] = useState(firstFree >= 0 ? firstFree : 0);
+  useEffect(() => {
+    if (used.has(slot) && firstFree >= 0) setSlot(firstFree);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot, placed.length, firstFree]);
+
+  const place = (itemId: string, name: string) => {
+    if (used.has(slot)) {
+      p.onToast("That spot is taken. Pick a free spot first.");
+      return;
+    }
+    if (placed.length >= FURNITURE_MAX) {
+      p.onToast(`The loft holds ${FURNITURE_MAX} pieces. Remove one first.`);
+      return;
+    }
+    const next = [...placed, { uid: `f-${Date.now().toString(36)}-${slot}`, itemId, slot, rot: 0 }];
+    p.onUpdate({ furniture: next });
+    p.onMission("decor", 1);
+    p.onToast(`${name} placed · ${FURNITURE_SLOTS[slot].label}`);
+    const nextFree = FURNITURE_SLOTS.findIndex((_, index) => !next.some((piece) => piece.slot === index));
+    if (nextFree >= 0) setSlot(nextFree);
+  };
+
+  const rotate = (index: number) => {
+    const next = placed.map((piece, i) => (i === index ? { ...piece, rot: (piece.rot + 1) % 4 } : piece));
+    p.onUpdate({ furniture: next });
+    p.onToast("Rotated 90°");
+  };
+
+  const remove = (index: number) => {
+    const piece = placed[index];
+    const next = placed.filter((_, i) => i !== index);
+    p.onUpdate({ furniture: next });
+    p.onToast("Piece returned to storage");
+    if (piece) setSlot(piece.slot);
+  };
+
+  return (
+    <>
+      <DrawerHead eyebrow="家具スタジオ · Furniture" title="Decor Studio" onClose={p.onClose} />
+      <p className="lead">
+        Pick a floor spot, place a piece, then rotate or remove it. The room updates live and your layout is saved with your
+        account, so it is still there when you come back.
+      </p>
+      <h3>Placement spot</h3>
+      <select
+        className="input w-full"
+        data-testid="furniture-slot"
+        aria-label="Placement spot"
+        value={slot}
+        onChange={(event) => setSlot(Number(event.target.value))}
+      >
+        {FURNITURE_SLOTS.map((spot, index) => (
+          <option key={spot.label} value={index} disabled={used.has(index)}>
+            {spot.label}{used.has(index) ? " · taken" : ""}
+          </option>
+        ))}
+      </select>
+      <h3>Furniture catalog</h3>
+      <div className="mvw-menu-list">
+        {FURNITURE_CATALOG.map((item) => (
+          <div key={item.id} className="mvw-menu-row">
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ width: 10, height: 26, borderRadius: 4, background: item.color, boxShadow: `0 0 12px ${item.color}`, display: "inline-block", flex: "none" }} />
+              <div>
+                <b>{item.name}</b>
+                <small>{item.note}</small>
+              </div>
+            </div>
+            <button type="button" className="mvw-btn" data-testid={`furniture-place-${item.id}`} onClick={() => place(item.id, item.name)}>
+              Place
+            </button>
+          </div>
+        ))}
+      </div>
+      <h3>In your loft · <span data-testid="furniture-count">{placed.length}</span>/{FURNITURE_MAX}</h3>
+      {placed.length === 0 ? (
+        <p data-testid="furniture-empty">Nothing placed yet. The loft comes empty — put your first piece down above.</p>
+      ) : (
+        <div className="mvw-menu-list">
+          {placed.map((piece, index) => {
+            const def = FURNITURE_CATALOG.find((item) => item.id === piece.itemId);
+            return (
+              <div key={piece.uid} className="mvw-menu-row" data-testid={`furniture-placed-${index}`}>
+                <div>
+                  <b>{def?.name ?? piece.itemId}</b>
+                  <small>{FURNITURE_SLOTS[piece.slot]?.label} · facing {piece.rot * 90}°</small>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button type="button" className="mvw-btn mvw-btn-ghost" data-testid={`furniture-rotate-${index}`} onClick={() => rotate(index)}>
+                    Rotate
+                  </button>
+                  <button type="button" className="mvw-btn mvw-btn-ghost" data-testid={`furniture-remove-${index}`} onClick={() => remove(index)}>
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+const KITCHEN_MENU = [
+  { name: "Midnight Miso Soup", note: "Wakame, tofu and spring onion", price: "¥380" },
+  { name: "Yakisoba Pan", note: "Fried noodles in a soft roll", price: "¥520" },
+  { name: "Tamago Sando", note: "Fluffy egg sandwich, cut thick", price: "¥480" },
+  { name: "Iced Matcha Latte", note: "Uji matcha over oat milk", price: "¥450" },
+  { name: "Ramune Float", note: "Melon soda with a vanilla scoop", price: "¥560" },
+];
+
+function KitchenPanel(p: PanelProps) {
+  return (
+    <>
+      <DrawerHead eyebrow="キッチン · 24H" title="Loft Kitchen" onClose={p.onClose} />
+      <p className="lead">The kettle clicks on and the counter lights glow warm. Cook something quick for the walk — every order is saved to your tab.</p>
+      <h3>Late-night menu</h3>
+      <div className="mvw-menu-list">
+        {KITCHEN_MENU.map((item, index) => (
+          <div key={item.name} className="mvw-menu-row">
+            <div>
+              <b>{item.name}</b>
+              <small>{item.note}</small>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="mvw-price">{item.price}</span>
+              <button
+                type="button"
+                className="mvw-btn"
+                data-testid={`kitchen-order-${index}`}
+                onClick={() => {
+                  const count = p.save.drinks + 1;
+                  p.onUpdate({ drinks: count });
+                  p.onMission("order", 1);
+                  p.onToast(`${item.name} ready · order #${count}`);
+                }}
+              >
+                Order
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <h3>Your tab</h3>
+      <p>Snacks and drinks ordered across visits: <b style={{ color: "#86efac" }} data-testid="kitchen-orders">{p.save.drinks}</b></p>
+    </>
+  );
+}
+
+const BAR_MENU = [
+  { name: "Yuzu Highball", note: "Yuzu soda, lots of ice, no alcohol", price: "¥500" },
+  { name: "Blue Lagoon Soda", note: "Citrus and blue curacao syrup", price: "¥520" },
+  { name: "Peach Iced Tea", note: "Cold-brewed hojicha with peach", price: "¥420" },
+  { name: "Strawberry Milk", note: "Chilled, shaken, cloud-white", price: "¥450" },
+];
+
+function ChillPanel(p: PanelProps) {
+  return (
+    <>
+      <DrawerHead eyebrow="プールサイド · Poolside bar" title="Poolside Bar" onClose={p.onClose} />
+      <p className="lead">Blue water, a cold glass and the whole city below. Grab a drink for the loungers — your order count is saved with your loft progress.</p>
+      <h3>Cold drinks</h3>
+      <div className="mvw-menu-list">
+        {BAR_MENU.map((item, index) => (
+          <div key={item.name} className="mvw-menu-row">
+            <div>
+              <b>{item.name}</b>
+              <small>{item.note}</small>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="mvw-price">{item.price}</span>
+              <button
+                type="button"
+                className="mvw-btn"
+                data-testid={`bar-order-${index}`}
+                onClick={() => {
+                  const count = p.save.drinks + 1;
+                  p.onUpdate({ drinks: count });
+                  p.onMission("order", 1);
+                  p.onToast(`${item.name} poured · order #${count}`);
+                }}
+              >
+                Order
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mvw-btn-row">
+        <button type="button" className="mvw-btn mvw-btn-ghost" onClick={() => p.onPhoto()}>Take a photo of the pool</button>
+      </div>
+      <h3>Your tab</h3>
+      <p>Snacks and drinks ordered across visits: <b style={{ color: "#7dd3fc" }}>{p.save.drinks}</b></p>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* panel router                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -729,6 +994,14 @@ export function PoiPanel(p: PanelProps) {
       return <RidePanel p={p} eyebrow="人力車 · Fast travel" title="Rickshaw Stand" lead="The rickshaw is parked and ready. Pick a stop and the runner will carry you along the lantern lane in a moment." />;
     case "bridge":
       return <ViewpointPanel p={p} eyebrow="太鼓橋 · Camera" title="Vermilion Bridge" lead="Koi circle in the stream below and petals drift over the red railings. Ride the cinematic camera across the district or take a clean photo." />;
+    case "loft":
+      return <LoftPanel {...p} />;
+    case "decor":
+      return <DecorPanel {...p} />;
+    case "kitchen":
+      return <KitchenPanel {...p} />;
+    case "chill":
+      return <ChillPanel {...p} />;
     default:
       return null;
   }

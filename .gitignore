@@ -35,3 +35,6 @@ qa-editor/*.png
 
 # Local Freebuff project link
 .freebuff/
+
+# Local AniList cache (never commit test/runtime cache)
+data/cache/

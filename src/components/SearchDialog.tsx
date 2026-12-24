@@ -114,7 +114,7 @@ export default function SearchDialog({ open, onClose }: { open: boolean; onClose
                   { label: "Trending anime", href: "/anime?sort=popular" },
                   { label: "Live wallpapers", href: "/wallpapers/live" },
                   { label: "Open the editor", href: "/editor" },
-                  { label: "Nightfall game", href: "/games/nightfall" },
+                  { label: "Kisetsu Ward (Worlds)", href: "/worlds/kisetsu-ward" },
                   { label: "AI Studio", href: "/ai" },
                   { label: "Community feed", href: "/community" },
                 ].map((shortcut) => (

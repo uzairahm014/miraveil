@@ -1,0 +1,106 @@
+{
+  "generatedAt": "2026-12-24T13:44:37.913Z",
+  "cacheName": "miraveil-worlds-assets-v1",
+  "gbThreshold": 1073741824,
+  "groups": [
+    {
+      "id": "art",
+      "label": "World art pack",
+      "note": "District backdrops, in-game captures and the Aetherveil concept gallery. Small download.",
+      "files": [
+        {
+          "url": "/worlds/neon-downtown.jpg",
+          "bytes": 294336
+        },
+        {
+          "url": "/worlds/neon-downtown-ingame.jpg",
+          "bytes": 270184
+        },
+        {
+          "url": "/worlds/sakura-district.jpg",
+          "bytes": 270822
+        },
+        {
+          "url": "/worlds/sakura-district-ingame.jpg",
+          "bytes": 238180
+        },
+        {
+          "url": "/worlds/rooftop-loft.jpg",
+          "bytes": 226102
+        },
+        {
+          "url": "/worlds/rooftop-loft-ingame.jpg",
+          "bytes": 286450
+        },
+        {
+          "url": "/worlds/kisetsu-ward-ingame.jpg",
+          "bytes": 348770
+        },
+        {
+          "url": "/game/aetherveil/ensemble-city.png",
+          "bytes": 3307879
+        },
+        {
+          "url": "/game/aetherveil/beyond-the-veil.png",
+          "bytes": 2928311
+        },
+        {
+          "url": "/game/aetherveil/characters-at-dusk.png",
+          "bytes": 3009787
+        },
+        {
+          "url": "/game/aetherveil/floating-city-at-twilight.png",
+          "bytes": 3153144
+        }
+      ]
+    },
+    {
+      "id": "avatars",
+      "label": "Avatar pack",
+      "note": "The five CC0 VRM anime avatars used in Miraveil Worlds and Kisetsu Ward, with their thumbnails.",
+      "files": [
+        {
+          "url": "/models/original/Sendagaya_Shibu.vrm",
+          "bytes": 17049284
+        },
+        {
+          "url": "/models/original/Sendagaya_Shino.vrm",
+          "bytes": 15074328
+        },
+        {
+          "url": "/models/CatEye.vrm",
+          "bytes": 2290364
+        },
+        {
+          "url": "/models/LadyKoi.vrm",
+          "bytes": 5093563
+        },
+        {
+          "url": "/models/CoolHeart.vrm",
+          "bytes": 8692481
+        },
+        {
+          "url": "/models/thumbs/shibu.jpg",
+          "bytes": 10810
+        },
+        {
+          "url": "/models/thumbs/shino.jpg",
+          "bytes": 10588
+        },
+        {
+          "url": "/models/thumbs/cat-eye.jpg",
+          "bytes": 11289
+        },
+        {
+          "url": "/models/thumbs/lady-koi.jpg",
+          "bytes": 13545
+        },
+        {
+          "url": "/models/thumbs/cool-heart.jpg",
+          "bytes": 11586
+        }
+      ]
+    }
+  ],
+  "totalBytes": 62591803
+}

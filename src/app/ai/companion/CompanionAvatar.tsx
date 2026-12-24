@@ -57,6 +57,8 @@ export default function CompanionAvatar({
   reactionSignal = 0,
   activitySignal = 0,
   sleeping = false,
+  speaking = false,
+  emotionExpression = null,
 }: {
   config: CompanionConfig;
   state: CompanionState;
@@ -65,6 +67,9 @@ export default function CompanionAvatar({
   reactionSignal?: number;
   activitySignal?: number;
   sleeping?: boolean;
+  speaking?: boolean;
+  /** Animated emotion from a chat reply or action. Null keeps the manual expression picker. */
+  emotionExpression?: VrmExpression | null;
 }) {
   const [models, setModels] = useState<VrmMeta[]>([]);
   const [activeId, setActiveId] = useState<string>(BUILTINS[0].id);
@@ -184,11 +189,11 @@ export default function CompanionAvatar({
   );
 
   return (
-    <div>
+    <div data-speaking={speaking ? "true" : "false"} data-expression={emotionExpression ?? expression}>
       <div className={`relative ${compact ? "aspect-[4/5]" : "aspect-[4/5] sm:aspect-[5/6]"}`}>
         <VrmStage
           url={url}
-          expression={expression}
+          expression={emotionExpression && emotionExpression !== "neutral" ? emotionExpression : expression}
           blush={blush}
           name={config.name}
           appearance={appearance}
@@ -204,6 +209,7 @@ export default function CompanionAvatar({
           reactionSignal={reactionSignal}
           activitySignal={activitySignal}
           sleeping={sleeping}
+          speaking={speaking}
           onError={handleVrmError}
           onMotionState={handleMotion}
           onTimeOfDay={setTimeOfDay}

@@ -538,7 +538,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
               {error}
             </p>
             <div className="mt-4 flex gap-2">
-              <Link href="/games" className="btn">
+              <Link href="/worlds" className="btn">
                 <ArrowLeft size={14} /> All games
               </Link>
               <button className="btn btn-primary" onClick={() => window.location.reload()}>
@@ -553,14 +553,14 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
         <div className="absolute inset-0 z-30 overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,rgba(5,6,12,0.55),rgba(5,6,12,0.93))] backdrop-blur-[2px]">
           <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center px-5 py-10 sm:px-8">
             <div className="flex items-center justify-between">
-              <Link href="/games" className="btn btn-sm pointer-events-auto">
+              <Link href="/worlds" className="btn btn-sm pointer-events-auto">
                 <ArrowLeft size={13} /> All games
               </Link>
               <span className="chip">Miraveil Original</span>
             </div>
 
             <div className="mt-10 max-w-3xl">
-              <p className="eyebrow">Kisetsu Ward · Chapter One</p>
+              <p className="eyebrow">Miraveil Worlds · Kisetsu Ward · Chapter One</p>
               <h1 className="display mt-3 text-[clamp(3.8rem,12vw,8.5rem)] leading-[0.82]">
                 NIGHT
                 <span className="serif text-gradient">FALL</span>
@@ -639,7 +639,7 @@ export default function NightfallGame({ signedIn }: { signedIn: boolean }) {
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3 sm:p-4">
             <div className="pointer-events-auto flex items-center gap-2">
-              <Link href="/games" className="icon-btn h-9 w-9 bg-black/45" aria-label="Back to games">
+              <Link href="/worlds" className="icon-btn h-9 w-9 bg-black/45" aria-label="Back to Miraveil Worlds">
                 <ArrowLeft size={16} />
               </Link>
               <div className="glass rounded-xl px-3 py-2">

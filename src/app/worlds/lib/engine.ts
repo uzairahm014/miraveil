@@ -7,6 +7,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { CityHandle, Poi } from "./city-types";
+import type { FurniturePlacement } from "./furniture";
 import type { DistrictDef } from "./defs";
 import { buildNeonEnvironment } from "./textures";
 import { DistrictAmbience } from "./audio";
@@ -200,7 +201,7 @@ export class WorldEngine {
     this.env = buildNeonEnvironment(this.renderer);
     this.scene.environment = this.env;
 
-    this.city = def.buildCity(this.scene, { shadows: this.settings.quality !== "low" });
+    this.city = def.buildCity(this.scene, { shadows: this.settings.quality !== "low", furniture: save.furniture ?? [] });
     this.city.shards.forEach((s) => this.city.setShardCollected(s.id, this.collected.has(s.id)));
 
     this.avatarRoot.position.copy(this.pos);
@@ -374,6 +375,11 @@ export class WorldEngine {
     } catch {
       return null;
     }
+  }
+
+  /** Rooftop Loft only: swap the rendered furniture after the save changes. */
+  setFurniture(items: FurniturePlacement[]) {
+    this.city.setFurniture?.(items);
   }
 
   async setCharacter(id: string) {

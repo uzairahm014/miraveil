@@ -31,7 +31,7 @@ const PILLARS = [
   { icon: Users, title: "Belong", text: "Profiles, posts, edits, direct messages, voice and video calls, points and creator rewards." },
   { icon: Sparkles, title: "Companion", text: "A 3D anime companion with a room, moods, reactions and a routine that follows your local time." },
   { icon: BookOpen, title: "Read your way", text: "A reader for manga you own, with vertical and page modes, right-to-left reading and saved progress." },
-  { icon: Gamepad2, title: "Play", text: "Nightfall, an original browser game slice set in the same night-side world." },
+  { icon: Gamepad2, title: "Play", text: "Miraveil Worlds: Neon Downtown, Sakura District, Rooftop Loft and the Kisetsu Ward open-world district." },
 ];
 
 export default function AboutPage() {
@@ -71,7 +71,7 @@ export default function AboutPage() {
           Miraveil does not host unlicensed episodes or chapters. Community work belongs to the person who made it.
         </p>
         <p className="mt-3 text-[0.84rem] leading-relaxed text-[#a6a6b8]">
-          The brand, the interface, the companion room and Nightfall are original work. Builds are unsigned unless
+          The brand, the interface, the companion room and Kisetsu Ward are original work. Builds are unsigned unless
           the download page says otherwise.
         </p>
       </section>

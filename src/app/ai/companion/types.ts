@@ -33,6 +33,8 @@ export type CompanionConfig = {
   createdAt?: string;
 };
 
+export type CompanionMemory = { id: string; text: string; createdAt: string };
+
 export type CompanionState = {
   energy: number;
   mood: number;
@@ -42,6 +44,7 @@ export type CompanionState = {
   lastInteraction: string | null;
   needsAt: string;
   log: { at: string; text: string }[];
+  memories: CompanionMemory[];
 };
 
 export type Routine = {
@@ -171,4 +174,5 @@ export const DEFAULT_STATE: CompanionState = {
   lastInteraction: null,
   needsAt: new Date().toISOString(),
   log: [],
+  memories: [],
 };

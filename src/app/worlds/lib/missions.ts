@@ -28,6 +28,14 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "s-fortune", label: "Draw 2 omikuji fortunes", event: "fortune", target: 2 },
     { id: "s-photo", label: "Take 1 photo", event: "photo", target: 1 },
   ],
+  "rooftop-loft": [
+    { id: "r-stars", label: "Recover 2 rooftop stars", event: "shard", target: 2 },
+    { id: "r-visit", label: "Visit 3 different spots", event: "visit", target: 3 },
+    { id: "r-order", label: "Order a drink at the Loft Kitchen or Poolside Bar", event: "order", target: 1 },
+    { id: "r-hangout", label: "Hang out at the Loft Lounge", event: "hangout", target: 1 },
+    { id: "r-decor", label: "Place a piece of furniture in the loft", event: "decor", target: 1 },
+    { id: "r-photo", label: "Take 1 photo of the skyline", event: "photo", target: 1 },
+  ],
 };
 
 /** Local calendar date as YYYY-MM-DD. */

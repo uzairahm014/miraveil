@@ -312,7 +312,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <span><Clapperboard size={12} /> Editor</span>
               <span><Sparkles size={12} /> AI studio</span>
               <span><Star size={12} /> Worlds</span>
-              <span><Gamepad2 size={12} /> Nightfall</span>
+              <span><Gamepad2 size={12} /> Kisetsu Ward</span>
             </div>
             <div className="auth-visual-crew" data-testid="auth-crew">
               <div className="auth-crew-faces">
@@ -322,7 +322,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 ))}
               </div>
               <span>
-                <b>5 anime avatars</b> · your look in Miraveil Worlds and Nightfall
+                <b>5 anime avatars</b> · your look in Miraveil Worlds and Kisetsu Ward
               </span>
             </div>
           </div>

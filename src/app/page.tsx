@@ -105,16 +105,16 @@ function DatabaseUnavailableHome() {
             The frontend is running, but its PostgreSQL database is unavailable. Connect `DATABASE_URL` to load the live catalogue, accounts, saves and community data. Nothing here is filled with sample member counts.
           </p>
           <div className="mt-7 flex flex-wrap gap-2.5">
-            <Link href="/login?next=%2Fgames%2Fnightfall" className="btn btn-primary btn-lg">
-              <Gamepad2 size={16} /> Sign in to open Nightfall
+            <Link href="/login?next=%2Fworlds%2Fkisetsu-ward" className="btn btn-primary btn-lg">
+              <Gamepad2 size={16} /> Sign in to open Miraveil Worlds
             </Link>
             <Link href="/about" className="btn btn-lg">About Miraveil <ArrowRight size={14} /></Link>
           </div>
           <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-2">
             <div className="panel p-4">
               <p className="eyebrow">Game already in the site</p>
-              <p className="mt-2 text-sm font-medium">Nightfall · Kisetsu Ward</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The existing Three.js game is at `/games/nightfall` and is kept intact. The game route requires an account.</p>
+              <p className="mt-2 text-sm font-medium">Miraveil Worlds · Kisetsu Ward</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The former Nightfall game is now the open-world district Kisetsu Ward at `/worlds/kisetsu-ward`, inside Miraveil Worlds. It requires an account.</p>
             </div>
             <div className="panel p-4">
               <p className="eyebrow">Aetherveil · visual direction</p>
@@ -374,7 +374,7 @@ async function HomePageWithDatabase() {
           { icon: BookOpen, title: "Manga", body: "Read, track progress and publish your own.", href: "/manga", glow: "rgba(34,211,238,0.6)" },
           { icon: Scissors, title: "Editor", body: "Multi-track editing with real video export.", href: "/editor", glow: "rgba(232,121,249,0.6)" },
           { icon: Waves, title: "Wallpapers", body: "Static and live walls. Use your own themes.", href: "/wallpapers", glow: "rgba(79,124,255,0.7)" },
-          { icon: Gamepad2, title: "Nightfall", body: "The playable neon city slice.", href: "/games/nightfall", glow: "rgba(251,191,36,0.55)" },
+          { icon: Gamepad2, title: "Kisetsu Ward", body: "Open-world district inside Miraveil Worlds.", href: "/worlds/kisetsu-ward", glow: "rgba(251,191,36,0.55)" },
           { icon: Heart, title: "Companion", body: "Your 3D buddy, her wardrobe and room.", href: "/ai/companion", glow: "rgba(244,114,182,0.6)" },
           { icon: Music2, title: "Music", body: "Original night-signal tracks that keep playing.", href: "/music", glow: "rgba(52,211,153,0.55)" },
           { icon: Users, title: "Community", body: "Post, follow, comment and message.", href: "/community", glow: "rgba(167,139,250,0.65)" },
@@ -566,22 +566,22 @@ async function HomePageWithDatabase() {
         </div>
         <div className="relative grid gap-6 p-6 sm:p-9 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
-            <p className="eyebrow flex items-center gap-2"><Gamepad2 size={12} /> Original game</p>
+            <p className="eyebrow flex items-center gap-2"><Gamepad2 size={12} /> Miraveil Worlds · Open ward</p>
             <h2 className="display mt-3 text-[clamp(2.2rem,6vw,4.8rem)] leading-[0.9]">
-              Nightfall
+              Kisetsu Ward
               <span className="serif block text-[0.35em] text-[color:var(--t-accent-2)]">a city that keeps its own hours.</span>
             </h2>
             <p className="mt-4 max-w-xl text-[0.84rem] leading-relaxed text-[#b9b9c9]">
-              Third-person exploration in an original neon district. Talk to NPCs with daily routines, take the main
-              quest, buy dinner, keep a cat. Runs in the browser, saves to your account. A vertical slice, built with
-              Three.js and a real Blender asset pipeline.
+              The former Nightfall game now lives inside Miraveil Worlds as the open-world district Kisetsu Ward. Third-person
+              exploration, NPCs with daily routines, a main quest, dinner, a cat and your Worlds avatar. Runs in the browser and
+              saves to your account. A playable vertical slice, built with Three.js — not a finished AAA game.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              <Link href="/games/nightfall" className="btn btn-primary">
-                <Play size={14} /> Play Nightfall
+              <Link href="/worlds/kisetsu-ward" className="btn btn-primary">
+                <Play size={14} /> Play Kisetsu Ward
               </Link>
-              <Link href="/games" className="btn">
-                About the game <ArrowUpRight size={13} />
+              <Link href="/worlds" className="btn">
+                All of Miraveil Worlds <ArrowUpRight size={13} />
               </Link>
             </div>
           </div>
@@ -709,7 +709,7 @@ async function HomePageWithDatabase() {
         </div>
         <p className="mt-3 max-w-4xl text-[0.62rem] leading-relaxed text-[#4f5064]">
           Miraveil does not host or stream copyrighted anime. Episode buttons open licensed providers. The wallpaper index links to
-          third-party creators and stores only original or user-uploaded files. All original art, music, clips and the Nightfall
+          third-party creators and stores only original or user-uploaded files. All original art, music, clips and the Kisetsu Ward
           game were created for this project.
         </p>
       </footer>

@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { get, run } from "./db";
+import { get, run, uid } from "./db";
 import { DEFAULT_LAYOUT, DEFAULT_OWNED, ROOM_ITEMS, type RoomPlacement } from "./companionCatalog";
 
 /* ------------------------------------------------------------------ */
@@ -51,6 +51,9 @@ export type CompanionConfig = {
 
 export type NeedLog = { at: string; text: string };
 
+/** One fact the user asked the companion to keep. Stored with the companion state. */
+export type CompanionMemory = { id: string; text: string; createdAt: string };
+
 export type CompanionState = {
   energy: number;
   mood: number;
@@ -60,7 +63,60 @@ export type CompanionState = {
   lastInteraction: string | null;
   needsAt: string;
   log: NeedLog[];
+  memories: CompanionMemory[];
 };
+
+export const MEMORY_LIMIT = 24;
+export const MEMORY_TEXT_MAX = 140;
+
+/** Keep only well formed memory entries: unique text, 1-140 chars, newest last, max 24. */
+export function sanitizeMemories(raw: unknown): CompanionMemory[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CompanionMemory[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    const text = typeof entry.text === "string" ? entry.text.replace(/\s+/g, " ").trim().slice(0, MEMORY_TEXT_MAX) : "";
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const createdAt = typeof entry.createdAt === "string" && !Number.isNaN(Date.parse(entry.createdAt)) ? entry.createdAt : new Date().toISOString();
+    const id = typeof entry.id === "string" && /^[a-z0-9_-]{4,40}$/i.test(entry.id) ? entry.id : uid("mem_");
+    out.push({ id, text, createdAt });
+  }
+  return out.slice(-MEMORY_LIMIT);
+}
+
+/** Add a memory unless the same text already exists. Drops the oldest when full. */
+export function addMemory(state: CompanionState, text: string, now = new Date()): { state: CompanionState; memory: CompanionMemory | null; duplicate: boolean } {
+  const clean = text.replace(/\s+/g, " ").trim().replace(/^["'“‘]+|["'”’]+$/g, "").slice(0, MEMORY_TEXT_MAX);
+  if (!clean) return { state, memory: null, duplicate: false };
+  const existing = sanitizeMemories(state.memories);
+  const found = existing.find((entry) => entry.text.toLowerCase() === clean.toLowerCase());
+  if (found) return { state: { ...state, memories: existing }, memory: found, duplicate: true };
+  const memory: CompanionMemory = { id: uid("mem_"), text: clean, createdAt: now.toISOString() };
+  const memories = [...existing, memory].slice(-MEMORY_LIMIT);
+  return { state: { ...state, memories }, memory, duplicate: false };
+}
+
+/** Read an explicit "remember that ..." fact from a chat message. */
+export function extractRememberedFact(text: string): string | null {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const direct = /^(?:please\s+)?remember(?:\s+(?:that|this))?\s*[:,]?\s+(.+)$/i.exec(clean);
+  if (direct) {
+    const fact = direct[1].trim().replace(/^["'“‘]+|["'”’]+$/g, "").slice(0, MEMORY_TEXT_MAX);
+    return fact.length >= 2 ? fact : null;
+  }
+  const inline = /\bremember\s+that\s+(.+)$/i.exec(clean);
+  if (inline) {
+    const fact = inline[1].trim().replace(/^["'“‘]+|["'”’]+$/g, "").slice(0, MEMORY_TEXT_MAX);
+    return fact.length >= 2 ? fact : null;
+  }
+  return null;
+}
 
 export type Routine = { activity: string; detail: string; icon: "sleep" | "eat" | "study" | "explore" | "work" | "relax" | "wake" };
 
@@ -130,6 +186,7 @@ export function defaultState(now = new Date()): CompanionState {
     lastInteraction: null,
     needsAt: now.toISOString(),
     log: [],
+    memories: [],
   };
 }
 
@@ -157,6 +214,7 @@ export async function getCompanion(
     state = defaultState();
   }
   if (!Array.isArray(state.log)) state.log = [];
+  state.memories = sanitizeMemories(state.memories);
   return { config, state };
 }
 
@@ -323,11 +381,16 @@ export function scriptedReply(config: CompanionConfig, state: CompanionState, no
 }
 
 export function companionSystemPrompt(config: CompanionConfig, state: CompanionState, routine: Routine): string {
+  const memories = sanitizeMemories(state.memories);
+  const memoryLine = memories.length
+    ? `Things the user asked you to remember (use them naturally when relevant, never deny them): ${memories.map((entry) => `"${entry.text}"`).join("; ")}.`
+    : "No saved memories yet. If the user starts a message with 'remember that ...', treat it as a fact to keep.";
   return [
     `You are ${config.name}, an original anime-inspired companion inside Miraveil, a night-side entertainment platform.`,
     `Personality: ${config.personality}. Relationship with the user: ${config.relationship}. Interests: ${config.interests.join(", ") || "none listed"}.`,
     `Right now your routine is "${routine.activity}": ${routine.detail}`,
     `Needs: energy ${state.energy}/100, mood ${state.mood}/100, hunger ${state.hunger}/100, affection ${state.affection}/100.`,
+    memoryLine,
     "Stay in character. Keep replies warm, specific and under 120 words.",
     "You are a fictional character. Never claim to have a body, leave the room, access devices, or run background tasks. Never invent real-world actions you did not do.",
     "Do not produce sexual content. Do not ask for personal data.",

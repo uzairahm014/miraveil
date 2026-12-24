@@ -1,5 +1,6 @@
 import { getSessionUser } from "@/lib/auth";
 import { get, run } from "@/lib/db";
+import { normalizeFurniture } from "@/app/worlds/lib/furniture";
 import { badgesFor, hasClaim } from "@/lib/worlds-claims";
 import { isWorldId, WORLD_BOUNDS, type WorldId } from "@/lib/worlds-meta";
 
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Spawn Z used when a save has no valid position yet. */
-const SPAWN_Z: Record<WorldId, number> = { "neon-downtown": 10, "sakura-district": 38 };
+const SPAWN_Z: Record<WorldId, number> = { "neon-downtown": 10, "sakura-district": 38, "rooftop-loft": 16 };
 
 /** Upper limits for numbers a browser reports; the score caps them again. */
 const LIMITS = {
@@ -34,7 +35,7 @@ function cleanDaily(raw: unknown): { date: string; progress: Record<string, numb
   const progRaw = (input.progress ?? {}) as Record<string, unknown>;
   if (progRaw && typeof progRaw === "object") {
     for (const key of Object.keys(progRaw).slice(0, 16)) {
-      if (!/^[ns]-[a-z]{2,12}$/.test(key)) continue;
+      if (!/^[nsr]-[a-z]{2,12}$/.test(key)) continue;
       progress[key] = intIn(progRaw[key], 0, 999, 0);
     }
   }
@@ -76,6 +77,8 @@ function cleanSave(raw: unknown, world: WorldId) {
     daily: cleanDaily(input.daily),
     playtimeSec: intIn(input.playtimeSec, 0, LIMITS.playtimeSec, 0),
     photoCount: intIn(input.photoCount, 0, 100000, 0),
+    furniture: normalizeFurniture(input.furniture),
+    hangouts: intIn(input.hangouts, 0, 99999, 0),
     settings: {
       quality,
       soundOn: s.soundOn !== false,

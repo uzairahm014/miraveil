@@ -10,8 +10,6 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/anime", priority: 0.9, changeFrequency: "weekly" },
   { path: "/manga", priority: 0.9, changeFrequency: "weekly" },
   { path: "/wallpapers", priority: 0.8, changeFrequency: "weekly" },
-  { path: "/games", priority: 0.8, changeFrequency: "weekly" },
-  { path: "/games/nightfall", priority: 0.7, changeFrequency: "monthly" },
   { path: "/community", priority: 0.7, changeFrequency: "daily" },
   { path: "/about", priority: 0.5, changeFrequency: "monthly" },
   { path: "/terms", priority: 0.3, changeFrequency: "monthly" },

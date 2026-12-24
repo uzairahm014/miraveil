@@ -76,7 +76,10 @@ type Source = {
 
 const POLL_MS = 1000;
 
-function iceServers(): RTCIceServer[] {
+let iceCache: RTCIceServer[] | null = null;
+let icePromise: Promise<RTCIceServer[]> | null = null;
+
+function fallbackIceServers(): RTCIceServer[] {
   const servers: RTCIceServer[] = [
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   ];
@@ -89,6 +92,37 @@ function iceServers(): RTCIceServer[] {
     });
   }
   return servers;
+}
+
+function iceServers(): RTCIceServer[] {
+  return iceCache ?? fallbackIceServers();
+}
+
+/**
+ * Ask the server for ICE servers. When MIRAVEIL_TURN_* env vars are set on the
+ * server, the voice call uses the TURN relay for strict networks; otherwise it
+ * stays on public STUN.
+ */
+function loadIceServers(): Promise<RTCIceServer[]> {
+  if (iceCache) return Promise.resolve(iceCache);
+  if (!icePromise) {
+    icePromise = (async () => {
+      try {
+        const res = await fetch("/api/party/ice", { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+          if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+            iceCache = data.iceServers;
+            return iceCache;
+          }
+        }
+      } catch {
+        /* keep STUN fallback */
+      }
+      return fallbackIceServers();
+    })();
+  }
+  return icePromise;
 }
 
 function initials(name: string): string {
@@ -295,6 +329,7 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
   );
 
   useEffect(() => {
+    void loadIceServers();
     let dead = false;
     let timer: number | null = null;
     async function poll() {
@@ -361,6 +396,9 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
     let stream: MediaStream | null = null;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser cannot use the microphone.");
+      // Load the ICE list (STUN plus any server TURN relay) before peers exist,
+      // so the first peer connection never skips a configured relay.
+      await loadIceServers();
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
         video: false,

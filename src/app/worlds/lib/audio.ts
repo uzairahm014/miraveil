@@ -5,8 +5,10 @@
  * - "rain":  Neon Downtown — rain, a low city hum and a slow synth pad.
  * - "sakura": Sakura District — dusk breeze, a soft pentatonic pluck melody
  *   with echo, a warm pad and quiet wind chimes.
+ * - "loft":  Rooftop Loft — low city hum, a slow lo-fi chord pad and soft
+ *   electric-piano notes with a long echo.
  */
-export type AmbienceTheme = "rain" | "sakura";
+export type AmbienceTheme = "rain" | "sakura" | "loft";
 
 export class DistrictAmbience {
   private theme: AmbienceTheme;
@@ -50,6 +52,7 @@ export class DistrictAmbience {
       this.master = master;
 
       if (this.theme === "sakura") this.buildSakura(ctx, master);
+      else if (this.theme === "loft") this.buildLoft(ctx, master);
       else this.buildRain(ctx, master);
 
       master.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.55, ctx.currentTime, 0.8);
@@ -245,6 +248,120 @@ export class DistrictAmbience {
       osc.stop(now + 2.7);
     };
     this.timers.push(setInterval(playChime, 5200));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Rooftop Loft: city hum, lo-fi chord pad, soft keys with echo        */
+  /* ------------------------------------------------------------------ */
+
+  private buildLoft(ctx: AudioContext, master: GainNode) {
+    // 1. city hum far below: low-passed noise
+    const hum = ctx.createBufferSource();
+    hum.buffer = this.makeNoise(ctx, 3);
+    hum.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 240;
+    const humGain = ctx.createGain();
+    humGain.gain.value = 0.16;
+    hum.connect(lp).connect(humGain).connect(master);
+    hum.start();
+    this.sources.push(hum);
+
+    // 2. slow chord pad: Fmaj7 -> Am7 -> Dm9 -> Bbmaj7, crossfaded every 4 s
+    const chords = [
+      [174.61, 220.0, 261.63, 329.63],
+      [220.0, 261.63, 329.63, 392.0],
+      [146.83, 174.61, 220.0, 261.63],
+      [116.54, 146.83, 174.61, 220.0],
+    ];
+    const padGains = chords.map(() => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 520;
+      g.connect(filter).connect(master);
+      return g;
+    });
+    chords.forEach((chord, index) => {
+      for (const freq of chord) {
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        osc.detune.value = (Math.random() - 0.5) * 7;
+        const g = ctx.createGain();
+        g.gain.value = 0.32;
+        osc.connect(g).connect(padGains[index]);
+        osc.start();
+        this.sources.push(osc);
+      }
+    });
+    let chordIndex = 0;
+    const setChord = (index: number) => {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      padGains.forEach((g, i) => g.gain.setTargetAtTime(i === index ? 0.035 : 0, now, 1.1));
+    };
+    setChord(0);
+    this.timers.push(
+      setInterval(() => {
+        chordIndex = (chordIndex + 1) % chords.length;
+        setChord(chordIndex);
+      }, 4200),
+    );
+
+    // 3. soft electric-piano notes with a long echo
+    const delay = ctx.createDelay(1.6);
+    delay.delayTime.value = 0.48;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.3;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.32;
+    const noteBus = ctx.createGain();
+    noteBus.gain.value = 0.07;
+    noteBus.connect(master);
+    noteBus.connect(delay);
+    delay.connect(feedback).connect(delay);
+    delay.connect(wet).connect(master);
+    const scale = [349.23, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+    const playNote = () => {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const root = scale[Math.floor(Math.random() * 4)];
+      for (const [mult, gainValue] of [[1, 1], [2, 0.18], [3, 0.06]] as [number, number][]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = root * mult;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(gainValue, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+        osc.connect(g).connect(noteBus);
+        osc.start(now);
+        osc.stop(now + 2.7);
+      }
+    };
+    playNote();
+    this.timers.push(setInterval(playNote, 1900));
+
+    // 4. a rare high chime
+    this.timers.push(
+      setInterval(() => {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = Math.random() > 0.5 ? 1046.5 : 1318.5;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.03, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+        osc.connect(g).connect(master);
+        osc.start(now);
+        osc.stop(now + 3.3);
+      }, 7300),
+    );
   }
 
   setVolume(value: number) {

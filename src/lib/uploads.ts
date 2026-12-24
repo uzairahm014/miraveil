@@ -61,6 +61,7 @@ const VIDEO_MIME: Record<string, string> = {
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
+  "video/x-matroska": "mkv",
 };
 
 const SUBTITLE_MIME: Record<string, string> = {
@@ -86,6 +87,7 @@ const EXTENSION_MIME: Record<string, string> = {
   wav: "audio/wav",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  mkv: "video/x-matroska",
   vtt: "text/vtt",
   zip: "application/zip",
   cbz: "application/zip",
@@ -132,7 +134,8 @@ function sniff(buffer: Buffer, ext: string): boolean {
   if (ext === "webp") return buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP";
   if (ext === "gif") return buffer.subarray(0, 4).toString() === "GIF8";
   if (ext === "mp4" || ext === "mov" || ext === "m4a") return buffer.subarray(4, 8).toString() === "ftyp";
-  if (ext === "webm") return buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  // WebM and Matroska both start with the EBML header magic.
+  if (ext === "webm" || ext === "mkv") return buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
   if (ext === "ogg") return buffer.subarray(0, 4).toString() === "OggS";
   if (ext === "mp3") return buffer.subarray(0, 3).toString() === "ID3" || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
   if (ext === "wav") return buffer.subarray(0, 4).toString() === "RIFF";

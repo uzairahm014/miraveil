@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { FurniturePlacement } from "./furniture";
 
 /** Every kind of place a district can have. Panels pick their content by kind. */
 export type PoiKind =
@@ -12,7 +13,11 @@ export type PoiKind =
   | "tea"
   | "fortune"
   | "rickshaw"
-  | "bridge";
+  | "bridge"
+  | "loft"
+  | "decor"
+  | "kitchen"
+  | "chill";
 
 export type Poi = {
   id: string;
@@ -36,10 +41,12 @@ export type CityHandle = {
   shards: Shard[];
   shardMeshes: THREE.Mesh[];
   setShardCollected(id: number, collected: boolean): void;
-  /** Rain drops for Neon Downtown, falling petals for Sakura District. 0 turns the effect off. */
+  /** Rain drops for Neon Downtown, falling petals for Sakura District, drifting fireflies for the loft. 0 turns the effect off. */
   setWeatherCount(count: number): void;
+  /** Only the Rooftop Loft uses this: rebuild the placed furniture from saved pieces. */
+  setFurniture?(items: FurniturePlacement[]): void;
   update(t: number, dt: number, cameraPos: THREE.Vector3): void;
   dispose(): void;
 };
 
-export type CityBuildOpts = { shadows: boolean };
+export type CityBuildOpts = { shadows: boolean; furniture?: FurniturePlacement[] };

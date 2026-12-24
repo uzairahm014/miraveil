@@ -21,7 +21,6 @@ export default function robots(): MetadataRoute.Robots {
         "/notifications",
         "/clips",
         "/music",
-        "/games",
         "/u/",
         "/invite",
         "/community/feedback",

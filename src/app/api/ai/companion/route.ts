@@ -14,11 +14,15 @@ import { roomItem } from "@/lib/companionCatalog";
 import { transaction } from "@/lib/db";
 import {
   ACTIONS,
+  MEMORY_TEXT_MAX,
+  addMemory,
   applyAction,
   companionSystemPrompt,
   deleteCompanion,
+  extractRememberedFact,
   getCompanion,
   routineFor,
+  sanitizeMemories,
   saveCompanion,
   saveCompanionWith,
   scriptedReply,
@@ -26,6 +30,7 @@ import {
   validateConfig,
   type CompanionAction,
   type CompanionConfig,
+  type CompanionMemory,
   type CompanionState,
 } from "@/lib/companion";
 
@@ -94,6 +99,7 @@ export async function POST(request: Request) {
         lastInteraction: null,
         needsAt: now.toISOString(),
         log: [],
+        memories: [],
       };
       await saveCompanion(user.id, config, state);
       return Response.json({
@@ -173,12 +179,45 @@ export async function POST(request: Request) {
       const result = applyAction(state, which as CompanionAction);
       state = result.state;
       message = result.message;
+    } else if (action === "memory") {
+      const op = String(body.op ?? "add");
+      if (op === "add") {
+        const raw = typeof body.text === "string" ? body.text : "";
+        const clean = raw.replace(/\s+/g, " ").trim();
+        if (!clean) throw new AiError("Write something to remember.", 400);
+        if (clean.length > MEMORY_TEXT_MAX) throw new AiError(`Keep a memory to ${MEMORY_TEXT_MAX} characters or fewer.`, 400);
+        const saved = addMemory(state, clean, now);
+        if (!saved.memory) throw new AiError("Write something to remember.", 400);
+        state = saved.state;
+        message = saved.duplicate ? `Already in memory: ${saved.memory.text}` : `Saved to memory: ${saved.memory.text}`;
+      } else if (op === "remove") {
+        const id = String(body.id ?? "");
+        const before = sanitizeMemories(state.memories);
+        const next = before.filter((entry) => entry.id !== id);
+        if (next.length === before.length) throw new AiError("Memory not found.", 404);
+        state = { ...state, memories: next };
+        message = "Memory removed.";
+      } else if (op === "clear") {
+        state = { ...state, memories: [] };
+        message = "Memories cleared.";
+      } else {
+        throw new AiError("Unknown memory action.", 400);
+      }
     } else if (action === "talk") {
       const text = typeof body.message === "string" ? body.message.trim().slice(0, 1000) : "";
       if (!text) throw new AiError("Write something first.", 400);
       const limited = rateLimit(`companion:${user.id}`, 20, 5 * 60_000);
       if (!limited.ok) throw new AiError(`She needs a moment. Try again in ${limited.retryAfter}s.`, 429);
       const routine = routineFor(now);
+      // "Remember that ..." messages save a real memory before the model or
+      // scripted persona answers, so the reply can acknowledge it at once.
+      const rememberedFact = extractRememberedFact(text);
+      let remembered: CompanionMemory | null = null;
+      if (rememberedFact) {
+        const saved = addMemory(state, rememberedFact, now);
+        state = saved.state;
+        remembered = saved.memory;
+      }
       const connection = await resolveActiveConnection(user.id);
       await saveMessage(user.id, "companion", "user", text);
       let reply = "";
@@ -209,6 +248,18 @@ export async function POST(request: Request) {
         reply = scriptedReply(config, state, now);
         source = "scripted";
         if (!connection) notice = "Scripted persona line. Connect a model for free-form chat.";
+        const memories = sanitizeMemories(state.memories);
+        if (remembered) {
+          reply = `${reply} I will remember that: ${remembered.text}`;
+        } else if (memories.length > 0 && (text.length % 2 === 0 || /remember|memory/i.test(text))) {
+          // Scripted replies stay honest: this line is generated from the saved
+          // memory list on the server, not by an AI model.
+          reply = `${reply} I still remember: ${memories[memories.length - 1].text}`;
+        }
+      }
+      if (remembered) {
+        const savedLine = `Saved to memory: ${remembered.text}`;
+        notice = notice ? `${notice} ${savedLine}` : savedLine;
       }
       await saveMessage(user.id, "companion", "assistant", reply);
       state = {
@@ -216,12 +267,16 @@ export async function POST(request: Request) {
         affection: Math.min(100, state.affection + 1),
         mood: Math.min(100, state.mood + 1),
         lastInteraction: now.toISOString(),
-        log: [...state.log, { at: now.toISOString(), text: `Talked with you. Reply source: ${source}.` }].slice(-20),
+        log: [
+          ...state.log,
+          { at: now.toISOString(), text: `Talked with you. Reply source: ${source}.` },
+          ...(remembered ? [{ at: now.toISOString(), text: `Saved to memory: ${remembered.text}` }] : []),
+        ].slice(-20),
       };
       await saveCompanion(user.id, config, state);
       return Response.json({
         companion: { config, state, routine, awaySummary: synced.awaySummary },
-        reply: { text: reply, source, notice },
+        reply: { text: reply, source, notice, memory: remembered?.text ?? null },
         hasModel: Boolean(connection),
       });
     } else if (action === "reset") {

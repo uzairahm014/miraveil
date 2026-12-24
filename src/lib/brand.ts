@@ -29,6 +29,7 @@ export const NAV_GROUPS = [
       { href: "/wallpapers", label: "Wallpapers", icon: "Image" },
       { href: "/wallpapers/live", label: "Live Wallpapers", icon: "Waves" },
       { href: "/worlds", label: "Miraveil Worlds", icon: "Globe2" },
+      { href: "/apps", label: "All Apps", icon: "Sparkles" },
     ],
   },
   {
@@ -63,7 +64,7 @@ export const NAV_GROUPS = [
     label: "Play",
     items: [
       { href: "/music", label: "Music", icon: "Music" },
-      { href: "/games", label: "Games", icon: "Gamepad2" },
+      { href: "/worlds/kisetsu-ward", label: "Kisetsu Ward", icon: "Gamepad2" },
     ],
   },
   {

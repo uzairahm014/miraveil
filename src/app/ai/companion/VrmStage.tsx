@@ -818,6 +818,7 @@ export default function VrmStage({
   reactionSignal,
   activitySignal,
   sleeping = false,
+  speaking = false,
   onError,
   onMotionState,
   onTimeOfDay,
@@ -839,6 +840,8 @@ export default function VrmStage({
   reactionSignal?: number;
   activitySignal?: number;
   sleeping?: boolean;
+  /** True while browser speech is playing: drives mouth lip-sync and a small head nod. */
+  speaking?: boolean;
   onError?: (message: string) => void;
   onMotionState?: (state: VrmMotion) => void;
   onTimeOfDay?: (time: TimeOfDay) => void;
@@ -860,6 +863,8 @@ export default function VrmStage({
   const activityRef = useRef(activitySignal ?? 0);
   const sleepingRef = useRef(sleeping);
   sleepingRef.current = sleeping;
+  const speakingRef = useRef(speaking);
+  speakingRef.current = speaking;
   const timeCallbackRef = useRef(onTimeOfDay);
   const shopFurnitureRef = useRef<THREE.Group | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -2018,6 +2023,9 @@ export default function VrmStage({
 
     const clock = new THREE.Clock();
     const expressionWeights = new Map<string, number>();
+    // Lip-sync vowel weights (aa / ih / ou / ee / oh). Eased separately from
+    // the held emotion expression so the mouth closes cleanly when speech ends.
+    const mouthWeights = new Map<string, number>();
     const headWorld = new THREE.Vector3();
     const headQuaternion = new THREE.Quaternion();
     const bodyWorld = new THREE.Vector3();
@@ -2565,6 +2573,12 @@ export default function VrmStage({
           headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + 0.12, 0.055);
           headNode.rotation.z = THREE.MathUtils.lerp(headNode.rotation.z, headBase.z - 0.045, 0.055);
         }
+        // While the companion is speaking, add a small natural head nod. This
+        // is the fallback motion on VRMs that have no mouth blendshapes.
+        if (speakingRef.current && headNode && headBase) {
+          const nod = Math.sin(now * 0.045) * 0.026 + Math.sin(now * 0.019) * 0.012;
+          headNode.rotation.x = THREE.MathUtils.lerp(headNode.rotation.x, headBase.x + nod, 0.16);
+        }
 
 
         if (sleepBlanket) sleepBlanket.visible = sleeping;
@@ -2651,6 +2665,33 @@ export default function VrmStage({
             const next = Math.abs(target - current) < 0.004 ? target : THREE.MathUtils.lerp(current, target, ease);
             expressionWeights.set(preset, next);
             setExpression(preset, next);
+          }
+          // Lip-sync: a syllable-like open/close carrier at about 7 Hz selects
+          // one of five vowel shapes. Weights ease to zero as soon as speech ends.
+          const speakingNow = Boolean(speakingRef.current);
+          const mouthNames = ["aa", "ih", "ou", "ee", "oh"] as const;
+          const shapes: Record<string, number[]> = {
+            aa: [1, 0.22, 0.08, 0.45, 0.12],
+            ih: [0.12, 1, 0.18, 0.32, 0.18],
+            ou: [0.08, 0.14, 1, 0.08, 0.55],
+            ee: [0.28, 0.58, 0.08, 1, 0.08],
+            oh: [0.45, 0.08, 0.68, 0.08, 1],
+          };
+          const carrier = 0.5 + 0.5 * Math.sin(now * 0.045 + Math.sin(now * 0.013) * 1.35);
+          const open = speakingNow ? carrier * (0.72 + 0.28 * Math.sin(now * 0.021)) : 0;
+          const vowelPos = (now * 0.0045) % 1;
+          const vowelIndex = Math.floor(vowelPos * 5) % 5;
+          const vowelNext = (vowelIndex + 1) % 5;
+          const vowelMix = vowelPos * 5 - Math.floor(vowelPos * 5);
+          const mouthEase = 1 - Math.exp(-dt * 24);
+          for (const name of mouthNames) {
+            const profile = shapes[name];
+            const shape = profile[vowelIndex] * (1 - vowelMix) + profile[vowelNext] * vowelMix;
+            const target = speakingNow ? open * shape : 0;
+            const current = mouthWeights.get(name) ?? 0;
+            const next = Math.abs(target - current) < 0.003 ? target : THREE.MathUtils.lerp(current, target, mouthEase);
+            mouthWeights.set(name, next);
+            if (next > 0.002 || current > 0.002) setExpression(name, next);
           }
           if (effectiveExpression === "sleep") {
             blinkBlend = 1;

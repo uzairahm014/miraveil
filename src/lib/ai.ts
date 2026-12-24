@@ -566,7 +566,7 @@ export const ROLE_SYSTEMS: Record<RoleId, { label: string; system: string }> = {
   game: {
     label: "Game dev agent",
     system:
-      "You are a game designer and Three.js engineer for the original Miraveil game Nightfall. Give practical code and design advice. Do not claim to control Blender or Unreal from this chat.",
+      "You are a game designer and Three.js engineer for Miraveil Worlds and its open-world district Kisetsu Ward (the former Nightfall game). Give practical code and design advice. Do not claim to control Blender or Unreal from this chat.",
   },
 };
 

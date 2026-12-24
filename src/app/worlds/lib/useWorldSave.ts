@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DistrictDef } from "./defs";
+import { normalizeFurniture } from "./furniture";
 import { bumpDaily, normalizeDaily, todayKey } from "./missions";
 import { defaultSave, WORLD_CHARACTERS, type MissionEvent, type WorldSave } from "./types";
 
@@ -23,10 +24,11 @@ export function mergeSave(raw: Partial<WorldSave> | null | undefined, def: Distr
     ? [...new Set(merged.shards.filter((n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < def.shardCount))]
     : [];
   merged.visited = Array.isArray(merged.visited) ? [...new Set(merged.visited.filter((v) => typeof v === "string"))] : [];
-  for (const key of ["drinks", "arcadeBest", "reflexBest", "fortunes", "badges", "playtimeSec", "photoCount"] as const) {
+  for (const key of ["drinks", "arcadeBest", "reflexBest", "fortunes", "badges", "playtimeSec", "photoCount", "hangouts"] as const) {
     const n = Number(merged[key]);
     merged[key] = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
   }
+  merged.furniture = normalizeFurniture(raw.furniture);
   merged.fortuneLuck = typeof merged.fortuneLuck === "string" ? merged.fortuneLuck.slice(0, 80) : "";
   return merged;
 }

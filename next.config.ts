@@ -46,6 +46,10 @@ const nextConfig: NextConfig = {
     return [
       // The nav and several cards link to /downloads; the page lives at /download.
       { source: "/downloads", destination: "/download", permanent: true },
+      // Nightfall retired into Miraveil Worlds as Kisetsu Ward. These run before
+      // the login guard so old links always land on a real Worlds page.
+      { source: "/games", destination: "/worlds", permanent: false },
+      { source: "/games/nightfall", destination: "/worlds/kisetsu-ward", permanent: false },
     ];
   },
 };

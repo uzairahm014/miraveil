@@ -1,8 +1,9 @@
 import type { Poi } from "./city-types";
+import type { FurniturePlacement } from "./furniture";
 
 export type QualityLevel = "low" | "medium" | "high" | "ultra";
 export type CameraMode = "third" | "first";
-export type DistrictId = "neon-downtown" | "sakura-district";
+export type DistrictId = "neon-downtown" | "sakura-district" | "rooftop-loft";
 
 export type WorldSettings = {
   quality: QualityLevel;
@@ -12,7 +13,7 @@ export type WorldSettings = {
   reducedMotion: boolean;
 };
 
-export type MissionEvent = "shard" | "visit" | "order" | "arcade" | "reflex" | "photo" | "fortune";
+export type MissionEvent = "shard" | "visit" | "order" | "arcade" | "reflex" | "photo" | "fortune" | "hangout" | "decor";
 
 /** Daily missions state. Resets when the local date changes. */
 export type DailySave = {
@@ -42,6 +43,10 @@ export type WorldSave = {
   daily: DailySave;
   playtimeSec: number;
   photoCount: number;
+  /** Rooftop Loft only: placed furniture inside the loft. */
+  furniture: FurniturePlacement[];
+  /** Rooftop Loft only: how many times you hung out at the loft lounge. */
+  hangouts: number;
   settings: WorldSettings;
   savedAt?: string;
 };
@@ -102,6 +107,8 @@ export function defaultSave(world: DistrictId = "neon-downtown", spawn: { x: num
     daily: { date: "", progress: {}, claimed: false },
     playtimeSec: 0,
     photoCount: 0,
+    furniture: [],
+    hangouts: 0,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

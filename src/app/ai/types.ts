@@ -63,7 +63,7 @@ export const CHAT_ROLES = [
   { id: "creative", label: "Creative", detail: "Edits, titles and art direction." },
   { id: "video", label: "Video editing", detail: "Timeline, keyframes and export." },
   { id: "files", label: "File management", detail: "Naming and folders. You run the commands." },
-  { id: "game", label: "Game dev", detail: "Nightfall and Three.js design." },
+  { id: "game", label: "Game dev", detail: "Miraveil Worlds and Three.js design." },
 ] as const;
 
 export const ASPECTS = [

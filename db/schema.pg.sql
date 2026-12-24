@@ -771,3 +771,39 @@ CREATE TABLE IF NOT EXISTS party_signals (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS party_signals_inbox_idx ON party_signals(room_id, to_user, seq);
+
+-- Miraveil Apps (Labs): saved per-user data for each app.
+CREATE TABLE IF NOT EXISTS lab_saves (
+  user_id TEXT NOT NULL,
+  app TEXT NOT NULL,
+  key TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, app, key)
+);
+CREATE INDEX IF NOT EXISTS lab_saves_user_app_idx ON lab_saves (user_id, app, updated_at);
+
+-- Collaboration Workspace: shared boards, members and cards.
+CREATE TABLE IF NOT EXISTS lab_workspaces (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  code TEXT NOT NULL UNIQUE,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lab_workspace_members (
+  workspace_id TEXT NOT NULL REFERENCES lab_workspaces(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS lab_workspace_cards (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES lab_workspaces(id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lab_workspace_cards_board_idx ON lab_workspace_cards (workspace_id, created_at);

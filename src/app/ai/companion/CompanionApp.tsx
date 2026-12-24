@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
+  Brain,
   Briefcase,
   Check,
   Coffee,
@@ -16,12 +17,17 @@ import {
   Moon,
   Music,
   Pencil,
+  Plus,
   RotateCcw,
   Send,
   ShieldCheck,
   Sparkles,
+  Square,
   Sun,
+  Trash2,
   Utensils,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { INTERESTS, jsonFetch } from "../client-data";
@@ -46,6 +52,16 @@ import {
 } from "./types";
 const CompanionAvatar = dynamic(() => import("./CompanionAvatar"), { ssr: false, loading: () => <div className="aspect-[4/5] rounded-[20px] border border-white/[0.08] bg-[#080910]" /> });
 import { ROOM_ITEMS } from "@/lib/companionCatalog";
+import {
+  classifyEmotion,
+  DEFAULT_VOICE_PREFS,
+  EMOTION_META,
+  loadVoicePrefs,
+  saveVoicePrefs,
+  speechSafetyMs,
+  type EmotionId,
+  type VoicePrefs,
+} from "./voice";
 
 // Kept outside the component so React's development remount does not swallow
 // the first real notification while the baseline is being seeded.
@@ -124,6 +140,158 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   }, []);
 
   const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* ------------------------------------------------------------------ */
+  /* voice, lip-sync and animated emotions                               */
+  /* ------------------------------------------------------------------ */
+
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>({ ...DEFAULT_VOICE_PREFS });
+  const voicePrefsRef = useRef<VoicePrefs>({ ...DEFAULT_VOICE_PREFS });
+  voicePrefsRef.current = voicePrefs;
+  const [voices, setVoices] = useState<{ voiceURI: string; name: string; lang: string }[]>([]);
+  const [speaking, setSpeaking] = useState(false);
+  const [emotion, setEmotion] = useState<EmotionId>("neutral");
+  const emotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechSafetyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [memoryText, setMemoryText] = useState("");
+  const [memoryBusy, setMemoryBusy] = useState(false);
+
+  useEffect(() => {
+    const supported =
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      typeof window.SpeechSynthesisUtterance !== "undefined";
+    setVoiceSupported(supported);
+    setVoicePrefs(loadVoicePrefs());
+    if (!supported) return;
+    const synth = window.speechSynthesis;
+    const refreshVoices = () => {
+      try {
+        setVoices(synth.getVoices().map((voice) => ({ voiceURI: voice.voiceURI, name: voice.name, lang: voice.lang })));
+      } catch {
+        setVoices([]);
+      }
+    };
+    refreshVoices();
+    try {
+      synth.addEventListener("voiceschanged", refreshVoices);
+    } catch {
+      /* older browsers use onvoiceschanged only */
+    }
+    const poll = setTimeout(refreshVoices, 600);
+    return () => {
+      clearTimeout(poll);
+      try {
+        synth.removeEventListener("voiceschanged", refreshVoices);
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    if (speechSafetyTimer.current) {
+      clearTimeout(speechSafetyTimer.current);
+      speechSafetyTimer.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+    setSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (emotionTimer.current) clearTimeout(emotionTimer.current);
+      if (speechSafetyTimer.current) clearTimeout(speechSafetyTimer.current);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+  }, []);
+
+  /** Speak one reply through the browser voice. Real audio, no recording leaves the device. */
+  const speak = useCallback((text: string) => {
+    const clean = String(text ?? "").trim();
+    if (!clean || !voicePrefsRef.current.on) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof window.SpeechSynthesisUtterance === "undefined") return;
+    const synth = window.speechSynthesis;
+    if (speechSafetyTimer.current) {
+      clearTimeout(speechSafetyTimer.current);
+      speechSafetyTimer.current = null;
+    }
+    try {
+      synth.cancel();
+    } catch {
+      /* ignore */
+    }
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (speechSafetyTimer.current) {
+        clearTimeout(speechSafetyTimer.current);
+        speechSafetyTimer.current = null;
+      }
+      setSpeaking(false);
+    };
+    let utterance: SpeechSynthesisUtterance;
+    try {
+      utterance = new window.SpeechSynthesisUtterance(clean);
+    } catch {
+      return;
+    }
+    const prefs = voicePrefsRef.current;
+    utterance.lang = "en-US";
+    utterance.rate = prefs.rate;
+    utterance.pitch = 1;
+    try {
+      const chosen = synth.getVoices().find((voice) => voice.voiceURI === prefs.voiceURI);
+      if (chosen) {
+        utterance.voice = chosen;
+        utterance.lang = chosen.lang || "en-US";
+      }
+    } catch {
+      /* keep the default voice */
+    }
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    setSpeaking(true);
+    // Some browsers never fire onend (tab switch, missing voice). This safety
+    // timer closes the mouth again so lip-sync can never stay stuck on.
+    speechSafetyTimer.current = setTimeout(finish, speechSafetyMs(clean));
+    try {
+      synth.speak(utterance);
+    } catch {
+      finish();
+    }
+  }, []);
+
+  const applyEmotion = useCallback((next: EmotionId, holdMs = 5200) => {
+    setEmotion(next);
+    if (emotionTimer.current) clearTimeout(emotionTimer.current);
+    if (next !== "neutral") {
+      emotionTimer.current = setTimeout(() => setEmotion("neutral"), holdMs);
+    }
+  }, []);
+
+  const updateVoicePrefs = useCallback((patch: Partial<VoicePrefs>) => {
+    setVoicePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveVoicePrefs(next);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(
     async (silent = false) => {
@@ -267,6 +435,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   async function act(which: "feed" | "play" | "rest" | "study") {
     if (!companion) return;
     setBusyAction(which);
+    applyEmotion(which === "feed" || which === "play" ? "happy" : which === "rest" ? "relaxed" : "neutral");
     setActivitySignal((value) => value + 1);
     // Rest puts her in the bed for a while. Any other action gets her up.
     if (restTimer.current) clearTimeout(restTimer.current);
@@ -334,6 +503,8 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   async function reset() {
     if (!companion) return;
     if (!window.confirm(`Delete ${companion.config.name} and her saved state? This cannot be undone.`)) return;
+    stopSpeaking();
+    applyEmotion("neutral");
     setBusyAction("reset");
     try {
       await jsonFetch("/api/ai/companion", { method: "POST", body: JSON.stringify({ action: "reset" }) });
@@ -350,6 +521,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
   async function talk(textOverride?: string) {
     const text = (textOverride ?? message).trim();
     if (!text || talking || !companion) return;
+    stopSpeaking();
     setTalking(true);
     setActivitySignal((value) => value + 1);
     setIdleAsk(null);
@@ -362,7 +534,7 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
     try {
       const result = await jsonFetch<{
         companion: ApiData["companion"];
-        reply: { text: string; source: "model" | "scripted"; notice: string | null };
+        reply: { text: string; source: "model" | "scripted"; notice: string | null; memory?: string | null };
       }>("/api/ai/companion", {
         method: "POST",
         body: JSON.stringify({ action: "talk", message: text }),
@@ -378,11 +550,35 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
           notice: result.reply.notice,
         },
       ]);
+      applyEmotion(classifyEmotion(result.reply.text));
+      if (voicePrefsRef.current.on) speak(result.reply.text);
       if (result.reply.notice) setChatNotice(result.reply.notice);
     } catch (caught) {
       setChatError(caught instanceof Error ? caught.message : "She did not answer.");
     } finally {
       setTalking(false);
+    }
+  }
+
+  async function memoryOp(op: "add" | "remove" | "clear", payload: Record<string, string> = {}) {
+    if (!companion || memoryBusy) return;
+    setMemoryBusy(true);
+    setError(null);
+    try {
+      const result = await jsonFetch<{ companion: ApiData["companion"]; message?: string }>("/api/ai/companion", {
+        method: "POST",
+        body: JSON.stringify({ action: "memory", op, ...payload }),
+      });
+      setData((prev) => (prev ? { ...prev, companion: result.companion } : prev));
+      if (result.message) setToast(result.message);
+      if (op === "add") {
+        setMemoryText("");
+        applyEmotion("happy", 3200);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update memories.");
+    } finally {
+      setMemoryBusy(false);
     }
   }
 
@@ -560,6 +756,8 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
                 reactionSignal={reactionSignal}
                 activitySignal={activitySignal}
                 sleeping={resting}
+                speaking={speaking}
+                emotionExpression={EMOTION_META[emotion].expression}
               />
             ) : (
               <div
@@ -575,6 +773,21 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
                 </div>
               </div>
             )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span
+                data-testid="companion-emotion"
+                data-emotion={emotion}
+                className="chip"
+                title="Animated expression on the 3D character"
+              >
+                Emotion: {EMOTION_META[emotion].label}
+              </span>
+              {speaking && (
+                <span data-testid="companion-speaking" className="chip chip-accent">
+                  Speaking…
+                </span>
+              )}
+            </div>
             {reactionNote && (
               <p
                 data-testid="companion-reaction"
@@ -624,6 +837,63 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
               </div>
               <span className={`chip ${data?.hasModel ? "chip-accent" : ""}`}>
                 {data?.hasModel ? "Model voice" : "Scripted voice"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] bg-white/[0.02] px-4 py-2.5" data-testid="companion-voice-bar">
+              <button
+                type="button"
+                className={`chip ${voicePrefs.on ? "chip-accent" : ""}`}
+                data-testid="companion-voice-toggle"
+                aria-pressed={voicePrefs.on}
+                disabled={!voiceSupported}
+                title={voiceSupported ? "Speak replies with your browser voice" : "This browser has no speech synthesis"}
+                onClick={() => {
+                  const next = !voicePrefs.on;
+                  updateVoicePrefs({ on: next });
+                  if (!next) stopSpeaking();
+                }}
+              >
+                {voicePrefs.on ? <Volume2 size={12} /> : <VolumeX size={12} />} Voice {voicePrefs.on ? "on" : "off"}
+              </button>
+              <select
+                className="rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[0.62rem] text-[#e4e2f0] outline-none"
+                data-testid="companion-voice-select"
+                aria-label="Companion voice"
+                value={voicePrefs.voiceURI}
+                disabled={!voiceSupported || voices.length === 0}
+                onChange={(event) => updateVoicePrefs({ voiceURI: event.target.value })}
+              >
+                <option value="">System default</option>
+                {voices.map((voice) => (
+                  <option key={voice.voiceURI} value={voice.voiceURI}>
+                    {voice.name} ({voice.lang})
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1.5 text-[0.62rem] text-[#9a9ab0]">
+                Rate
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.4}
+                  step={0.05}
+                  value={voicePrefs.rate}
+                  data-testid="companion-voice-rate"
+                  aria-label="Voice speed"
+                  disabled={!voiceSupported}
+                  onChange={(event) => updateVoicePrefs({ rate: Number(event.target.value) || 1 })}
+                  className="w-16"
+                />
+                <span className="w-7 tabular-nums text-[#c2c2d4]">{voicePrefs.rate.toFixed(2)}×</span>
+              </label>
+              <button type="button" className="chip" data-testid="companion-voice-stop" onClick={stopSpeaking} disabled={!speaking}>
+                <Square size={10} /> Stop
+              </button>
+              <span className="w-full text-[0.58rem] leading-relaxed text-[#6f7083]">
+                {voiceSupported
+                  ? "Voices come from your browser and operating system. Some devices offer none. Speech stays on this device."
+                  : "Speech synthesis is not available in this browser."}
               </span>
             </div>
 
@@ -887,6 +1157,82 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
             </div>
           </section>
 
+          <section className="panel p-4" data-testid="companion-memories">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-medium">
+                <Brain size={14} /> Memories
+              </h2>
+              <span className="chip">{(companion.state.memories ?? []).length}/24</span>
+            </div>
+            <p className="mt-1 text-[0.66rem] leading-relaxed text-[#7c7d90]">
+              Facts she keeps on your account and uses in chat. Say “remember that …” in a message, or add one here.
+            </p>
+            <div className="mt-2 flex gap-1.5">
+              <input
+                className="input py-1.5 text-[0.74rem]"
+                data-testid="companion-memory-input"
+                value={memoryText}
+                maxLength={140}
+                placeholder="e.g. My favourite anime is …"
+                aria-label="New memory"
+                onChange={(event) => setMemoryText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (memoryText.trim() && !memoryBusy) void memoryOp("add", { text: memoryText.trim() });
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm shrink-0"
+                data-testid="companion-memory-add"
+                disabled={memoryBusy || !memoryText.trim()}
+                onClick={() => void memoryOp("add", { text: memoryText.trim() })}
+              >
+                {memoryBusy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add
+              </button>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {(companion.state.memories ?? []).length === 0 ? (
+                <p className="text-[0.68rem] text-[#6f7083]" data-testid="companion-memory-empty">
+                  No memories yet. She will remember what you ask her to keep.
+                </p>
+              ) : (
+                (companion.state.memories ?? []).map((memory) => (
+                  <div
+                    key={memory.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2"
+                    data-testid="companion-memory-item"
+                  >
+                    <span className="text-[0.7rem] leading-relaxed text-[#d7d7e6]">{memory.text}</span>
+                    <button
+                      type="button"
+                      className="shrink-0 text-[#6f7083] hover:text-rose-200"
+                      aria-label={`Delete memory: ${memory.text}`}
+                      data-testid="companion-memory-delete"
+                      disabled={memoryBusy}
+                      onClick={() => void memoryOp("remove", { id: memory.id })}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            {(companion.state.memories ?? []).length > 0 && (
+              <button
+                type="button"
+                className="mt-2 text-[0.62rem] text-[#6f7083] hover:text-white"
+                data-testid="companion-memory-clear"
+                disabled={memoryBusy}
+                onClick={() => void memoryOp("clear")}
+              >
+                Clear all memories
+              </button>
+            )}
+          </section>
+
           <section className="panel p-4">
             <h2 className="flex items-center gap-2 text-sm font-medium">
               <ShieldCheck size={14} /> What is real
@@ -894,6 +1240,8 @@ export default function CompanionApp({ signedIn }: { signedIn: boolean }) {
             <ul className="mt-2 space-y-1.5 text-[0.68rem] leading-relaxed text-[#8b8b9e]">
               <li>· Look, room, mood and bond are stored on your account.</li>
               <li>· Chat history is saved. Needs update from timestamps.</li>
+              <li>· Memories are saved on your account and sent as chat context.</li>
+              <li>· Voice uses your browser speech engine. Lip-sync and emotions are animated on the 3D character.</li>
               <li>· She cannot act on your computer or outside this page.</li>
               <li>· With no model, replies are scripted and labelled.</li>
             </ul>
@@ -1275,7 +1623,11 @@ function Creator({
           )}
 
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" disabled={busy}>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              data-testid={submitLabel === "Create companion" ? "companion-create-submit" : "companion-save-submit"}
+            >
               {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
               {submitLabel}
             </button>

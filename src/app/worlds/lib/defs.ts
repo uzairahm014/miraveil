@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { buildNeonCity } from "./city-neon";
 import { buildSakuraCity } from "./city-sakura";
+import { buildLoftCity } from "./city-loft";
 import type { CityBuildOpts, CityHandle } from "./city-types";
 import type { DistrictId } from "./types";
 import { WORLD_BOUNDS } from "@/lib/worlds-meta";
@@ -60,7 +61,7 @@ export type DistrictDef = {
     keyLightIntensity: number;
   };
   gradeTint: [number, number, number];
-  ambience: "rain" | "sakura";
+  ambience: "rain" | "sakura" | "loft";
   ambienceNote: string;
   map: { xScale: number; zScale: number; zCenter: number; xHalf: number; zHalf: number; footLeft: string; streetTop: string };
   buildCity: (scene: THREE.Scene, opts: CityBuildOpts) => CityHandle;
@@ -185,12 +186,73 @@ const SAKURA_DEF: DistrictDef = {
   buildCity: buildSakuraCity,
 };
 
+const LOFT_DEF: DistrictDef = {
+  id: "rooftop-loft",
+  districtNo: "District 03",
+  name: "Rooftop Loft",
+  jp: "屋上ロフト",
+  storageKey: "miraveil.worlds.rooftop-loft.v1",
+  backdrop: "/worlds/rooftop-loft.jpg",
+  eyebrow: "Miraveil Worlds · District 03 · Playable",
+  timeline: "Night · 00:10",
+  intro:
+    "Your own loft above the city. Walk the terrace past the pool and poolside bar, step inside the open loft to hang out in the lounge, cook a late-night snack, change your avatar at the wardrobe corner and place real furniture that stays where you put it. Recover six rooftop stars, then take a photo of the skyline.",
+  loadingLabel: "Opening the rooftop loft…",
+  loadingSub: "Rooftop Loft · 屋上ロフト",
+  welcome: "Welcome to your rooftop loft. The city is yours tonight.",
+  canvasLabel: "Rooftop Loft interactive 3D apartment and terrace",
+  shardNoun: "rooftop star",
+  shardComplete: "All 6 rooftop stars recovered. Rooftop Loft complete.",
+  shardCount: 6,
+  photoEyebrow: "Rooftop Loft · Photo mode",
+  photoAlt: "Screenshot of Rooftop Loft",
+  photoFilePrefix: "miraveil-rooftop-loft",
+  avatarNote: "change it at the Wardrobe Corner in-world.",
+  introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars. Placed furniture is saved to your account.",
+  bounds: { ...WORLD_BOUNDS["rooftop-loft"], sidewalkX: 99, sidewalkLift: 0, camZMin: -44, camZMax: 50 },
+  spawn: { x: 0, z: 16 },
+  center: { x: 0, z: 12 },
+  resetLabel: "Return to the pool deck",
+  resetToast: "Returned to the pool deck",
+  teleports: {
+    terrace: { x: 0, z: 6, toast: "Returned to the terrace" },
+    pool: { x: 1.7, z: 14, toast: "Pool deck" },
+    loft: { x: 0, z: -22, toast: "Inside the loft" },
+    bar: { x: 6.5, z: 20.4, toast: "Poolside Bar" },
+    view: { x: 0, z: 33.2, toast: "Skyline Telescope" },
+  },
+  stops: [
+    { key: "terrace", name: "Fire Pit Terrace", note: "Pool deck · string lights" },
+    { key: "pool", name: "Pool Deck", note: "Loungers · poolside" },
+    { key: "loft", name: "The Loft", note: "Lounge · kitchen · decor studio" },
+    { key: "view", name: "Skyline Telescope", note: "Photo spot at the south rail" },
+  ],
+  cinematic: { cam: [0, 12.5, 44], look: [0, 5, -34], key: [0, 10, 26], sway: 2.4 },
+  palette: {
+    bg: 0x05040f,
+    fog: 0x181235,
+    fogDensity: 0.0042,
+    exposure: 1.03,
+    bloomStrength: 0.5,
+    bloomRadius: 0.58,
+    bloomThreshold: 0.82,
+    keyLight: 0xffe6c7,
+    keyLightIntensity: 15,
+  },
+  gradeTint: [1.02, 1.0, 1.0],
+  ambience: "loft",
+  ambienceNote: "City hum, a soft lo-fi chord pad and slow chimes",
+  map: { xScale: 3.9, zScale: 1.85, zCenter: 0, xHalf: 11.4, zHalf: 40, footLeft: "TERRACE", streetTop: "ロフト" },
+  buildCity: buildLoftCity,
+};
+
 export const DISTRICTS: Record<DistrictId, DistrictDef> = {
   "neon-downtown": NEON_DEF,
   "sakura-district": SAKURA_DEF,
+  "rooftop-loft": LOFT_DEF,
 };
 
-export const DISTRICT_IDS: DistrictId[] = ["neon-downtown", "sakura-district"];
+export const DISTRICT_IDS: DistrictId[] = ["neon-downtown", "sakura-district", "rooftop-loft"];
 
 export function getDistrict(id: string): DistrictDef {
   return DISTRICTS[id as DistrictId] ?? NEON_DEF;

@@ -299,6 +299,9 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   };
 
   const updateFromPanel = (patch: Partial<WorldSave>) => {
+    if (patch.furniture) {
+      engineRef.current?.setFurniture(patch.furniture);
+    }
     if (patch.characterId && patch.characterId !== saveRef.current.characterId) {
       const option = WORLD_CHARACTERS.find((c) => c.id === patch.characterId);
       switchingRef.current = option?.name ?? null;
