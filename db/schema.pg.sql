@@ -733,3 +733,41 @@ CREATE TABLE IF NOT EXISTS world_daily_claims (
   claimed_at TEXT NOT NULL,
   PRIMARY KEY (user_id, world, day)
 );
+
+-- Watch party rooms with a voice call. Rooms are short lived and expire after 12 hours.
+CREATE TABLE IF NOT EXISTS party_rooms (
+  id TEXT PRIMARY KEY,
+  host_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  anime_id INTEGER NOT NULL,
+  episode INTEGER NOT NULL DEFAULT 1 CHECK (episode > 0),
+  audio TEXT NOT NULL DEFAULT 'sub' CHECK (audio IN ('sub', 'dub')),
+  title TEXT NOT NULL,
+  cover TEXT,
+  "current_time" DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK ("current_time" >= 0),
+  is_playing INTEGER NOT NULL DEFAULT 0 CHECK (is_playing IN (0, 1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS party_rooms_active_idx ON party_rooms(is_active, expires_at);
+CREATE TABLE IF NOT EXISTS party_members (
+  room_id TEXT NOT NULL REFERENCES party_rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mic_on INTEGER NOT NULL DEFAULT 0 CHECK (mic_on IN (0, 1)),
+  in_voice INTEGER NOT NULL DEFAULT 0 CHECK (in_voice IN (0, 1)),
+  joined_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS party_members_room_idx ON party_members(room_id, last_seen_at);
+CREATE TABLE IF NOT EXISTS party_signals (
+  seq BIGSERIAL PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES party_rooms(id) ON DELETE CASCADE,
+  from_user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('offer', 'answer', 'candidate')),
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS party_signals_inbox_idx ON party_signals(room_id, to_user, seq);

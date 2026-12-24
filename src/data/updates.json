@@ -1,17 +1,35 @@
 {
-  "updatedAt": "2026-12-23T20:43:37.002Z",
-  "latest": "2.5.0",
+  "updatedAt": "2026-12-24T12:00:05.541Z",
+  "latest": "2.6.0",
   "entries": [
+    {
+      "version": "2.6.0",
+      "title": "Watch Party with voice call, editor import that works, and private uploads restored",
+      "date": "2026-12-24",
+      "summary": "Watch anime together on a call: /party opens a shared room where playback stays in sync and everyone can join a browser voice call. The editor now imports video, audio, images and fonts reliably, places them on the timeline at once, plays them, and saves the files privately to your account so a project opens on another device. The missing /api/uploads routes are restored.",
+      "features": [
+        "Watch Party (/party): search anime (AniList), pick the episode and audio track (SUB/DUB) and create a room. Share the invite link or room code; up to 12 people can join. The host controls playback and every guest follows play, pause and seek within a few seconds; each guest checks its position on every poll (about 1.5 s) and corrects drift.",
+        "Voice call in the room: browser-to-browser WebRTC audio mesh with Join call, mic Mute/Unmute, Leave call and one audio element per remote member. Member cards show 'in the call · mic muted', 'in the call · mic on' or 'voice connected'. Voice is off until you press Join call and allow the microphone. Works directly on home and most networks; on strict networks that block direct peer traffic, a TURN relay must be configured with the optional env vars (not verified without one).",
+        "Where Watch Party works: catalogue titles that have the site's own direct HD stream (the 'Watch Party' button above the player on /anime/[id]/watch) and Miraveil original episode pages ('Start watch party' now opens the same voice room). Pages that fall back to a third-party provider frame (for example Death Note, AniList 1535) cannot be synced: creating a room replies with a clear message instead of opening a broken room. A room closes 12 hours after its last activity or when the host presses End party.",
+        "Editor import: the Import button and drag/drop accept video, audio, image and font files (detected by MIME type, with a file-extension fallback for webm/mp4/mov/mkv/mp3/wav/m4a/flac/ogg/opus/png/jpg/webp/gif and fonts). New files appear under Imported media and are added to a matching timeline lane at once (video, images, audio); if the playhead overlaps an existing clip, the new clip is appended after it. The + button on each asset adds it again at the playhead.",
+        "Editor playback and editing: imported video plays in the canvas preview with its sound; audio and music clips play together with it; Split, Delete, Ripple, Duplicate, Undo/Redo, drag, trim and the Inspector work on imported clips. Checked end to end with a real WebM video (with audio) + MP3 + PNG: import, automatic timeline placement, playback (moving playhead, non-black canvas, video and audio elements playing), Split at 2.5 s, Undo/Redo, account save.",
+        "Private uploads restored: POST /api/uploads stores files for signed-in users (rate limited; 202 if a scanning step holds the file, 201 when stored). GET /api/uploads/[id] streams images, audio and video with HTTP Range support (206) and Cache-Control no-store. Private files are readable only by their owner: guests get 401 and another signed-in user gets 403.",
+        "Editor projects now save each asset's uploadId with the account. A project opened in a fresh browser profile signed in to the same account loads its media back from /api/uploads (verified: assets listed, no missing-file banner, video and audio play again).",
+        "Scene Explainer and Psychology Lab output handling hardened: each Psychology mode now asks the model for only the keys that mode shows, a tolerant reader keeps every field it can parse and repairs a reply with one malformed field, and when nothing can be parsed the raw reply is shown in a plain box. Scene Explainer adds a 'Context used for this answer' panel (grounded AniList data, spoiler guard and withheld titles, model, scope) and states clearly that it is text-based.",
+        "Not built yet from the 20-app expansion brief: Universe Explorer, AI Creator Studio, Power System Lab, Theory Lab, Daily briefing, Watch Companion, Timeline and Lore engine, Challenge Arcade, Debate arena, Personality lab, Industry Insider, Voice experience, World simulator, Image understanding, Collaboration workspace, Learning Academy. No AAA-quality 3D game is built. This update does not claim they exist."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.5.0",
       "title": "Scene Explainer, Character Psychology Lab, and safe controls on every player",
       "date": "2026-12-23",
       "summary": "Two new AI apps join Anime Intelligence and Anime Detective: Scene Explainer reads a single scene you describe and Character Psychology Lab builds a structured character file. The episode player now shows the safe-control bar under the embedded provider too, not only under the built-in HD player, and the watch page bar adds Play/Pause, -10s, +10s and Mute.",
       "features": [
-        "Anime Scene Explainer (/scene): cinematic scene desk with AniList anime search, spoiler guard (no spoilers / up to your episode / full series / full + manga), seven focus angles (full breakdown, what happens, motive, dialogue, symbolism, fight and abilities, continuity), scene description, dialogue, timestamp and an optional screenshot. The screenshot is read on your device only for size, brightness and dominant colours; the image is never uploaded.",
-        "Scene Explainer answers are labelled Confirmed canon, Interpretation and Fan theory, are filtered against later episode titles after generation, are saved to your scene history and can be copied or exported as Markdown. Uses the existing intelligence model layer (connected model or the free built-in model) with a 30 runs/day allowance.",
+        "Anime Scene Explainer (/scene): cinematic scene desk with AniList anime search, spoiler guard (no spoilers / up to your episode / full series / full + manga), seven focus angles (full breakdown, what happens, motive, dialogue, symbolism, fight and abilities, continuity), scene description, dialogue, timestamp and an optional screenshot. The screenshot is read on your device only for size, brightness and dominant colours; the image is never uploaded. Scene Explainer is text-based: it does not watch video clips or recognise characters in an image.",
+        "Scene Explainer answers are labelled Confirmed canon, Interpretation and Fan theory, are filtered against later episode titles after generation, show a 'Context used for this answer' panel (grounded data, spoiler guard, model, scope), are saved to your scene history and can be copied or exported as Markdown. Uses the existing intelligence model layer (connected model or the free built-in model) with a 30 runs/day allowance.",
         "Anime Character Psychology Lab (/psychology): six modes (Personality lab, Relationship analyser, Character evolution, Decision analyser, Character comparison, What-if laboratory) with real AniList cast chips to pick character names from the selected anime.",
-        "Psychology Lab output is structured: trait bars, a relationship constellation map, decision cards, a visual growth timeline, a side-by-side comparison table and a clearly marked NOT CANON what-if card. Every card says it is an interpretation of a fictional character, not a clinical diagnosis. Saved to character-file history with copy and Markdown export; 25 runs/day allowance.",
+        "Psychology Lab output is structured: trait bars, a relationship constellation map, decision cards, a visual growth timeline, a side-by-side comparison table and a clearly marked NOT CANON what-if card. Each mode asks the model for only its own JSON keys, and a tolerant reader keeps every field it can parse if one value is malformed; if nothing can be read, the raw reply is shown in a plain box and nothing is passed off as a result. Every card says it is an interpretation of a fictional character, not a clinical diagnosis. Saved to character-file history with copy and Markdown export; 25 runs/day allowance.",
         "Safe controls fix: the bar under the episode player (Skip intro, SUB/DUB, Prev/Next episode, Fullscreen, Mute, etc.) now also appears when AUTO mode falls back to an embedded provider because the built-in HD player has no source for that episode. Skip intro stays disabled there and says why: the provider timeline is used inside its own frame.",
         "Watch page bar: the native episode player on /anime/[id]/watch now has Play/Pause, -10s, +10s and Mute buttons under the video, next to Skip intro, audio track, quality and Fullscreen.",
         "Sidebar navigation: Scene Explainer and Psychology Lab are listed under Intelligence.",
@@ -121,7 +139,5 @@
       ],
       "source": "This computer + Freebuff chat"
     }
-  ],
-  "syncedAt": "2026-12-23T20:43:37.045Z",
-  "syncedFrom": "this computer"
+  ]
 }

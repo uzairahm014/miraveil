@@ -78,8 +78,8 @@ export function PreviewStage({
           {empty && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#08090f]/70 px-4 text-center">
               <p className="text-[0.8rem] text-[#c2c2d1]">An empty night.</p>
-              <p className="max-w-[240px] text-[0.68rem] leading-relaxed text-[#7b7c90]">
-                Import a clip on the left, or add a title, then drag it on the timeline.
+              <p className="max-w-[260px] text-[0.68rem] leading-relaxed text-[#7b7c90]">
+                Use Import in the Media panel to load a video, audio file or image. It plays here and lands on the timeline.
               </p>
             </div>
           )}

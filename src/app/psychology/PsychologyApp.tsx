@@ -18,8 +18,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import MarkdownLite from "@/components/MarkdownLite";
-import type { PsychMode, PsychResult, PsychTrait, PsychLink } from "@/lib/psych-lab";
+import { PSYCH_MODES, type PsychMode, type PsychResult, type PsychTrait, type PsychLink } from "@/lib/psych-lab";
 
 type SpoilerLevel = "none" | "episode" | "full" | "manga";
 
@@ -74,14 +73,7 @@ type HistoryItem = {
   };
 };
 
-const MODES: { id: PsychMode; label: string; hint: string }[] = [
-  { id: "profile", label: "Personality lab", hint: "Traits, motives, fears, conflicts, growth" },
-  { id: "relationships", label: "Relationship analyser", hint: "Who matters and why" },
-  { id: "evolution", label: "Character evolution", hint: "How they change across the story" },
-  { id: "decisions", label: "Decision analyser", hint: "Why they chose what they chose" },
-  { id: "comparison", label: "Character comparison", hint: "Two characters, side by side" },
-  { id: "whatif", label: "What-if laboratory", hint: "A labelled hypothetical scenario" },
-];
+const MODES = PSYCH_MODES;
 
 const LEVELS: { id: SpoilerLevel; label: string }[] = [
   { id: "none", label: "No spoilers" },
@@ -709,9 +701,10 @@ export default function PsychologyApp({ signedIn }: { signedIn: boolean }) {
                 structured profile with trait bars, a relationship map, a growth timeline or a side-by-side comparison.
               </p>
               <ul>
-                <li><strong>Personality lab</strong> — traits, motives, fears, conflicts, key decisions, growth</li>
+                <li><strong>Personality lab</strong> — traits, motives, fears and inner conflicts</li>
                 <li><strong>Relationships</strong> — a constellation of the people who shape them</li>
                 <li><strong>Evolution</strong> — a visual timeline of how they change</li>
+                <li><strong>Decisions</strong> — why they chose what they chose</li>
                 <li><strong>Compare</strong> — two characters across seven dimensions</li>
                 <li><strong>What-if</strong> — a clearly labelled hypothetical, kept apart from canon</li>
               </ul>
@@ -873,8 +866,11 @@ export default function PsychologyApp({ signedIn }: { signedIn: boolean }) {
 
               {result.fallbackText && !data && (
                 <div className="ps-fallback" data-testid="ps-fallback">
-                  <p className="ps-caption">The model answered in plain text instead of the structured format. Showing its answer:</p>
-                  <div className="ps-md"><MarkdownLite text={result.fallbackText} /></div>
+                  <p className="ps-caption">
+                    The model&apos;s reply could not be read as structured JSON for this mode. The raw reply is shown below; choose Again
+                    for another try.
+                  </p>
+                  <pre className="ps-raw" data-testid="ps-raw">{result.fallbackText}</pre>
                 </div>
               )}
             </article>
@@ -1031,8 +1027,7 @@ const PSYCH_CSS = `
 .ps-tag.warn { border-color:rgba(251,191,36,.5); background:rgba(251,191,36,.1); }
 .ps-interpretation { display:flex; gap:7px; align-items:flex-start; margin:0; font-size:.65rem; line-height:1.55; color:#b9aacd; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); }
 .ps-fallback { display:flex; flex-direction:column; gap:8px; }
-.ps-md { font-size:.8rem; line-height:1.65; color:#dcd0e9; }
-.ps-md h2 { font-family:var(--font-display, Sora, sans-serif); font-size:.98rem; margin:1rem 0 .35rem; color:#fdf2ff; }
+.ps-raw { margin:0; padding:12px; max-height:440px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.66rem; line-height:1.55; color:#d9cbe8; background:rgba(5,4,12,.7); border:1px solid rgba(255,255,255,.1); border-radius:10px; }
 .ps-working { align-items:center; justify-content:center; gap:9px; color:#f5d0fe; font-size:.8rem; }
 .ps-spin { animation:psSpin 0.9s linear infinite; }
 @keyframes psSpin { to { transform:rotate(360deg); } }

@@ -54,6 +54,10 @@ function detectKind(file: File): AssetKind | null {
   if (file.type.startsWith("video/")) return "video";
   if (file.type.startsWith("audio/")) return "audio";
   if (file.type.startsWith("image/")) return "image";
+  // Some systems report an empty MIME type for media files. Fall back to the file name.
+  if (/\.(mp4|m4v|webm|mov|ogv|mkv)$/i.test(file.name)) return "video";
+  if (/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/i.test(file.name)) return "audio";
+  if (/\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(file.name)) return "image";
   if (/\.(ttf|otf|woff2?)$/i.test(file.name)) return "font";
   return null;
 }
@@ -707,13 +711,19 @@ export default function EditorWorkspace({
         flash("That track is locked.", "error");
         return;
       }
-      const clip = makeClip(asset.kind, asset, track.id, at);
+      // When the playhead already sits on a clip in that lane, add after the last
+      // clip instead of stacking two clips on top of each other.
+      const laneEnd = current.clips
+        .filter((clip) => clip.trackId === track.id)
+        .reduce((max, clip) => Math.max(max, clip.start + clip.duration), 0);
+      const startAt = overlaps(track.id) ? Math.round(laneEnd * 100) / 100 : at;
+      const clip = makeClip(asset.kind, asset, track.id, startAt);
       commit((draft) => {
         draft.clips.push(clip);
         return draft;
       });
       setSelectedClipId(clip.id);
-      flash(`${asset.name} added at ${playheadRef.current.toFixed(1)}s.`);
+      flash(`${asset.name} added at ${startAt.toFixed(1)}s.`);
     },
     [commit, flash],
   );
@@ -896,7 +906,16 @@ export default function EditorWorkspace({
           );
         }
       }
+      const addedToTimeline: string[] = [];
       if (imported.length > 0) {
+        // New files drop straight onto the timeline so they play at once. Files
+        // re-imported to repair a saved project only refill it and never add
+        // duplicate clips.
+        for (const asset of imported) {
+          if (asset.kind === "font") continue;
+          addAssetToTimeline(asset);
+          addedToTimeline.push(asset.name);
+        }
         commit((draft) => {
           draft.assets.push(...imported);
           return draft;
@@ -908,13 +927,17 @@ export default function EditorWorkspace({
         }
         setMediaVersion((version) => version + 1);
         const parts: string[] = [];
-        if (imported.length > 0) parts.push(`${imported.length} file${imported.length === 1 ? "" : "s"} imported`);
+        if (imported.length > 0) {
+          parts.push(
+            `${imported.length} file${imported.length === 1 ? "" : "s"} imported${addedToTimeline.length > 0 ? " and added to the timeline" : ""}`,
+          );
+        }
         if (restored.length > 0) parts.push(`${restored.length} source file${restored.length === 1 ? "" : "s"} restored`);
         flash(`${parts.join(", ")}. ${formatBytes(addedBytes)}.`);
       }
       setImporting(false);
     },
-    [commit, flash],
+    [addAssetToTimeline, commit, flash],
   );
 
   const removeAsset = useCallback(

@@ -6,7 +6,19 @@ import { Check, Copy, LoaderCircle, Users, X } from "lucide-react";
 
 type PartyState = { host: boolean; members: number };
 
-export default function WatchTogether({ episodeId, partyId, hasSource }: { episodeId: string | null; partyId: string | null; hasSource: boolean }) {
+export default function WatchTogether({
+  episodeId,
+  partyId,
+  hasSource,
+  animeId = null,
+  episodeNumber = null,
+}: {
+  episodeId: string | null;
+  partyId: string | null;
+  hasSource: boolean;
+  animeId?: number | null;
+  episodeNumber?: number | null;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
@@ -68,6 +80,19 @@ export default function WatchTogether({ episodeId, partyId, hasSource }: { episo
     setBusy(true);
     setError("");
     try {
+      // Miraveil originals open the same Watch Party room as catalogue anime:
+      // synced playback plus a browser voice call.
+      if (animeId && episodeNumber) {
+        const response = await fetch("/api/party", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ animeId, episode: episodeNumber, audio: "sub" }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.id) throw new Error(data.error || "Could not start a watch party.");
+        router.push(`/party/${data.id}`);
+        return;
+      }
       const response = await fetch("/api/watch-together", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -131,7 +156,7 @@ export default function WatchTogether({ episodeId, partyId, hasSource }: { episo
         </>
       ) : (
         <>
-          <span className="text-[0.72rem]">{hasSource ? "Watch this owner supplied episode together." : "This episode has no playable source yet."}</span>
+          <span className="text-[0.72rem]">{hasSource ? "Watch this owner supplied episode together with synced playback and a voice call." : "This episode has no playable source yet."}</span>
           <button className="btn btn-sm ml-auto" onClick={() => void createParty()} disabled={!episodeId || !hasSource || busy}>
             {busy ? <LoaderCircle size={12} className="animate-spin" /> : <Users size={12} />}
             Start watch party

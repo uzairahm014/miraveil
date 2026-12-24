@@ -657,7 +657,10 @@ export default function SceneApp({ signedIn }: { signedIn: boolean }) {
             {loading ? <Loader2 size={15} className="se-spin" /> : <Clapperboard size={15} />}
             {loading ? "Explaining…" : "Explain this scene"}
           </button>
-          <p className="se-note">Each run is saved to your history and can be exported as Markdown. Scene Explainer labels canon, interpretation and theory separately.</p>
+          <p className="se-note">
+            Text-based explainer: it does not watch video or identify characters from a screenshot (a screenshot only adds brightness and
+            colour notes). Each run is saved to your history and can be exported as Markdown.
+          </p>
         </section>
 
         <section aria-label="Scene explanation">
@@ -715,6 +718,35 @@ export default function SceneApp({ signedIn }: { signedIn: boolean }) {
               <div className="se-md">
                 <MarkdownLite text={result.analysis} />
               </div>
+              <details className="se-context" data-testid="se-context">
+                <summary>Context used for this answer</summary>
+                <ul>
+                  <li>
+                    <strong>Grounded data:</strong>{" "}
+                    {result.grounding.anime
+                      ? `AniList record for ${result.grounding.anime.title}${result.grounding.anime.episodes ? ` · ${result.grounding.anime.episodes} episodes` : ""}`
+                      : "no AniList record matched; general knowledge only"}
+                  </li>
+                  <li>
+                    <strong>Spoiler guard:</strong>{" "}
+                    {result.grounding.allowedThroughEpisode === null
+                      ? "full series allowed"
+                      : result.grounding.allowedThroughEpisode > 0
+                        ? `nothing after episode ${result.grounding.allowedThroughEpisode}`
+                        : "no spoilers"}{" "}
+                    · {result.grounding.withheldCount} later episode title{result.grounding.withheldCount === 1 ? "" : "s"} withheld
+                    {result.redactions > 0 ? ` · ${result.redactions} later detail${result.redactions === 1 ? "" : "s"} removed from the answer` : ""}
+                  </li>
+                  <li>
+                    <strong>Model:</strong> {result.model}
+                    {result.builtinModel ? " (free built-in model)" : ""}
+                  </li>
+                  <li>
+                    <strong>Scope:</strong> text-based scene explainer. It does not watch video, does not recognise characters in images, and
+                    labels canon, interpretation and fan theory separately. A screenshot only adds brightness and colour notes.
+                  </li>
+                </ul>
+              </details>
             </article>
           )}
         </section>
@@ -829,6 +861,10 @@ const SCENE_CSS = `
 .se-md p { margin:.45rem 0; color:#dad6ea; }
 .se-md li { margin:.25rem 0; }
 .se-md code { font-family:ui-monospace, monospace; font-size:.75rem; background:rgba(255,255,255,.08); padding:1px 5px; border-radius:4px; color:#a5f3fc; }
+.se-context { border:1px solid rgba(255,255,255,.08); border-radius:12px; background:rgba(255,255,255,.025); padding:10px 12px; font-size:.68rem; color:#b3b0c8; }
+.se-context summary { cursor:pointer; color:#fde68a; font-size:.66rem; letter-spacing:.06em; text-transform:uppercase; }
+.se-context ul { margin:9px 0 0; padding-left:16px; display:flex; flex-direction:column; gap:5px; line-height:1.55; }
+.se-context strong { color:#f1eefb; font-weight:600; }
 .se-working { align-items:center; justify-content:center; gap:9px; color:#fde68a; font-size:.8rem; }
 .se-spin { animation:seSpin 0.9s linear infinite; }
 @keyframes seSpin { to { transform:rotate(360deg); } }

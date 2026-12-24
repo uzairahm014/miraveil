@@ -54,6 +54,7 @@ export const NAV_GROUPS = [
     items: [
       { href: "/community", label: "Community", icon: "Users" },
       { href: "/messages", label: "Messages", icon: "MessageSquare" },
+      { href: "/party", label: "Watch Party", icon: "PhoneCall" },
       { href: "/ai", label: "AI Studio", icon: "BrainCircuit" },
       { href: "/ai/companion", label: "AI Companion", icon: "HeartHandshake" },
     ],

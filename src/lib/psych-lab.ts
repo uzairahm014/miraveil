@@ -5,7 +5,7 @@ import type { Grounding, SpoilerProgress } from "./intel";
 /* ------------------------------------------------------------------ */
 
 export const PSYCH_MODES = [
-  { id: "profile", label: "Personality lab", hint: "Traits, motives, fears, conflicts and growth" },
+  { id: "profile", label: "Personality lab", hint: "Traits, motives, fears and internal conflicts" },
   { id: "relationships", label: "Relationship analyser", hint: "Who matters to them and why" },
   { id: "evolution", label: "Character evolution", hint: "How they change across the story" },
   { id: "decisions", label: "Decision analyser", hint: "Why they chose what they chose" },
@@ -26,38 +26,43 @@ export function psychModeLabel(id: PsychMode): string {
 export const PSYCH_DISCLAIMER =
   "This is an interpretation of a fictional character for fun and study. It is not a clinical or psychological diagnosis of a real person.";
 
-export const PSYCH_SCHEMA = `{
-  "summary": string,
-  "traits": [{"name": string, "score": number 0-100, "note": string}],
-  "motivations": [string],
-  "strengths": [string],
-  "weaknesses": [string],
-  "fears": [string],
-  "values": [string],
-  "internalConflicts": [string],
-  "relationships": [{"name": string, "dynamic": string}],
-  "decisions": [{"decision": string, "why": string}],
-  "timeline": [{"stage": string, "change": string}],
-  "comparison": [{"dimension": string, "a": string, "b": string}],
-  "shared": [string],
-  "differences": [string],
-  "scenario": {"premise": string, "likely": [string], "tensions": [string], "outcome": string} | null,
-  "interpretation": string
-}`;
+/** Compact JSON schema per mode: the model only returns the keys the workspace shows. */
+const MODE_SCHEMAS: Record<PsychMode, string> = {
+  profile: `{ "summary": string, "traits": [{"name": string, "score": number 0-100, "note": string}], "motivations": [string], "strengths": [string], "weaknesses": [string], "fears": [string], "values": [string], "internalConflicts": [string], "interpretation": string }`,
+  relationships: `{ "summary": string, "relationships": [{"name": string, "dynamic": string}], "internalConflicts": [string], "interpretation": string }`,
+  evolution: `{ "summary": string, "timeline": [{"stage": string, "change": string}], "traits": [{"name": string, "score": number 0-100, "note": string}], "interpretation": string }`,
+  decisions: `{ "summary": string, "decisions": [{"decision": string, "why": string}], "internalConflicts": [string], "interpretation": string }`,
+  comparison: `{ "summary": string, "comparison": [{"dimension": string, "a": string, "b": string}], "shared": [string], "differences": [string], "interpretation": string }`,
+  whatif: `{ "summary": string, "scenario": {"premise": string, "likely": [string], "tensions": [string], "outcome": string}, "interpretation": string }`,
+};
+
+/** Top-level keys requested for each mode (used by the tolerant field-repair parser). */
+const MODE_KEYS: Record<PsychMode, string[]> = {
+  profile: ["summary", "traits", "motivations", "strengths", "weaknesses", "fears", "values", "internalConflicts", "interpretation"],
+  relationships: ["summary", "relationships", "internalConflicts", "interpretation"],
+  evolution: ["summary", "timeline", "traits", "interpretation"],
+  decisions: ["summary", "decisions", "internalConflicts", "interpretation"],
+  comparison: ["summary", "comparison", "shared", "differences", "interpretation"],
+  whatif: ["summary", "scenario", "interpretation"],
+};
+
+export function psychModeKeys(mode: PsychMode): string[] {
+  return MODE_KEYS[mode];
+}
 
 const MODE_FIELDS: Record<PsychMode, string> = {
   profile:
-    "Fill: summary, traits (6 traits with scores 0-100 and a one-line note each), motivations, strengths, weaknesses, fears, values, internalConflicts, interpretation. Set relationships, decisions, timeline, comparison, shared, differences to [] and scenario to null.",
+    "Give 6 traits (score 0-100 and a one-line note each), 4-5 short items for each list, a 60-word summary and the interpretation note.",
   relationships:
-    "Fill: summary, relationships (5-8 key people, each with a one-line dynamic that names the bond or tension), internalConflicts (2-4 inner conflicts that come from those bonds), interpretation. Set traits, decisions, timeline, comparison, shared, differences to [] and scenario to null.",
+    "Give 5-6 relationships (name plus a one-line dynamic that names the bond or tension), 2-4 internalConflicts (inner conflicts that come from those bonds), a 60-word summary and the interpretation note.",
   evolution:
-    "Fill: summary, timeline (4-6 stages: early self, turning points, late self; stage names the period or arc and change says how they changed), traits (4 traits that shift the most, score = how strong the trait is by the end), interpretation. Set motivations, strengths, weaknesses, fears, values, internalConflicts, relationships, decisions, comparison, shared, differences to [] and scenario to null.",
+    "Give 4-6 timeline stages (early self, turning points, late self; stage names the period or arc and change says how they changed), 4 traits that shift the most (score = how strong the trait is by the end), a 60-word summary and the interpretation note.",
   decisions:
-    "Fill: summary, decisions (4-5 key decisions; decision names it, why explains motive, pressure and what they gave up), internalConflicts, interpretation. Set traits, motivations, strengths, weaknesses, fears, values, relationships, timeline, comparison, shared, differences to [] and scenario to null.",
+    "Give 4-5 key decisions (decision names it; why explains motive, pressure and what they gave up), 2-4 internalConflicts, a 60-word summary and the interpretation note.",
   comparison:
-    "Fill: summary, comparison (7 rows across dimensions such as core drive, moral line, leadership, temper, loyalty, flaw, growth; a = first character, b = second character), shared (3-5 shared traits), differences (3-5 core differences), interpretation. Set traits, motivations, strengths, weaknesses, fears, values, internalConflicts, relationships, decisions, timeline to [] and scenario to null.",
+    "Give 7 comparison rows across dimensions such as core drive, moral line, leadership, temper, loyalty, flaw, growth (dimension, a = first character, b = second character), 3-5 shared traits, 3-5 core differences, a 60-word summary and the interpretation note.",
   whatif:
-    "Fill: summary, scenario {premise, likely (3-5 plausible developments), tensions (2-3 conflicts that would arise), outcome (one paragraph)}, interpretation (remind the reader this is hypothetical and separate it from canon). Set traits, motivations, strengths, weaknesses, fears, values, internalConflicts, relationships, decisions, timeline, comparison, shared, differences to [].",
+    "Give scenario {premise, likely (3-5 plausible developments), tensions (2-3 conflicts that would arise), outcome (one paragraph)}, a 60-word summary and the interpretation note (say this is hypothetical and separate from canon).",
 };
 
 export function psychSystemPrompt(
@@ -91,8 +96,8 @@ export function psychSystemPrompt(
     "Be compact so the JSON is never cut off: summary max 60 words, each list 4-5 items, each list item max 20 words, each trait note max 16 words, each dynamic/why/change/outcome field max 25 words.",
     `Task mode: ${mode}. ${MODE_FIELDS[mode]}`,
     extra,
-    "Return ONLY one valid JSON object that matches this schema exactly. No markdown fences, no commentary, no trailing text:",
-    PSYCH_SCHEMA,
+    "Return ONLY one valid JSON object with exactly these keys and this shape. Use double quotes for every string and square brackets for every list. No markdown fences, no commentary, no trailing text:",
+    MODE_SCHEMAS[mode],
     "The interpretation field must say this is an interpretation of a fictional character, not a clinical diagnosis.",
     "",
     "GROUNDED DATA (the only title facts you should treat as verified):",
@@ -149,6 +154,106 @@ export function emptyPsychResult(): PsychResult {
     scenario: null,
     interpretation: "",
   };
+}
+
+function tryJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    /* try a tolerant pass below */
+  }
+  try {
+    return JSON.parse(text.replace(/,\s*([\]}])/g, "$1"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns the balanced [ ... ] or { ... } slice that starts at `start`, or null when it never closes. */
+function balancedSlice(text: string, start: number, open: string, close: string): string | null {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === "\\") escaped = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      continue;
+    }
+    if (c === open) depth += 1;
+    else if (c === close) {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+/** Reads one top-level "key": value pair on its own, ignoring the rest of the text. */
+function extractField(source: string, key: string): unknown {
+  const re = new RegExp(`"${key}"\\s*:\\s*`, "g");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source))) {
+    const at = match.index + match[0].length;
+    const first = source[at];
+    if (first === undefined) continue;
+    if (first === '"') {
+      let j = at + 1;
+      let escaped = false;
+      for (; j < source.length; j += 1) {
+        const c = source[j];
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') break;
+      }
+      if (j >= source.length) continue;
+      const value = tryJson(source.slice(at, j + 1));
+      if (typeof value === "string") return value;
+    } else if (first === "[" || first === "{") {
+      const slice = balancedSlice(source, at, first, first === "[" ? "]" : "}");
+      if (!slice) continue;
+      const value = tryJson(slice);
+      if (value !== undefined) return value;
+    } else {
+      const bare = source.slice(at).match(/^(?:true|false|null|-?\d+(?:\.\d+)?)/);
+      if (bare) {
+        const value = tryJson(bare[0]);
+        if (value !== undefined) return value;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Tolerant parser for Psychology Lab replies. Tries a normal JSON parse first;
+ * if one value is malformed (for example a list written with braces), each
+ * requested top-level field is read on its own so the rest of the answer survives.
+ */
+export function parsePsychJsonLoose(raw: string, keys: string[]): Record<string, unknown> | null {
+  if (!raw) return null;
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const text = fenced ? fenced[1] : raw;
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  const end = text.lastIndexOf("}");
+  const whole = tryJson(text.slice(start, end > start ? end + 1 : undefined));
+  if (whole && typeof whole === "object" && !Array.isArray(whole)) {
+    const record = whole as Record<string, unknown>;
+    if (keys.some((key) => key in record)) return record;
+  }
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const value = extractField(text, key);
+    if (value !== undefined) out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 function text(value: unknown, max = 900): string {

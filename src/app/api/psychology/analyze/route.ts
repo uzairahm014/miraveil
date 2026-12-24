@@ -7,7 +7,6 @@ import {
   bumpUsage,
   enforceSpoilerFilter,
   isSpoilerLevel,
-  parseJsonLoose,
   resolveIntelModel,
   runIntelligence,
   saveHistory,
@@ -19,6 +18,8 @@ import {
   focusPsychResult,
   isPsychMode,
   isPsychResultUseful,
+  parsePsychJsonLoose,
+  psychModeKeys,
   psychModeLabel,
   psychSystemPrompt,
   sanitisePsychResult,
@@ -116,7 +117,8 @@ export async function POST(request: Request) {
     const filtered = enforceSpoilerFilter(raw, blockedTitles, grounding);
     if (!filtered.text.trim()) throw new AiError("The model returned an empty answer. Try again.", 502);
 
-    const parsed = parseJsonLoose<Record<string, unknown>>(filtered.text);
+    // Tolerant parse: the reply may be valid JSON or a JSON object with one malformed field.
+    const parsed = parsePsychJsonLoose(filtered.text, psychModeKeys(mode));
     const result: PsychResult = focusPsychResult(sanitisePsychResult(parsed, PSYCH_DISCLAIMER), mode);
     const useful = Boolean(parsed) && isPsychResultUseful(result);
     const fallbackText = useful ? "" : filtered.text;

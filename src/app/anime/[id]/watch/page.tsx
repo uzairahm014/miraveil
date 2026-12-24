@@ -11,6 +11,7 @@ import WatchTogether from "@/components/anime/WatchTogether";
 import { seriesEpisodes } from "@/lib/series-content";
 import ShareRow from "@/components/growth/ShareRow";
 import { StreamAnimeWatchHost } from "@/components/animevault/WatchAnimeHost";
+import StartPartyButton from "@/components/party/StartPartyButton";
 
 export const dynamic = "force-dynamic";
 
@@ -117,7 +118,7 @@ export default async function WatchPage({
               watchPartyId={watchPartyId}
               watchPartyEpisodeId={selectedOriginal?.id ?? null}
             />
-            <WatchTogether episodeId={selectedOriginal?.id ?? null} partyId={watchPartyId} hasSource={Boolean(selectedOriginal?.sources.length)} />
+            <WatchTogether episodeId={selectedOriginal?.id ?? null} partyId={watchPartyId} hasSource={Boolean(selectedOriginal?.sources.length)} animeId={animeId} episodeNumber={selectedOriginal?.number ?? null} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {previousOriginal && (
                 <Link href={`/anime/${animeId}/watch?ep=${previousOriginal.number}&watchEpisode=${encodeURIComponent(previousOriginal.id)}`} className="btn btn-sm">Previous episode</Link>
@@ -185,6 +186,7 @@ export default async function WatchPage({
         <ShareRow path={`/anime/${animeId}`} title={anime.title_english || anime.title} compact />
       </div>
       <div className="mt-4">
+        <StartPartyButton animeId={animeId} episode={index} />
         <StreamAnimeWatchHost animeId={animeId} initialEp={index} backHref={`/anime/${animeId}`} />
       </div>
     </div>
