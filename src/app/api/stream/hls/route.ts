@@ -63,20 +63,36 @@ export async function GET(request: Request) {
         ? "https://ravok.buzz/"
         : streamReferer(target.toString());
   try {
+    const requestHeaders = { accept: "*/*", "user-agent": UA, referer };
+    // CDN edges sometimes return a short-lived 429/502/503/504 or drop the connection.
+    // Retry the same hop a few times before giving up so a blip does not stop playback.
+    const fetchHop = async (hopUrl: string): Promise<Response> => {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const res = await fetch(hopUrl, {
+            headers: requestHeaders,
+            redirect: "manual",
+            signal: AbortSignal.timeout(20000),
+            cache: "no-store",
+          });
+          if ((res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) && attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 300 + attempt * 350));
+            continue;
+          }
+          return res;
+        } catch (error) {
+          lastError = error;
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 + attempt * 350));
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error("The stream source did not answer.");
+    };
     // Follow redirects by hand so every hop is checked against the same allow-list.
     let current = target.toString();
     let upstream: Response | null = null;
     for (let hop = 0; hop < 4; hop += 1) {
-      const res = await fetch(current, {
-        headers: {
-          accept: "*/*",
-          "user-agent": UA,
-          referer,
-        },
-        redirect: "manual",
-        signal: AbortSignal.timeout(30000),
-        cache: "no-store",
-      });
+      const res = await fetchHop(current);
       if (res.status >= 300 && res.status < 400) {
         const location = res.headers.get("location");
         if (!location) {

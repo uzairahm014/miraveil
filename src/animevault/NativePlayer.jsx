@@ -362,7 +362,15 @@ const NativePlayer = forwardRef(function NativePlayer(
         if (!data?.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR && recoveries < 2) {
           recoveries += 1;
-          hls.startLoad();
+          const details = String(data.details || "");
+          const manifestProblem = /manifest|level|playlist/i.test(details) || !hls.levels?.length;
+          // A failed manifest or rendition playlist needs loadSource() to fetch it again;
+          // a failed segment just needs startLoad(). Both wait a moment before retrying.
+          window.setTimeout(() => {
+            if (!hls || hlsRef.current !== hls) return;
+            if (manifestProblem) hls.loadSource(playlistUrl);
+            else hls.startLoad();
+          }, 350 * recoveries);
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR && recoveries < 2) {
