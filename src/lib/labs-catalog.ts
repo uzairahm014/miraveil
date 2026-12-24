@@ -141,5 +141,5 @@ export const OTHER_TOOLS = [
   { href: "/studio/anime", name: "Anime Studio", note: "Generate an original anime episode." },
   { href: "/studio/manga", name: "Manga Studio", note: "Make and publish your own manga." },
   { href: "/editor", name: "Editor", note: "Multi-track video editor with private imports." },
-  { href: "/worlds", name: "Miraveil Worlds", note: "3D districts, Rooftop Loft and Kisetsu Ward." },
+  { href: "/worlds", name: "Miraveil Worlds", note: "Four 3D districts, Aetherveil and Kisetsu Ward." },
 ];

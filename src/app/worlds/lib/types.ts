@@ -1,9 +1,10 @@
 import type { Poi } from "./city-types";
 import type { FurniturePlacement } from "./furniture";
+import { AETHERVEIL_CAST } from "./cast-data";
 
 export type QualityLevel = "low" | "medium" | "high" | "ultra";
 export type CameraMode = "third" | "first";
-export type DistrictId = "neon-downtown" | "sakura-district" | "rooftop-loft";
+export type DistrictId = "neon-downtown" | "sakura-district" | "rooftop-loft" | "aetherveil";
 
 export type WorldSettings = {
   quality: QualityLevel;
@@ -59,6 +60,8 @@ export type CharacterOption = {
   credit: string;
   licence: string;
   note: string;
+  /** "procedural" figures are built in the browser from the Aetherveil cast data. */
+  kind?: "vrm" | "procedural";
 };
 
 /**
@@ -71,6 +74,18 @@ export const WORLD_CHARACTERS: CharacterOption[] = [
   { id: "builtin:cateye", name: "Cat Eye", file: "/models/CatEye.vrm", thumb: "/models/thumbs/cat-eye.jpg", credit: "Polygonal Mind", licence: "CC0 1.0", note: "Stylised · smallest file, fast load" },
   { id: "builtin:ladykoi", name: "Lady Koi", file: "/models/LadyKoi.vrm", thumb: "/models/thumbs/lady-koi.jpg", credit: "Polygonal Mind", licence: "CC0 1.0", note: "Koi-themed · calm idle" },
   { id: "builtin:coolheart", name: "Cool Heart", file: "/models/CoolHeart.vrm", thumb: "/models/thumbs/cool-heart.jpg", credit: "Polygonal Mind", licence: "CC0 1.0", note: "Heart mascot · playful sway" },
+  // Aetherveil original cast: seven figures built in the browser from the
+  // supplied Aetherveil art direction (see cast-data.ts and cast.ts).
+  ...AETHERVEIL_CAST.map((member) => ({
+    id: `aether:${member.slug}`,
+    name: member.name,
+    file: `cast:${member.slug}`,
+    thumb: `/worlds/cast/${member.slug}.jpg`,
+    credit: "Miraveil original cast",
+    licence: "Original",
+    note: `${member.role} · ${member.note}`,
+    kind: "procedural" as const,
+  })),
 ];
 
 export const QUALITY_INFO: Record<QualityLevel, { label: string; note: string; pixelRatio: number; bloom: boolean; bloomStrength: number; shadows: boolean; rain: number }> = {

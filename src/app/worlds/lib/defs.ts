@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { buildNeonCity } from "./city-neon";
 import { buildSakuraCity } from "./city-sakura";
 import { buildLoftCity } from "./city-loft";
+import { buildAetherveilCity } from "./city-aetherveil";
 import type { CityBuildOpts, CityHandle } from "./city-types";
 import type { DistrictId } from "./types";
 import { WORLD_BOUNDS } from "@/lib/worlds-meta";
@@ -246,13 +247,74 @@ const LOFT_DEF: DistrictDef = {
   buildCity: buildLoftCity,
 };
 
+const AETHERVEIL_DEF: DistrictDef = {
+  id: "aetherveil",
+  districtNo: "District 04",
+  name: "Aetherveil",
+  jp: "アエターヴェイル",
+  storageKey: "miraveil.worlds.aetherveil.v1",
+  backdrop: "/worlds/aetherveil.jpg",
+  eyebrow: "Miraveil Worlds · District 04 · Playable",
+  timeline: "Dusk · 18:40",
+  intro:
+    "A rooftop sky terrace above the floating-ring city of Aetherveil. Walk the dusk terrace as one of the seven Aetherveil cast or a CC0 avatar, pass the ASV-9 supercar and the dropships, visit the Cast Hall, Night Market Ramen, Aether Vending, Veil Arcade, Aetherveil Shrine and the Sky Ring Overlook, recover six aether shards, then take a photo of the skyline.",
+  loadingLabel: "Raising the Aetherveil skyline…",
+  loadingSub: "Aetherveil · アエターヴェイル",
+  welcome: "Welcome to Aetherveil. The cast is waiting on the terrace.",
+  canvasLabel: "Aetherveil interactive 3D rooftop district",
+  shardNoun: "aether shard",
+  shardComplete: "All 6 aether shards recovered. Aetherveil complete.",
+  shardCount: 6,
+  photoEyebrow: "Aetherveil · Photo mode",
+  photoAlt: "Screenshot of Aetherveil",
+  photoFilePrefix: "miraveil-aetherveil",
+  avatarNote: "change it at the Cast Hall in-world.",
+  introNote:
+    "Runs on your device with Three.js, WebGL and the seven original Aetherveil cast figures. The concept art is the supplied Aetherveil gallery.",
+  bounds: { ...WORLD_BOUNDS.aetherveil, sidewalkX: 99, sidewalkLift: 0, camZMin: -68, camZMax: 74 },
+  spawn: { x: 0, z: 46 },
+  center: { x: 0, z: 40 },
+  resetLabel: "Return to the terrace",
+  resetToast: "Returned to the Aetherveil terrace",
+  teleports: {
+    south: { x: 0, z: 58, toast: "Maglev arrived: South Gate" },
+    cast: { x: 0, z: 25.5, toast: "Arrived at Cast Hall" },
+    arcade: { x: 0.4, z: -13, toast: "Arrived at Veil Arcade" },
+    overlook: { x: 0, z: -53.6, toast: "Arrived at Sky Ring Overlook" },
+  },
+  stops: [
+    { key: "south", name: "South Gate", note: "Maglev kiosk · South terrace" },
+    { key: "cast", name: "Cast Hall", note: "Meet the cast · change avatar" },
+    { key: "arcade", name: "Veil Arcade", note: "Cards and Neon Reflex" },
+    { key: "overlook", name: "Sky Ring Overlook", note: "Photo spot above the city" },
+  ],
+  cinematic: { cam: [0, 9.0, 62], look: [10, 2.4, -14], key: [0, 10, 42], sway: 2.2 },
+  palette: {
+    bg: 0x100b28,
+    fog: 0x2a1a4a,
+    fogDensity: 0.0026,
+    exposure: 1.0,
+    bloomStrength: 0.5,
+    bloomRadius: 0.6,
+    bloomThreshold: 0.82,
+    keyLight: 0xffe2c4,
+    keyLightIntensity: 14,
+  },
+  gradeTint: [1.02, 0.99, 1.03],
+  ambience: "loft",
+  ambienceNote: "Skyline hum, a warm synth pad and slow chimes",
+  map: { xScale: 3.6, zScale: 1.55, zCenter: 2, xHalf: 9.6, zHalf: 68, footLeft: "SOUTH · TERRACE", streetTop: "N · SKY RING" },
+  buildCity: buildAetherveilCity,
+};
+
 export const DISTRICTS: Record<DistrictId, DistrictDef> = {
   "neon-downtown": NEON_DEF,
   "sakura-district": SAKURA_DEF,
   "rooftop-loft": LOFT_DEF,
+  aetherveil: AETHERVEIL_DEF,
 };
 
-export const DISTRICT_IDS: DistrictId[] = ["neon-downtown", "sakura-district", "rooftop-loft"];
+export const DISTRICT_IDS: DistrictId[] = ["neon-downtown", "sakura-district", "rooftop-loft", "aetherveil"];
 
 export function getDistrict(id: string): DistrictDef {
   return DISTRICTS[id as DistrictId] ?? NEON_DEF;

@@ -36,6 +36,14 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "r-decor", label: "Place a piece of furniture in the loft", event: "decor", target: 1 },
     { id: "r-photo", label: "Take 1 photo of the skyline", event: "photo", target: 1 },
   ],
+  aetherveil: [
+    { id: "a-shards", label: "Recover 2 aether shards", event: "shard", target: 2 },
+    { id: "a-order", label: "Order once at Night Market Ramen or Aether Vending", event: "order", target: 1 },
+    { id: "a-visit", label: "Visit 3 different spots on the terrace", event: "visit", target: 3 },
+    { id: "a-arcade", label: "Win 3 calls in Veil Arcade", event: "arcade", target: 3 },
+    { id: "a-fortune", label: "Draw 2 omikuji fortunes at Aetherveil Shrine", event: "fortune", target: 2 },
+    { id: "a-photo", label: "Take 1 photo of the skyline", event: "photo", target: 1 },
+  ],
 };
 
 /** Local calendar date as YYYY-MM-DD. */

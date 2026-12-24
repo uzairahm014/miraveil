@@ -7,7 +7,7 @@ import { FURNITURE_CATALOG, FURNITURE_SLOTS } from "./lib/furniture";
 export const metadata: Metadata = {
   title: "Miraveil Worlds",
   description:
-    "Miraveil Worlds: step into interactive 3D anime places. Neon Downtown, Sakura District and Rooftop Loft are playable districts, and Kisetsu Ward is an open-world district. Avatars, furniture, daily missions, mini-games, photo mode and a real leaderboard.",
+    "Miraveil Worlds: step into interactive 3D anime places. Neon Downtown, Sakura District, Rooftop Loft and Aetherveil are playable districts, and Kisetsu Ward is an open-world district. Twelve avatars, furniture, daily missions, mini-games, photo mode and a real leaderboard.",
   alternates: { canonical: "/worlds" },
 };
 
@@ -42,11 +42,22 @@ const districts = [
     playable: true,
     mood: "Private room · Furniture · Skyline",
   },
+  {
+    slug: "aetherveil",
+    name: "Aetherveil",
+    jp: "アエターヴェイル",
+    tag: "District 04 · Playable now",
+    art: "/worlds/aetherveil-ingame.jpg",
+    text: "A rooftop sky terrace above a floating-ring city at dusk. Play as one of seven original Aetherveil cast figures, pass the ASV-9 supercar and dropships, visit the Cast Hall, Night Market Ramen, Aether Vending, Veil Arcade, Aetherveil Shrine and the Sky Ring Overlook, and recover six aether shards.",
+    playable: true,
+    mood: "Dusk · Sky ring · Cast",
+  },
 ];
 
 const inside = [
-  { icon: Gamepad2, title: "Walk as your avatar", text: "Five CC0 VRM characters with their original outfits and real bones: walking, sprinting, jumping, blinking and idle breathing. Switch at the Holo Gallery, Yukata Gallery or the loft's Wardrobe Corner." },
-  { icon: MapPin, title: "3 districts and 1 open ward", text: "Neon Downtown, Sakura District and Rooftop Loft each have six places and six collectibles. Kisetsu Ward is an open-world district with residents, a main quest, a shop and a cat." },
+  { icon: Gamepad2, title: "Walk as your avatar", text: "Twelve avatars with real bones for walking, sprinting, jumping, blinking and idle breathing: five CC0 VRM characters with their original outfits, plus seven original Aetherveil cast figures built in the browser (Hayate, Lilith, Sumire, Ren, Kaguya, Souji and Noa). Switch at the Holo Gallery, Yukata Gallery, Cast Hall or the loft's Wardrobe Corner." },
+  { icon: MapPin, title: "4 districts and 1 open ward", text: "Neon Downtown, Sakura District, Rooftop Loft and Aetherveil each have seven or six places and six collectibles. Kisetsu Ward is an open-world district with residents, a main quest, a shop and a cat." },
+  { icon: Compass, title: "Aetherveil: the floating-ring city", text: "A terrace above the city: sky ring, floating islands, pagodas, torii, a river with bridges, a maglev train, a lower street with bus and cars, three dropships, the ASV-9 supercar, sakura trees, lanterns, seven cast NPCs, seven spots and six aether shards." },
   { icon: Home, title: "An apartment you can change", text: `The Rooftop Loft has ${FURNITURE_SLOTS.length} floor spots and ${FURNITURE_CATALOG.length} furniture pieces — sofa, kotatsu, bookshelf, arcade cab, day bed, plants, lamps and more. Place, rotate and remove them; the layout is saved to your account and rebuilt in 3D when you return.` },
   { icon: Sparkles, title: "Hangouts and real games", text: "Hang out at the loft lounge (rest, lo-fi, cat nap, route planning), play High / Low cards and Neon Reflex in Neon Arcade, draw omikuji fortunes at the shrine, and chill at the poolside bar." },
   { icon: ListChecks, title: "Daily missions", text: "Three missions per district, the same for every player each day. Finish all three and claim one aura badge. Progress is saved and resets at local midnight." },
@@ -71,13 +82,13 @@ export default function WorldsPage() {
             <Compass className="h-3.5 w-3.5" /> Miraveil Worlds
           </div>
           <h1 className="mt-4 max-w-4xl text-4xl font-extrabold leading-[1.02] tracking-tight text-white sm:text-6xl">
-            The night city. The lantern lane. Your own loft. The open ward.
+            The night city. The lantern lane. Your loft. The sky terrace.
           </h1>
-          <div className="mt-2 text-sm font-semibold uppercase tracking-[0.4em] text-cyan-300/90">ネオン・ダウンタウン ／ 桜地区 ／ 屋上ロフト ／ 季節ワード</div>
+          <div className="mt-2 text-sm font-semibold uppercase tracking-[0.4em] text-cyan-300/90">ネオン・ダウンタウン ／ 桜地区 ／ 屋上ロフト ／ アエターヴェイル ／ 季節ワード</div>
           <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-zinc-300">
             Miraveil Worlds is a growing collection of interactive 3D anime places. <b className="text-white">Neon Downtown</b>,{" "}
-            <b className="text-white">Sakura District</b> and <b className="text-white">Rooftop Loft</b> are playable districts, and{" "}
-            <b className="text-white">Kisetsu Ward</b> is an open-world district. Walk as your own anime avatar, hang out, place furniture,
+            <b className="text-white">Sakura District</b>, <b className="text-white">Rooftop Loft</b> and <b className="text-white">Aetherveil</b> are playable districts, and{" "}
+            <b className="text-white">Kisetsu Ward</b> is an open-world district. Walk as one of twelve avatars, hang out, place furniture,
             play mini-games, finish daily missions, take photos and climb the real leaderboard.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -96,9 +107,9 @@ export default function WorldsPage() {
           </div>
           <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
             <span className="inline-flex items-center gap-2"><Moon className="h-3.5 w-3.5 text-cyan-300" /> Real-time Three.js</span>
-            <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> 3 playable districts + 1 open ward</span>
+            <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> 4 playable districts + 1 open ward</span>
             <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> Furniture + hangouts</span>
-            <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> 5 CC0 VRM avatars</span>
+            <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> 5 CC0 VRM + 7 Aetherveil cast</span>
             <span className="inline-flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-300" /> Works on phone + desktop</span>
           </div>
         </div>
@@ -112,12 +123,12 @@ export default function WorldsPage() {
             <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Choose a district</h2>
           </div>
           <p className="max-w-xl text-xs leading-relaxed text-zinc-500">
-            Every place below is playable now. Rooftop Loft left development and joins Neon Downtown and Sakura District with its own
-            save, daily missions, collectibles and furniture system.
+            Every place below is playable now. Aetherveil joins Neon Downtown, Sakura District and Rooftop Loft with its own city,
+            cast, seven spots, six collectibles, save and daily missions. Rooftop Loft keeps its furniture system.
           </p>
         </div>
 
-        <div className="mt-6 grid gap-5 lg:grid-cols-3">
+        <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {districts.map((d) => (
             <article
               key={d.slug}
@@ -234,8 +245,8 @@ export default function WorldsPage() {
             <h2 className="text-sm font-extrabold uppercase tracking-[0.16em] text-white">The world is getting bigger</h2>
           </div>
           <p className="mt-2 max-w-4xl text-[13px] leading-relaxed text-zinc-400">
-            Playable today: three districts (Neon Downtown, Sakura District, Rooftop Loft) and the Kisetsu Ward open world, each with its own
-            save, six district spots and six collectibles, daily missions, mini-games, the loft furniture system, photo mode and a real
+            Playable today: four districts (Neon Downtown, Sakura District, Rooftop Loft, Aetherveil) and the Kisetsu Ward open world, each with its own
+            save, district spots and six collectibles, daily missions, mini-games, the loft furniture system, photo mode and a real
             leaderboard. The world is still growing: it is not endless and the graphics are not AAA. More districts, a larger apartment
             system, live visits with friends, seasonal events and more arcade games come next and nothing on this page pretends they are
             built yet. See the <Link href="/updates" className="text-cyan-300 underline-offset-2 hover:underline">Updates</Link> page for

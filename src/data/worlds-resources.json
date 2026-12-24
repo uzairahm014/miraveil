@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T13:44:37.913Z",
+  "generatedAt": "2026-12-24T16:09:13.998Z",
   "cacheName": "miraveil-worlds-assets-v1",
   "gbThreshold": 1073741824,
   "groups": [
@@ -37,6 +37,14 @@
           "bytes": 348770
         },
         {
+          "url": "/worlds/aetherveil.jpg",
+          "bytes": 386281
+        },
+        {
+          "url": "/worlds/aetherveil-ingame.jpg",
+          "bytes": 124729
+        },
+        {
           "url": "/game/aetherveil/ensemble-city.png",
           "bytes": 3307879
         },
@@ -57,7 +65,7 @@
     {
       "id": "avatars",
       "label": "Avatar pack",
-      "note": "The five CC0 VRM anime avatars used in Miraveil Worlds and Kisetsu Ward, with their thumbnails.",
+      "note": "The five CC0 VRM anime avatars used in Miraveil Worlds and Kisetsu Ward, with their thumbnails, plus the seven Aetherveil cast thumbnails. The Aetherveil cast figures are built in the browser and need no model files.",
       "files": [
         {
           "url": "/models/original/Sendagaya_Shibu.vrm",
@@ -98,9 +106,37 @@
         {
           "url": "/models/thumbs/cool-heart.jpg",
           "bytes": 11586
+        },
+        {
+          "url": "/worlds/cast/hayate.jpg",
+          "bytes": 27947
+        },
+        {
+          "url": "/worlds/cast/lilith.jpg",
+          "bytes": 46253
+        },
+        {
+          "url": "/worlds/cast/sumire.jpg",
+          "bytes": 45607
+        },
+        {
+          "url": "/worlds/cast/ren.jpg",
+          "bytes": 44913
+        },
+        {
+          "url": "/worlds/cast/kaguya.jpg",
+          "bytes": 46128
+        },
+        {
+          "url": "/worlds/cast/souji.jpg",
+          "bytes": 43229
+        },
+        {
+          "url": "/worlds/cast/noa.jpg",
+          "bytes": 43089
         }
       ]
     }
   ],
-  "totalBytes": 62591803
+  "totalBytes": 63399979
 }

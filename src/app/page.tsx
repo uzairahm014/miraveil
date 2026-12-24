@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { all, get } from "@/lib/db";
 import { rowToAnime } from "@/lib/media";
+import { animeFromAniList, fetchAniListDetail } from "@/lib/anilist";
 import type { Anime } from "@/lib/types";
 import { getSessionUser } from "@/lib/auth";
 import { memberCount } from "@/lib/members";
@@ -117,9 +118,9 @@ function DatabaseUnavailableHome() {
               <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The former Nightfall game is now the open-world district Kisetsu Ward at `/worlds/kisetsu-ward`, inside Miraveil Worlds. It requires an account.</p>
             </div>
             <div className="panel p-4">
-              <p className="eyebrow">Aetherveil · visual direction</p>
+              <p className="eyebrow">Aetherveil · District 04 · Playable now</p>
               <p className="mt-2 text-sm font-medium">Supplied concept art</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">The supplied Aetherveil art is included as a reference gallery on the Games page; it is not represented as playable-game footage.</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#9b9bac]">Aetherveil is now a playable Miraveil Worlds district with seven original cast figures. The supplied art stays as the reference gallery; live screenshots come from the district itself.</p>
             </div>
           </div>
           <p className="mt-5 text-[0.68rem] text-[#747589]">Setup: copy `.env.example` to `.env.local`, set a PostgreSQL `DATABASE_URL`, then run `npm run db:seed`.</p>
@@ -214,9 +215,14 @@ async function HomePageWithDatabase() {
           const animeId = Number(String(row.ref).split(":")[0]);
           if (!Number.isFinite(animeId)) return null;
           const animeRow = await get("SELECT * FROM anime WHERE id = ? AND published = 1", animeId);
-          return animeRow
-            ? { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration }
-            : null;
+          if (animeRow) return { anime: rowToAnime(animeRow), ref: row.ref, position: row.position, duration: row.duration };
+          // Catalogue titles come from AniList, so look up the title there when it is not a local row.
+          try {
+            const { detail } = await fetchAniListDetail(animeId);
+            return detail ? { anime: animeFromAniList(detail), ref: row.ref, position: row.position, duration: row.duration } : null;
+          } catch {
+            return null;
+          }
         }),
       )
     ).filter((item): item is { anime: Anime; ref: string; position: number; duration: number } => Boolean(item));

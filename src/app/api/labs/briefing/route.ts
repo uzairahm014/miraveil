@@ -11,6 +11,7 @@ const WORLD_NAMES: Record<string, string> = {
   "neon-downtown": "Neon Downtown",
   "sakura-district": "Sakura District",
   "rooftop-loft": "Rooftop Loft",
+  aetherveil: "Aetherveil",
 };
 
 type WorldSaveRow = { world: string; save: string; updated_at: string };

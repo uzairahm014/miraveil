@@ -1446,6 +1446,28 @@ function swHistSave(anime, ep, sec, total) {
     localStorage.setItem(STREAM_HIST_KEY, JSON.stringify(t));
   } catch {}
 }
+/** Also save progress to the signed-in account so the home page Continue watching rail can resume it. */
+function swSyncServer(anime, ep, sec, dur, totalEps) {
+  try {
+    const position = Math.floor(Number(sec) || 0);
+    const duration = Math.floor(Number(dur) || 0);
+    if (position < 5 || !Number.isFinite(duration) || duration <= 0) return;
+    const title = anime.title?.english || anime.title?.romaji || "Unknown";
+    fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        kind: "episode",
+        ref: `${anime.id}:${ep}`,
+        label: `${title} · EP ${ep}`,
+        position,
+        duration,
+        meta: { title, ep, totalEps },
+      }),
+    }).catch(() => {});
+  } catch {}
+}
 
 /* ── StreamCard ─────────────────────────────────────────────────────── */
 function StreamCard({ anime, onWatch, histEntry }) {
@@ -2204,7 +2226,7 @@ function StreamWatchView({
     setNativeState({ status: "loading", source: null, note: "" });
     const target = segs.length ? resolveGlobalEp(segs, globalEp) : { anilistId: anime.id, localEp: globalEp };
     fetch(
-      `/api/stream/download-source?id=${encodeURIComponent(target.anilistId)}&ep=${encodeURIComponent(target.localEp)}&audio=${isDub ? "dub" : "sub"}`,
+      `/api/stream/play-source?id=${encodeURIComponent(target.anilistId)}&ep=${encodeURIComponent(target.localEp)}&audio=${isDub ? "dub" : "sub"}`,
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -2377,12 +2399,13 @@ function StreamWatchView({
             title={`${title} · EP ${globalEp} · ${isDub ? "DUB" : "SUB"}`}
             startAt={resumeAt}
             onState={setPlayerState}
-            onProgress={(sec) => {
+            onProgress={(sec, dur) => {
               setProgressSec(sec);
               const now = Date.now();
               if (now - lastHistRef.current > 5000) {
                 lastHistRef.current = now;
                 swHistSave(anime, globalEp, sec, totalEps);
+                swSyncServer(anime, globalEp, sec, dur, totalEps);
               }
             }}
             onEnded={handleNativeEnded}

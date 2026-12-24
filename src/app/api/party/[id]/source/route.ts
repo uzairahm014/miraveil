@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser, Unauthorized } from "@/lib/auth";
 import { get } from "@/lib/db";
-import { resolveMuxedSource } from "@/lib/stream-source";
+import { resolvePlaybackSource } from "@/lib/stream-source";
 import { getPartyRoom, partyEnded } from "@/lib/party";
 
 export const runtime = "nodejs";
@@ -50,7 +50,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }
 
     const audio = room.audio === "dub" ? "dub" : "sub";
-    const source = await resolveMuxedSource(Number(room.anime_id), Number(room.episode), audio);
+    const source = await resolvePlaybackSource(Number(room.anime_id), Number(room.episode), audio);
     if (!source) {
       return NextResponse.json(
         { error: "No direct stream is available for this episode right now." },
@@ -63,6 +63,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         kind: "hls",
         hlsUrl: source.hlsUrl,
         ref: source.ref ?? "playapi",
+        audioTrack: source.audioTrack ?? null,
         subtitles: Array.isArray(source.subtitles) ? source.subtitles.slice(0, 4) : [],
         label: source.label || "HD stream",
       },

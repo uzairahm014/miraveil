@@ -323,7 +323,36 @@ const NativePlayer = forwardRef(function NativePlayer(
         setLevels(heights);
         const saved = qualityRef.current;
         if (typeof saved === "number" && !heights.includes(saved)) setQuality("auto");
+        // Streams with several renditions (for example ACDN 240p-1080p) should open on
+        // the best picture, then let hls.js adapt down if the connection is slow.
+        const list = data?.levels || [];
+        if (list.length && (saved === "auto" || typeof saved !== "number" || !heights.includes(saved))) {
+          const startIdx = list.reduce((best, level, index) => {
+            const h = Number(level.height) || 0;
+            const bestH = Number(list[best]?.height) || 0;
+            return h > bestH ? index : best;
+          }, 0);
+          hls.startLevel = startIdx;
+          hls.nextLoadLevel = startIdx;
+        }
       });
+      // Streams with separate audio renditions (for example ACDN) list every
+      // language. Pick the audio track that matches SUB (Japanese) or DUB (English).
+      const pickAudioTrack = () => {
+        const want = source?.audioTrack;
+        if (!want || !hls) return;
+        const list = hls.audioTracks || [];
+        if (!list.length) return;
+        const index = list.findIndex((track) => {
+          const lang = String(track?.lang || "").toLowerCase();
+          const name = String(track?.name || "").toLowerCase();
+          if (want === "eng") return lang.startsWith("en") || /english|dub/.test(name);
+          return lang.startsWith("ja") || /japan/.test(name);
+        });
+        if (index >= 0 && hls.audioTrack !== index) hls.audioTrack = index;
+      };
+      hls.on(Hls.Events.MANIFEST_PARSED, pickAudioTrack);
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, pickAudioTrack);
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
         const level = hls.levels?.[data?.level];
         const height = Math.round(Number(level?.height) || 0);
@@ -363,7 +392,7 @@ const NativePlayer = forwardRef(function NativePlayer(
         /* noop */
       }
     };
-  }, [hlsUrl, sourceRef]);
+  }, [hlsUrl, sourceRef, source?.audioTrack]);
 
   // Apply a chosen quality to the live HLS instance. "auto" lets hls.js pick.
   useEffect(() => {
@@ -393,7 +422,7 @@ const NativePlayer = forwardRef(function NativePlayer(
       for (const sub of subs) {
         if (!sub || typeof sub.file !== "string") continue;
         try {
-          const res = await fetch(`/api/stream/hls?url=${encodeURIComponent(sub.file)}&ref=playapi&raw=1`);
+          const res = await fetch(`/api/stream/hls?url=${encodeURIComponent(sub.file)}&ref=${encodeURIComponent(sourceRef)}&raw=1`);
           if (!res.ok) continue;
           const text = await res.text();
           if (!text.includes("WEBVTT")) continue;
@@ -415,7 +444,7 @@ const NativePlayer = forwardRef(function NativePlayer(
       dead = true;
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [hlsUrl, source?.subtitles]);
+  }, [hlsUrl, source?.subtitles, sourceRef]);
 
   // Show the first subtitle track by default, or turn them all off.
   useEffect(() => {

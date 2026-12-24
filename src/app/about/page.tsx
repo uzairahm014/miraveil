@@ -31,7 +31,7 @@ const PILLARS = [
   { icon: Users, title: "Belong", text: "Profiles, posts, edits, direct messages, voice and video calls, points and creator rewards." },
   { icon: Sparkles, title: "Companion", text: "A 3D anime companion with a room, moods, reactions and a routine that follows your local time." },
   { icon: BookOpen, title: "Read your way", text: "A reader for manga you own, with vertical and page modes, right-to-left reading and saved progress." },
-  { icon: Gamepad2, title: "Play", text: "Miraveil Worlds: Neon Downtown, Sakura District, Rooftop Loft and the Kisetsu Ward open-world district." },
+  { icon: Gamepad2, title: "Play", text: "Miraveil Worlds: Neon Downtown, Sakura District, Rooftop Loft, Aetherveil and the Kisetsu Ward open-world district." },
 ];
 
 export default function AboutPage() {

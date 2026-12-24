@@ -16,6 +16,7 @@ const TABS = [
   { id: "neon-downtown", name: "Neon Downtown", jp: "ネオン・ダウンタウン" },
   { id: "sakura-district", name: "Sakura District", jp: "桜地区" },
   { id: "rooftop-loft", name: "Rooftop Loft", jp: "屋上ロフト" },
+  { id: "aetherveil", name: "Aetherveil", jp: "アエターヴェイル" },
 ] as const;
 
 function clock(sec: number): string {

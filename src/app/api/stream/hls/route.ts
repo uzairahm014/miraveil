@@ -48,28 +48,63 @@ function rewritePlaylist(text: string, baseUrl: string, ref: string): string {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const targetRaw = url.searchParams.get("url") || "";
-  const ref = url.searchParams.get("ref") === "megaup" ? "megaup" : "playapi";
+  const refRaw = url.searchParams.get("ref");
+  const ref = refRaw === "megaup" ? "megaup" : refRaw === "acdn" ? "acdn" : "playapi";
   const wantsPlaylist = url.searchParams.get("pl") === "1";
   const rawMode = url.searchParams.get("raw") === "1";
   const target = allowedStreamUrl(targetRaw);
   if (!target) {
     return NextResponse.json({ ok: false, error: "That stream URL is not allowed." }, { status: 400 });
   }
-  const referer = ref === "megaup" ? "https://megaup.buzz/" : streamReferer(target.toString());
+  const referer =
+    ref === "megaup"
+      ? "https://megaup.buzz/"
+      : ref === "acdn"
+        ? "https://ravok.buzz/"
+        : streamReferer(target.toString());
   try {
-    const upstream = await fetch(target.toString(), {
-      headers: {
-        accept: "*/*",
-        "user-agent": UA,
-        referer,
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(30000),
-      cache: "no-store",
-    });
-    if (!upstream.ok || !upstream.body) {
+    // Follow redirects by hand so every hop is checked against the same allow-list.
+    let current = target.toString();
+    let upstream: Response | null = null;
+    for (let hop = 0; hop < 4; hop += 1) {
+      const res = await fetch(current, {
+        headers: {
+          accept: "*/*",
+          "user-agent": UA,
+          referer,
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(30000),
+        cache: "no-store",
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location) {
+          upstream = res;
+          break;
+        }
+        let nextRaw = "";
+        try {
+          nextRaw = new URL(location, current).toString();
+        } catch {
+          nextRaw = "";
+        }
+        const next = allowedStreamUrl(nextRaw);
+        if (!next) {
+          return NextResponse.json(
+            { ok: false, error: "The stream redirected to a host that is not allowed." },
+            { status: 502 },
+          );
+        }
+        current = next.toString();
+        continue;
+      }
+      upstream = res;
+      break;
+    }
+    if (!upstream || !upstream.ok || !upstream.body) {
       return NextResponse.json(
-        { ok: false, error: `Source returned ${upstream.status}.` },
+        { ok: false, error: `Source returned ${upstream?.status ?? "no response"}.` },
         { status: 502 },
       );
     }
@@ -78,7 +113,7 @@ export async function GET(request: Request) {
       !rawMode && (wantsPlaylist || isPlaylistTarget(target.toString()) || contentType.toLowerCase().includes("mpegurl"));
     if (isPlaylist) {
       const text = await upstream.text();
-      const rewritten = text.includes("#EXTM3U") ? rewritePlaylist(text, upstream.url || target.toString(), ref) : text;
+      const rewritten = text.includes("#EXTM3U") ? rewritePlaylist(text, current, ref) : text;
       return new Response(rewritten, {
         status: 200,
         headers: {

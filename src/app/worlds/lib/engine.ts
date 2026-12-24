@@ -10,6 +10,7 @@ import type { CityHandle, Poi } from "./city-types";
 import type { FurniturePlacement } from "./furniture";
 import type { DistrictDef } from "./defs";
 import { buildNeonEnvironment } from "./textures";
+import { buildCastFigure } from "./cast";
 import { DistrictAmbience } from "./audio";
 import {
   QUALITY_INFO,
@@ -540,6 +541,23 @@ export class WorldEngine {
     const token = ++this.loadToken;
     const option = WORLD_CHARACTERS.find((c) => c.id === id) ?? WORLD_CHARACTERS[0];
     this.emit({ type: "loading", progress: 0.18, label: `Loading ${option.name}…` });
+    // Aetherveil cast: built in the browser as a real figure with the same
+    // humanoid bones the VRM avatars use, so walking and idle motion match.
+    if (option.kind === "procedural") {
+      if (this.disposed || token !== this.loadToken) return;
+      const figure = buildCastFigure(option.file.replace(/^cast:/, ""), { npc: false });
+      this.disposeAvatar();
+      this.vrm = figure as unknown as VrmLike;
+      this.bones = null;
+      this.boneBase = {};
+      this.characterId = option.id;
+      this.avatarRoot.add(figure.scene);
+      this.avatarRoot.visible = this.camMode === "third";
+      this.captureBones();
+      this.emit({ type: "loading", progress: 1, label: `Ready · ${option.name}` });
+      this.emit({ type: "ready" });
+      return;
+    }
     try {
       const loader = new GLTFLoader();
       loader.register((parser) => new VRMLoaderPlugin(parser));

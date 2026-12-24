@@ -499,7 +499,7 @@ function PersonalityLab() {
 /* 13. World Simulator                                                 */
 /* ================================================================== */
 
-type SimDistrict = "neon-downtown" | "sakura-district" | "rooftop-loft";
+type SimDistrict = "neon-downtown" | "sakura-district" | "rooftop-loft" | "aetherveil";
 type SimPoint = { hour: number; visitors: number; revenue: number; mood: number; energy: number };
 type SimDay = { day: number; weather: string; points: SimPoint[]; totalVisitors: number; revenue: number; avgMood: number; endEnergy: number; events: string[] };
 type SimScenario = { name: string; seed: string; district: SimDistrict; days: number; summary: string; savedAt: string };
@@ -528,6 +528,14 @@ const SIM_DISTRICTS: { id: SimDistrict; name: string; base: number; spend: numbe
     spend: 42,
     hours: "Peak 18:00–01:00 · skyline view",
     flavour: ["String lights come on across the terrace", "Telescope queue grows after dark", "Loft kitchen runs a late supper", "Pool reflections pull people outside"],
+  },
+  {
+    id: "aetherveil",
+    name: "Aetherveil",
+    base: 170,
+    spend: 38,
+    hours: "Peak 17:00–22:00 · sky terrace",
+    flavour: ["The ASV-9 draws a crowd by the terrace rail", "Dropships cross the Aether Ring at sunset", "Cast Hall photos fill the evening queue", "Night Market Ramen sells out before the maglev passes"],
   },
 ];
 

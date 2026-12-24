@@ -70,6 +70,7 @@ type Source = {
   hlsUrl?: string;
   url?: string;
   ref?: string;
+  audioTrack?: string | null;
   subtitles?: { file: string; label?: string }[];
   label?: string;
 };
@@ -532,6 +533,23 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
           fragLoadingTimeOut: 35000,
         });
         hlsRef.current = hls;
+        // Streams with separate audio renditions (for example ACDN) list every language;
+        // pick the one for the room's audio (SUB = Japanese, DUB = English).
+        const pickAudioTrack = () => {
+          const want = source.audioTrack;
+          if (!want || !hls) return;
+          const list = hls.audioTracks || [];
+          if (!list.length) return;
+          const index = list.findIndex((track) => {
+            const lang = String(track?.lang || "").toLowerCase();
+            const name = String(track?.name || "").toLowerCase();
+            if (want === "eng") return lang.startsWith("en") || /english|dub/.test(name);
+            return lang.startsWith("ja") || /japan/.test(name);
+          });
+          if (index >= 0 && hls.audioTrack !== index) hls.audioTrack = index;
+        };
+        hls.on(Hls.Events.MANIFEST_PARSED, pickAudioTrack);
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, pickAudioTrack);
         hls.attachMedia(video);
         hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(playlistUrl));
         hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -568,7 +586,7 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
         if (!subtitle?.file) continue;
         try {
           const response = await fetch(
-            `/api/stream/hls?url=${encodeURIComponent(subtitle.file)}&ref=playapi&raw=1`,
+            `/api/stream/hls?url=${encodeURIComponent(subtitle.file)}&ref=${encodeURIComponent(source.ref || "playapi")}&raw=1`,
           );
           if (!response.ok) continue;
           const text = await response.text();

@@ -7,20 +7,32 @@
  * separate audio; the caller checks the playlist before using one.
  */
 
+import { resolveAcdnSource } from "./acdn-source";
+import { allowedStreamUrl } from "./stream-guard";
+export { allowedStreamUrl };
+
 export type StreamAudio = "sub" | "dub";
 
 export type StreamSubtitle = { file: string; label?: string; default?: boolean };
+
+export type StreamRef = "playapi" | "megaup" | "acdn";
 
 export type MuxedSource = {
   provider: string;
   label: string;
   server: string;
   hlsUrl: string;
-  ref: "playapi";
+  ref: StreamRef;
   rawStreamUrl?: string;
   subtitles: StreamSubtitle[];
   intro?: unknown;
   outro?: unknown;
+};
+
+/** A source the built-in player can play. It may carry separate audio tracks. */
+export type PlaybackSource = MuxedSource & {
+  demuxed?: boolean;
+  audioTrack?: "jpn" | "eng";
 };
 
 const UA =
@@ -28,38 +40,6 @@ const UA =
 
 export const PLAYAPI_SERVERS = ["vidstream", "megaplay", "acdn", "flixcloud"] as const;
 type PlayApiServer = (typeof PLAYAPI_SERVERS)[number];
-
-// Only these hosts may be fetched by the stream proxy. It is not an open proxy.
-const ALLOWED_HOSTS = [
-  "codebase-to-canvas-journey.lovable.app",
-  "anime.playapi.cyou",
-  "enc-dec.app",
-  "flixcloud.cc",
-  "fetch9.flixcloud.cc",
-  "ravok.buzz",
-  "as-cdn27.top",
-  "nexabloom.top",
-  "fetch1.nexabloom.top",
-  "imgnex.top",
-  "ncdn.imgnex.top",
-  "nekotube.cc",
-  "veloxcdn.team",
-  "bb.veloxcdn.team",
-  "qra5z.mysubsplay.com",
-];
-
-export function allowedStreamUrl(raw: string): URL | null {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:") return null;
-    if (url.username || url.password) return null;
-    const host = url.hostname.toLowerCase();
-    if (!ALLOWED_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed))) return null;
-    return url;
-  } catch {
-    return null;
-  }
-}
 
 /** The upstream host that must see this referer for the request to pass. */
 export function streamReferer(raw: string): string {
@@ -225,6 +205,52 @@ export async function resolveMuxedSource(
     const stale = resolveCache.get(key);
     if (stale && Date.now() - stale.at < 60_000) return stale.data;
     resolveCache.set(key, { at: Date.now(), data: null });
+  }
+  return found;
+}
+
+const playbackCache = new Map<string, { at: number; data: PlaybackSource | null }>();
+
+/**
+ * Best source for the built-in player. A single-file PlayAPI stream is used
+ * first when one exists. When PlayAPI has none, the ACDN resolver runs the
+ * same provider path as the PlayAPI embed page, so playback still works.
+ */
+export async function resolvePlaybackSource(
+  anilistId: number,
+  episode: number,
+  audio: StreamAudio,
+  preferredServer?: string,
+): Promise<PlaybackSource | null> {
+  const key = `${anilistId}|${episode}|${audio}|${preferredServer || ""}`;
+  const cached = playbackCache.get(key);
+  if (cached && Date.now() - cached.at < RESOLVE_TTL_MS) return cached.data;
+
+  let found: PlaybackSource | null = null;
+  const muxed = await resolveMuxedSource(anilistId, episode, audio, preferredServer);
+  if (muxed) {
+    found = { ...muxed, demuxed: false };
+  } else {
+    const acdn = await resolveAcdnSource(anilistId, episode, audio);
+    if (acdn) {
+      found = {
+        provider: "acdn",
+        label: "ACDN HD",
+        server: "acdn",
+        hlsUrl: acdn.streamUrl,
+        ref: "acdn",
+        subtitles: acdn.subtitles,
+        demuxed: acdn.demuxed,
+        audioTrack: audio === "dub" ? "eng" : "jpn",
+      };
+    }
+  }
+
+  if (found) playbackCache.set(key, { at: Date.now(), data: found });
+  else {
+    const stale = playbackCache.get(key);
+    if (stale && Date.now() - stale.at < 60_000) return stale.data;
+    playbackCache.set(key, { at: Date.now(), data: null });
   }
   return found;
 }

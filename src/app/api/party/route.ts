@@ -3,7 +3,7 @@ import { requireUser, Unauthorized } from "@/lib/auth";
 import { rateLimit } from "@/lib/community";
 import { get, run } from "@/lib/db";
 import { fetchAniListDetail } from "@/lib/anilist";
-import { resolveMuxedSource } from "@/lib/stream-source";
+import { resolvePlaybackSource } from "@/lib/stream-source";
 import { PARTY_TTL_MS, newPartyId } from "@/lib/party";
 
 export const runtime = "nodejs";
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
         title = detail.titleEnglish || detail.titleRomaji || detail.title;
         cover = detail.cover;
       }
-      const source = await resolveMuxedSource(animeId, episode, audio);
+      const source = await resolvePlaybackSource(animeId, episode, audio);
       if (!source) {
         return NextResponse.json(
           {

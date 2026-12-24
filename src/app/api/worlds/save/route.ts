@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Spawn Z used when a save has no valid position yet. */
-const SPAWN_Z: Record<WorldId, number> = { "neon-downtown": 10, "sakura-district": 38, "rooftop-loft": 16 };
+const SPAWN_Z: Record<WorldId, number> = { "neon-downtown": 10, "sakura-district": 38, "rooftop-loft": 16, aetherveil: 46 };
 
 /** Upper limits for numbers a browser reports; the score caps them again. */
 const LIMITS = {
@@ -35,7 +35,7 @@ function cleanDaily(raw: unknown): { date: string; progress: Record<string, numb
   const progRaw = (input.progress ?? {}) as Record<string, unknown>;
   if (progRaw && typeof progRaw === "object") {
     for (const key of Object.keys(progRaw).slice(0, 16)) {
-      if (!/^[nsr]-[a-z]{2,12}$/.test(key)) continue;
+      if (!/^[nsra]-[a-z]{2,12}$/.test(key)) continue;
       progress[key] = intIn(progRaw[key], 0, 999, 0);
     }
   }
@@ -61,7 +61,7 @@ function cleanSave(raw: unknown, world: WorldId) {
   return {
     version: 1 as const,
     world,
-    characterId: /^builtin:[a-z]{1,20}$/.test(characterId) ? characterId : "builtin:shibu",
+    characterId: /^(builtin|aether):[a-z]{1,20}$/.test(characterId) ? characterId : "builtin:shibu",
     x: Number(numIn(input.x, -bounds.xMax, bounds.xMax, 0).toFixed(2)),
     z: Number(numIn(input.z, bounds.zMin, bounds.zMax, SPAWN_Z[world]).toFixed(2)),
     yaw: Number(numIn(input.yaw, -100, 100, 0).toFixed(3)),

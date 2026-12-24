@@ -71,14 +71,15 @@ export function Minimap({
   const deg = ((Math.PI - hud.facing) * 180) / Math.PI;
   const sakura = def.id === "sakura-district";
   const loft = def.id === "rooftop-loft";
+  const aether = def.id === "aetherveil";
   return (
     <div className="mvw-minimap mvw-glass" aria-hidden="true">
       <div className="mvw-minimap-title"><span>District Map</span><span>{map.streetTop}</span></div>
       <svg viewBox="0 0 96 260" role="presentation">
         <defs>
           <linearGradient id="mvw-map-street" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={sakura ? "#3a2030" : loft ? "#2a2138" : "#15102c"} />
-            <stop offset="1" stopColor={sakura ? "#241726" : loft ? "#191428" : "#0b0a1d"} />
+            <stop offset="0" stopColor={sakura ? "#3a2030" : loft ? "#2a2138" : aether ? "#1d1840" : "#15102c"} />
+            <stop offset="1" stopColor={sakura ? "#241726" : loft ? "#191428" : aether ? "#101438" : "#0b0a1d"} />
           </linearGradient>
         </defs>
         <rect x="4" y="4" width="88" height="252" rx="14" fill="rgba(8,8,20,0.55)" stroke="rgba(255,255,255,0.08)" />
@@ -118,13 +119,13 @@ export function Minimap({
           if (shards.includes(shard.id)) return null;
           const sx = toX(shard.x);
           const sy = toY(shard.z);
-          const fill = sakura ? "#ffc2da" : loft ? "#ffe08a" : "#fef08a";
+          const fill = sakura ? "#ffc2da" : loft ? "#ffe08a" : aether ? "#a5f3fc" : "#fef08a";
           return <rect key={shard.id} x={sx - 2} y={sy - 2} width="4" height="4" fill={fill} transform={`rotate(45 ${sx} ${sy})`} opacity="0.9" />;
         })}
         {/* player arrow */}
         <circle cx={px} cy={py} r="9" fill="rgba(103,232,249,0.14)" />
         <g transform={`translate(${px} ${py}) rotate(${deg})`}>
-          <path d="M0 -6 L4.4 4.6 L0 2.4 L-4.4 4.6 Z" fill={sakura ? "#ffb7d5" : loft ? "#fde68a" : "#67e8f9"} stroke="#04121a" strokeWidth="0.8" />
+          <path d="M0 -6 L4.4 4.6 L0 2.4 L-4.4 4.6 Z" fill={sakura ? "#ffb7d5" : loft ? "#fde68a" : aether ? "#c4b5fd" : "#67e8f9"} stroke="#04121a" strokeWidth="0.8" />
         </g>
       </svg>
       <div className="mvw-minimap-foot"><span>{map.footLeft}</span><span>◆ {shards.length}/{def.shardCount}</span></div>
@@ -164,10 +165,15 @@ const RAMEN_MENU = [
 ];
 
 function RamenPanel(p: PanelProps) {
+  const aether = p.def.id === "aetherveil";
   return (
     <>
-      <DrawerHead eyebrow="深夜ラーメン · Food stop" title="Midnight Ramen" onClose={p.onClose} />
-      <p className="lead">A counter seat under the amber lantern. Steam rolls off the pot, the chef nods, and the rain keeps falling outside. Order a bowl — your order count is saved with your world progress.</p>
+      <DrawerHead eyebrow={aether ? "屋台ラーメン · Night market" : "深夜ラーメン · Food stop"} title={aether ? "Night Market Ramen" : "Midnight Ramen"} onClose={p.onClose} />
+      <p className="lead">
+        {aether
+          ? "A steaming stall on the Aetherveil terrace, under red lanterns at dusk. The chef nods as the maglev passes below. Order a bowl — your order count is saved with your world progress."
+          : "A counter seat under the amber lantern. Steam rolls off the pot, the chef nods, and the rain keeps falling outside. Order a bowl — your order count is saved with your world progress."}
+      </p>
       <h3>Tonight&apos;s menu</h3>
       <div className="mvw-menu-list">
         {RAMEN_MENU.map((item) => (
@@ -379,7 +385,7 @@ function ArcadePanel(p: PanelProps) {
   const [tab, setTab] = useState<"cards" | "reflex">("cards");
   return (
     <>
-      <DrawerHead eyebrow="ゲームセンター · Two games" title="Neon Arcade" onClose={p.onClose} />
+      <DrawerHead eyebrow={p.def.id === "aetherveil" ? "ヴェイル・アーケード · Two games" : "ゲームセンター · Two games"} title={p.def.id === "aetherveil" ? "Veil Arcade" : "Neon Arcade"} onClose={p.onClose} />
       <div className="mvw-seg two" style={{ marginBottom: 12 }}>
         <button type="button" className={tab === "cards" ? "on" : ""} onClick={() => setTab("cards")}>High / Low</button>
         <button type="button" className={tab === "reflex" ? "on" : ""} onClick={() => setTab("reflex")}>Neon Reflex</button>
@@ -487,7 +493,7 @@ const VENDING_ITEMS = [
 function VendingPanel(p: PanelProps) {
   return (
     <>
-      <DrawerHead eyebrow="自動販売機 · 24H" title="Smart Vending" onClose={p.onClose} />
+      <DrawerHead eyebrow="自動販売機 · 24H" title={p.def.id === "aetherveil" ? "Aether Vending" : "Smart Vending"} onClose={p.onClose} />
       <p className="lead">The machine hums under the blue light. Pick a drink for the walk — it is saved to your tab.</p>
       <div className="mvw-menu-list" style={{ marginTop: 14 }}>
         {VENDING_ITEMS.map((item) => (
@@ -644,8 +650,12 @@ function FortunePanel(p: PanelProps) {
   };
   return (
     <>
-      <DrawerHead eyebrow="おみくじ · Fortune" title="Omikuji Shrine" onClose={p.onClose} />
-      <p className="lead">Shake the wooden box, pull one paper slip, and read your fortune for the day. Every draw counts towards the daily shrine mission.</p>
+      <DrawerHead eyebrow="おみくじ · Fortune" title={p.def.id === "aetherveil" ? "Aetherveil Shrine" : "Omikuji Shrine"} onClose={p.onClose} />
+      <p className="lead">
+        {p.def.id === "aetherveil"
+          ? "Shake the wooden box at the lantern shrine, pull one paper slip, and read your fortune for the day. Every draw counts towards the daily shrine mission."
+          : "Shake the wooden box, pull one paper slip, and read your fortune for the day. Every draw counts towards the daily shrine mission."}
+      </p>
       <div className="mvw-arcade-stage">
         <div className="mvw-fortune-result" role="status" style={{ textAlign: "center", width: "100%" }}>
           {last ? (
@@ -677,11 +687,16 @@ function FortunePanel(p: PanelProps) {
 /* ------------------------------------------------------------------ */
 
 function GalleryPanel(p: PanelProps) {
-  const place = p.def.id === "sakura-district" ? "at the Yukata Gallery" : "at the Holo Gallery";
+  const aether = p.def.id === "aetherveil";
+  const place = p.def.id === "sakura-district" ? "at the Yukata Gallery" : aether ? "at the Cast Hall" : "at the Holo Gallery";
   return (
     <>
-      <DrawerHead eyebrow="着物 · Characters" title={p.def.id === "sakura-district" ? "Yukata Gallery" : "Holo Gallery"} onClose={p.onClose} />
-      <p className="lead">Choose the runner you control in {p.def.name}. Every avatar is a CC0 VRM model with real bones, idle breathing, blinking, walking and jump poses. You can switch any time, including {place}.</p>
+      <DrawerHead eyebrow={aether ? "キャスト · Original cast" : "着物 · Characters"} title={p.def.id === "sakura-district" ? "Yukata Gallery" : aether ? "Cast Hall" : "Holo Gallery"} onClose={p.onClose} />
+      <p className="lead">
+        {aether
+          ? "Choose who you play in Aetherveil. Seven original Aetherveil cast figures are built in your browser with real bones (Hayate, Lilith, Sumire, Ren, Kaguya, Souji and Noa), and five CC0 VRM avatars also join the hall. Walking, sprinting, jumping, blinking and idle breathing all work. Switch any time, including at the Cast Hall."
+          : `Choose the runner you control in ${p.def.name}. Every avatar is a CC0 VRM model with real bones, idle breathing, blinking, walking and jump poses. You can switch any time, including ${place}.`}
+      </p>
       <div className="mvw-chars" style={{ marginTop: 14 }}>
         {WORLD_CHARACTERS.map((c) => {
           const active = p.save.characterId === c.id;
@@ -707,7 +722,10 @@ function GalleryPanel(p: PanelProps) {
         })}
       </div>
       <h3>Credits</h3>
-      <p>Avatars by VRoid Project and Polygonal Mind (CC0 1.0). Scenes, buildings, signs and sound are original Miraveil work, rendered live with Three.js.</p>
+      <p>
+        {aether ? "Aetherveil cast: original Miraveil characters built in the browser from the supplied Aetherveil art direction. " : ""}
+        VRM avatars by VRoid Project and Polygonal Mind (CC0 1.0). Scenes, buildings, vehicles, signs and sound are original Miraveil work, rendered live with Three.js.
+      </p>
     </>
   );
 }
@@ -977,8 +995,14 @@ export function PoiPanel(p: PanelProps) {
     case "arcade":
       return <ArcadePanel {...p} />;
     case "station":
+      if (p.def.id === "aetherveil") {
+        return <RidePanel p={p} eyebrow="マグレヴ · Fast travel" title="Maglev Platform" lead="The elevated maglev glides along the terrace rail. Pick a stop to travel along Aetherveil in a moment." />;
+      }
       return <StationPanel {...p} />;
     case "viewpoint":
+      if (p.def.id === "aetherveil") {
+        return <ViewpointPanel p={p} eyebrow="天空の展望台 · Camera" title="Sky Ring Overlook" lead="The whole floating-ring city opens below the glass deck: pagodas, torii, the river and the ASV-9 on the terrace behind you. Ride the cinematic camera or take a clean high-resolution photo." />;
+      }
       return <ViewpointPanel p={p} eyebrow="展望台 · Camera" title="Skyline Viewpoint" lead="The best seat above the neon. Ride the cinematic camera or take a clean high-resolution photo of the street." />;
     case "vending":
       return <VendingPanel {...p} />;
