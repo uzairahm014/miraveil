@@ -20,6 +20,7 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "n-arcade", label: "Win 3 calls in Neon Arcade", event: "arcade", target: 3 },
     { id: "n-reflex", label: "Finish a Neon Reflex run in 500 ms or faster", event: "reflex", target: 1 },
     { id: "n-photo", label: "Take 1 photo", event: "photo", target: 1 },
+    { id: "n-npc", label: "Talk to 2 Neon Downtown residents", event: "npc", target: 2 },
   ],
   "sakura-district": [
     { id: "s-shards", label: "Recover 2 sakura petals", event: "shard", target: 2 },
@@ -27,6 +28,7 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "s-visit", label: "Visit 3 different spots", event: "visit", target: 3 },
     { id: "s-fortune", label: "Draw 2 omikuji fortunes", event: "fortune", target: 2 },
     { id: "s-photo", label: "Take 1 photo", event: "photo", target: 1 },
+    { id: "s-npc", label: "Talk to 2 Sakura District residents", event: "npc", target: 2 },
   ],
   "rooftop-loft": [
     { id: "r-stars", label: "Recover 2 rooftop stars", event: "shard", target: 2 },
@@ -35,6 +37,7 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "r-hangout", label: "Hang out at the Loft Lounge", event: "hangout", target: 1 },
     { id: "r-decor", label: "Place a piece of furniture in the loft", event: "decor", target: 1 },
     { id: "r-photo", label: "Take 1 photo of the skyline", event: "photo", target: 1 },
+    { id: "r-npc", label: "Talk to 2 Rooftop Loft residents", event: "npc", target: 2 },
   ],
   aetherveil: [
     { id: "a-shards", label: "Recover 2 aether shards", event: "shard", target: 2 },
@@ -43,6 +46,7 @@ export const MISSION_POOLS: Record<DistrictId, MissionDef[]> = {
     { id: "a-arcade", label: "Win 3 calls in Veil Arcade", event: "arcade", target: 3 },
     { id: "a-fortune", label: "Draw 2 omikuji fortunes at Aetherveil Shrine", event: "fortune", target: 2 },
     { id: "a-photo", label: "Take 1 photo of the skyline", event: "photo", target: 1 },
+    { id: "a-npc", label: "Talk to 2 Aetherveil residents", event: "npc", target: 2 },
   ],
 };
 

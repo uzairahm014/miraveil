@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DistrictDef } from "./defs";
 import { normalizeFurniture } from "./furniture";
 import { bumpDaily, normalizeDaily, todayKey } from "./missions";
+import { normalizeNpcs } from "./npc-data";
 import { defaultSave, WORLD_CHARACTERS, type MissionEvent, type WorldSave } from "./types";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -29,6 +30,7 @@ export function mergeSave(raw: Partial<WorldSave> | null | undefined, def: Distr
     merged[key] = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
   }
   merged.furniture = normalizeFurniture(raw.furniture);
+  merged.npcs = normalizeNpcs(raw.npcs, def.id);
   merged.fortuneLuck = typeof merged.fortuneLuck === "string" ? merged.fortuneLuck.slice(0, 80) : "";
   return merged;
 }

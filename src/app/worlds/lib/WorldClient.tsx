@@ -7,6 +7,8 @@ import type { Poi } from "./city-types";
 import { DISTRICTS } from "./defs";
 import { WorldEngine } from "./engine";
 import Joystick from "./Joystick";
+import NpcPanel from "./NpcPanel";
+import { emptyProgress, npcById, type NpcPrompt, type NpcProgress } from "./npc-data";
 import { allMissionsDone, normalizeDaily, todayKey } from "./missions";
 import { DailyPanel, Minimap, PoiPanel, SettingsPanel } from "./panels";
 import { useWorldSave } from "./useWorldSave";
@@ -47,10 +49,13 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   const [mode, setMode] = useState<Mode>("intro");
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState("Preparing the district…");
-  const [hud, setHud] = useState<WorldHud>({ fps: 0, x: def.spawn.x, z: def.spawn.z, facing: Math.PI, speed: 0, shardCount: 0, nearPoiId: null, cinematic: false });
+  const [hud, setHud] = useState<WorldHud>({ fps: 0, x: def.spawn.x, z: def.spawn.z, facing: Math.PI, speed: 0, shardCount: 0, nearPoiId: null, cinematic: false, interior: null });
   const [pois, setPois] = useState<Poi[]>([]);
   const [shardMarks, setShardMarks] = useState<{ id: number; x: number; z: number }[]>([]);
   const [nearPoi, setNearPoi] = useState<Poi | null>(null);
+  const [nearNpc, setNearNpc] = useState<NpcPrompt | null>(null);
+  const [npcOpen, setNpcOpen] = useState<string | null>(null);
+  const [interior, setInterior] = useState<string | null>(null);
   const [panel, setPanel] = useState<Poi | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
@@ -63,12 +68,14 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   const settingsRef = useRef(false);
   const dailyRef = useRef(false);
   const photoRef = useRef<string | null>(null);
+  const npcRef = useRef<string | null>(null);
   panelRef.current = panel;
   settingsRef.current = settingsOpen;
   dailyRef.current = dailyOpen;
   photoRef.current = photo;
+  npcRef.current = npcOpen;
 
-  const overlayOpen = Boolean(panel || settingsOpen || dailyOpen || photo);
+  const overlayOpen = Boolean(panel || settingsOpen || dailyOpen || photo || npcOpen);
 
   const pushToast = useCallback((text: string) => {
     const id = ++toastSeq.current;
@@ -109,6 +116,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
     (poi: Poi) => {
       setSettingsOpen(false);
       setDailyOpen(false);
+      setNpcOpen(null);
       setPanel(poi);
       engineRef.current?.markVisited(poi.id);
       const prev = saveRef.current;
@@ -121,18 +129,30 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   );
 
   const closePanel = useCallback(() => setPanel(null), []);
+  const closeNpc = useCallback(() => setNpcOpen(null), []);
   const openSettings = useCallback(() => {
     setPanel(null);
     setDailyOpen(false);
+    setNpcOpen(null);
     setSettingsOpen(true);
   }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const openDaily = useCallback(() => {
     setPanel(null);
     setSettingsOpen(false);
+    setNpcOpen(null);
     setDailyOpen(true);
   }, []);
   const closeDaily = useCallback(() => setDailyOpen(false), []);
+
+  const saveNpc = useCallback(
+    (npcId: string, next: NpcProgress, mission: "talk" | "activity" | null) => {
+      const prev = saveRef.current;
+      applySave({ npcs: { ...prev.npcs, [npcId]: next } });
+      if (mission) bumpMission("npc", 1);
+    },
+    [applySave, bumpMission, saveRef],
+  );
 
   const takePhoto = useCallback(() => {
     const data = engineRef.current?.capturePhoto();
@@ -254,6 +274,21 @@ export default function WorldClient({ district }: { district: DistrictId }) {
         pushToast(event.mode === "first" ? "First-person camera" : "Third-person camera");
         break;
       }
+      case "npc": {
+        setNearNpc(event.npc);
+        break;
+      }
+      case "talk": {
+        setPanel(null);
+        setSettingsOpen(false);
+        setDailyOpen(false);
+        setNpcOpen(event.npcId);
+        break;
+      }
+      case "interior": {
+        setInterior(event.name);
+        break;
+      }
       case "error": {
         pushToast(event.message);
         break;
@@ -326,11 +361,12 @@ export default function WorldClient({ district }: { district: DistrictId }) {
       if (photoRef.current) closePhoto();
       else if (settingsRef.current) closeSettings();
       else if (dailyRef.current) closeDaily();
+      else if (npcRef.current) closeNpc();
       else if (panelRef.current) closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeDaily, closePanel, closePhoto, closeSettings]);
+  }, [closeDaily, closeNpc, closePanel, closePhoto, closeSettings]);
 
   // Periodic + page-hide autosave.
   useEffect(() => {
@@ -367,6 +403,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   /* ---------------------------------------------------------------- */
 
   const resumeInfo = save.shards.length > 0 || save.playtimeSec > 30;
+  const openNpc = npcOpen ? npcById(def.id, npcOpen) ?? null : null;
   const charName = WORLD_CHARACTERS.find((c) => c.id === save.characterId)?.name ?? WORLD_CHARACTERS[0].name;
   const dailyClaimable = !normalizeDaily(save.daily, todayKey()).claimed && allMissionsDone(def.id, normalizeDaily(save.daily, todayKey()));
 
@@ -403,6 +440,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
               <div><span>Sprint</span><span><span className="mvw-kbd">Shift</span></span></div>
               <div><span>Jump</span><span><span className="mvw-kbd">Space</span></span></div>
               <div><span>Interact with a spot</span><span><span className="mvw-kbd">E</span></span></div>
+              <div><span>Talk to a resident · step inside a shop</span><span><span className="mvw-kbd">E</span></span></div>
               <div><span>Switch camera · exit overlay</span><span><span className="mvw-kbd">C</span> · <span className="mvw-kbd">Esc</span></span></div>
             </div>
 
@@ -454,6 +492,11 @@ export default function WorldClient({ district }: { district: DistrictId }) {
               </Link>
               <span className="mvw-pill mvw-glass mvw-hide-sm"><i /> {def.timeline}</span>
               {hud.cinematic && <span className="mvw-pill mvw-glass cine"><i /> Cinematic camera</span>}
+              {interior && (
+                <span className="mvw-pill mvw-glass inner" data-testid="interior-pill">
+                  <i /> Inside: {interior}
+                </span>
+              )}
             </div>
             <div className="mvw-top-right">
               <span className="mvw-pill mvw-glass" title={`${def.shardNoun[0].toUpperCase()}${def.shardNoun.slice(1)}s recovered`}>◆ {hud.shardCount}/{def.shardCount}</span>
@@ -477,14 +520,26 @@ export default function WorldClient({ district }: { district: DistrictId }) {
             </div>
           </header>
 
-          <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} shardsAt={shardMarks} def={def} />
+          {!interior && <Minimap hud={hud} pois={pois} visited={new Set(save.visited)} shards={save.shards} shardsAt={shardMarks} def={def} />}
 
           <div className="mvw-hint mvw-glass">
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> interact · <b>C</b> camera · drag to look · scroll to zoom
           </div>
 
-          {nearPoi && !overlayOpen && (
-            <button type="button" className="mvw-prompt" onClick={() => engineRef.current?.requestInteract()}>
+          {nearNpc && !overlayOpen && (
+            <button type="button" className="mvw-prompt npc" data-testid="npc-prompt" onClick={() => engineRef.current?.requestInteract()}>
+              <span className="mvw-kbd">E</span>
+              <span>
+                Talk to {nearNpc.name}
+                <small>
+                  {nearNpc.role} · {nearNpc.activity}
+                </small>
+              </span>
+            </button>
+          )}
+
+          {nearPoi && !nearNpc && !overlayOpen && (
+            <button type="button" className="mvw-prompt" data-testid="poi-prompt" onClick={() => engineRef.current?.requestInteract()}>
               <span className="mvw-kbd">E</span>
               <span>
                 {nearPoi.title}
@@ -497,7 +552,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
             <div className="mvw-dock" role="toolbar" aria-label="Game actions" data-testid="game-dock">
               <button
                 type="button"
-                className={`mvw-dock-btn${nearPoi ? " hot" : ""}`}
+                className={`mvw-dock-btn${nearPoi || nearNpc ? " hot" : ""}`}
                 data-testid="dock-interact"
                 aria-label="Interact with the nearby place"
                 onClick={() => engineRef.current?.requestInteract()}
@@ -608,6 +663,22 @@ export default function WorldClient({ district }: { district: DistrictId }) {
             onOpenSettings={openSettings}
             onMission={bumpMission}
           />
+        </aside>
+      )}
+
+      {openNpc && (
+        <aside className="mvw-drawer" role="dialog" aria-label={openNpc.name}>
+          <div data-testid="npc-panel">
+            <NpcPanel
+              def={def}
+              npc={openNpc}
+              progress={save.npcs[openNpc.id] ?? emptyProgress()}
+              all={save.npcs}
+              onClose={closeNpc}
+              onToast={pushToast}
+              onSave={saveNpc}
+            />
+          </div>
         </aside>
       )}
 

@@ -1,7 +1,27 @@
 {
-  "updatedAt": "2026-12-24T18:38:29.466Z",
-  "latest": "2.9.1",
+  "updatedAt": "2026-12-24T20:08:11.673Z",
+  "latest": "2.9.2",
   "entries": [
+    {
+      "version": "2.9.2",
+      "title": "Worlds update: living residents in all four districts, relationships saved to the account, walk-in interiors and longer districts",
+      "date": "2026-12-24",
+      "summary": "Every Miraveil Worlds district now has residents with their own look, a four-part daily schedule, chat lines, a relationship level and one daily activity; all of it is stored in your world save and syncs to your account. Neon Downtown and Aetherveil are longer, and each district has two walk-in interiors with real textured floors, furniture and neon. This is still a browser Three.js game with stylized characters, not AAA, and not everything in the earlier brief is finished.",
+      "features": [
+        "Residents in all four districts: 4 in Neon Downtown, 4 in Sakura District, 4 in Rooftop Loft and the seven Aetherveil cast members in Aetherveil (19 in total). Every resident is a 3D figure with their own hair, outfit and colours, an idle animation and a coloured ring at their feet, standing at the place where their schedule says they are right now.",
+        "Daily schedules on your local clock: each resident has four time blocks that cover the whole day. Mika Ono cooks at Midnight Ramen at night and restocks the vending machine at noon; Ryo Takeda grills dango in the morning and watches the koi from the bridge in the afternoon; Ren Aizawa reads in the Cast Hall in the morning and keeps watch at the Sky Ring Overlook after dark. When the hour changes, residents move to their next spot.",
+        "Dialogue and relationships: walk up to a resident and press E or Interact. The resident panel shows what they are doing now and where, a line of dialogue, a Talk button that cycles their chat lines, and a relationship bar with six levels (Stranger, Acquaintance, Friend, Close friend, Best friend, Kindred spirit). The first talk each day gives +1 friendship. Custom dialogue exists for all 19 residents (three lines each, plus the daily activity scene).",
+        "Daily activities: every resident has one activity you can join once per day (taste the broth with Mika, grill dango with Ryo, race the arcade timer with Sumire, pick the next record with Rei, make a paper charm with Lilith and so on). Joining gives +3 friendship, shows the result line and counts toward the new daily mission 'Talk to 2 residents' in each district.",
+        "Saved to your account: relationship points, talk count, first-met date, last talk date and last activity date are stored per resident in the world save and sent to /api/worlds/save, so they follow your account to another browser. The server checks every resident id and clamps the numbers and dates before it stores them.",
+        "Walk-in interiors (8 rooms, two per district): Midnight Ramen and Neon Arcade in Neon Downtown; Sakura Tea House and Yukata Gallery in Sakura District; Wardrobe Atelier and Sky Lobby in Rooftop Loft; Cast Hall and Veil Arcade in Aetherveil. Each has its own enter spot on the street with a glowing ring. Step in and the game moves you to a separate room built with real tiled, timber or plaster photo textures, counters, seats, cabinets, lanterns, mirrors, shelves, plants, working lights and its own collision. An exit pad by the door takes you back to the exact street spot you came from.",
+        "Bigger districts: Neon Downtown is now 216 m long from gate to gate instead of 156 m (about 38 percent longer) with more procedural buildings, shopfronts, signs, street lamps, traffic and a denser far skyline. Aetherveil terrace is now 181 m long instead of 138 m, with the deck, glass rails, light lines and skyline walk extended to match. Sakura District and Rooftop Loft keep their footprint and gained the two interiors each.",
+        "Minimap and HUD: the minimap hides while you are inside a room and the top bar shows an 'Inside: room name' badge. Engine snapshots always store the street position, so saving while inside a room never puts you out of bounds.",
+        "Daily missions: each district mission pool gained one resident mission, so days can now ask for two resident conversations.",
+        "Checks for this release: typecheck and production build pass; a local browser probe drives all four districts, talks to a resident, joins the daily activity, confirms the relationship in the account save, enters and leaves an interior and tests the new far ends of the map (see release notes for the full pass count).",
+        "Honest limits: this is still a browser Three.js game with stylized characters, not AAA or Ananta-level graphics. Residents stand at their scheduled spot and move when the hour changes; they do not path-find through the streets. Interiors are separate rooms reached by a door spot, not rooms cut into the street buildings. Sakura District and Rooftop Loft are the same size as before. Residents cannot be invited to other districts, there are no romance or gift systems, and the AI companion, the 20 apps, Watch Anime, Watch Party and the rest of the 25-section brief are not finished by this release."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.9.1",
       "title": "Worlds and Nightfall visual upgrade: real CC0 textures, VRM residents, street vehicles and a full game button dock",

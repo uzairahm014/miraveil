@@ -394,7 +394,7 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
   baseTex.repeat.set(2.4, 1.9);
   const baseTower = add(
     group,
-    new RoundedBoxGeometry(21.8, 29.6, 144, 2, 0.5),
+    new RoundedBoxGeometry(21.8, 29.6, 186, 2, 0.5),
     new THREE.MeshStandardMaterial({
       map: baseTex,
       emissiveMap: baseTex,
@@ -418,7 +418,7 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
   texDispose.push(pave.map, pave.roughnessMap);
   const floor = add(
     group,
-    new RoundedBoxGeometry(20.6, 0.4, 142, 2, 0.08),
+    new RoundedBoxGeometry(20.6, 0.4, 184, 2, 0.08),
     new THREE.MeshStandardMaterial({ map: pave.map, roughnessMap: pave.roughnessMap, color: 0xa8b0d8, roughness: 0.3, metalness: 0.5 }),
     0,
     -0.2,
@@ -427,11 +427,11 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
   floor.receiveShadow = true;
   // inlaid light lines along the terrace
   for (const side of [-1, 1]) {
-    for (let z = -62; z <= 66; z += 4) {
+    for (let z = -84; z <= 90; z += 4) {
       add(group, new THREE.BoxGeometry(0.07, 0.015, 2.2), lens(side > 0 ? 0x52e6ff : 0xa78bfa, 1.15), side * 8.5, 0.008, z);
     }
   }
-  for (let z = -60; z <= 64; z += 4) add(group, new THREE.BoxGeometry(0.08, 0.012, 1.2), lens(0xffc27a, 0.62), 0, 0.008, z);
+  for (let z = -82; z <= 88; z += 4) add(group, new THREE.BoxGeometry(0.08, 0.012, 1.2), lens(0xffc27a, 0.62), 0, 0.008, z);
 
   // glass railings
   const railMetal = std(0x3a4166, 0.35, 0.85, 0x3b82f6, 0.1);
@@ -445,13 +445,13 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
     depthWrite: false,
   });
   for (const side of [-1, 1]) {
-    add(group, new RoundedBoxGeometry(0.14, 0.1, 140, 2, 0.04), railMetal, side * COUNTERS.railX, 1.12, 2);
-    add(group, new THREE.BoxGeometry(0.05, 0.045, 138), lens(0x52e6ff, 1.0), side * COUNTERS.railX, 1.055, 2);
-    const glass = add(group, new THREE.PlaneGeometry(140, 1.0), glassMat, side * COUNTERS.railX, 0.58, 2);
+    add(group, new RoundedBoxGeometry(0.14, 0.1, 182, 2, 0.04), railMetal, side * COUNTERS.railX, 1.12, 2);
+    add(group, new THREE.BoxGeometry(0.05, 0.045, 180), lens(0x52e6ff, 1.0), side * COUNTERS.railX, 1.055, 2);
+    const glass = add(group, new THREE.PlaneGeometry(182, 1.0), glassMat, side * COUNTERS.railX, 0.58, 2);
     glass.rotation.y = side * (Math.PI / 2);
-    for (let z = -66; z <= 70; z += 8) add(group, new THREE.CylinderGeometry(0.05, 0.065, 1.15, 8), railMetal, side * COUNTERS.railX, 0.57, z);
+    for (let z = -88; z <= 92; z += 8) add(group, new THREE.CylinderGeometry(0.05, 0.065, 1.15, 8), railMetal, side * COUNTERS.railX, 0.57, z);
   }
-  for (const z of [-65.5, 69.5]) {
+  for (const z of [-88.5, 92.5]) {
     add(group, new RoundedBoxGeometry(19.2, 0.1, 0.14, 2, 0.04), railMetal, 0, 1.12, z);
     add(group, new THREE.PlaneGeometry(19.0, 1.0), glassMat, 0, 0.58, z);
     add(group, new THREE.BoxGeometry(19.0, 0.045, 0.05), lens(0x52e6ff, 1.0), 0, 1.055, z);
@@ -969,6 +969,8 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
     { id: "shrine", title: "Aetherveil Shrine", subtitle: "Draw an omikuji fortune", kind: "fortune", x: 5.3, z: -36.2, color: "#ff6fd8", radius: 2.0 },
     { id: "station", title: "Aetherveil Maglev", subtitle: "Fast travel along the sky line", kind: "station", x: 5.4, z: 57.0, color: "#35d6d0", radius: 2.0 },
     { id: "overlook", title: "Sky Ring Overlook", subtitle: "Photo spot above the city", kind: "viewpoint", x: 0, z: -55.5, color: "#ffd98a", radius: 2.2 },
+    { id: "cast-enter", title: "Cast Hall", subtitle: "Step inside the hall of the seven", kind: "enter", interior: "aether-hall", x: -6.2, z: 25.4, color: "#52e6ff", radius: 1.7 },
+    { id: "arcade-enter", title: "Veil Arcade", subtitle: "Step inside the arcade lounge", kind: "enter", interior: "aether-arcade", x: -5.2, z: -19.6, color: "#a78bfa", radius: 1.7 },
   ];
   const poiRings: { ring: THREE.Mesh; pillar: THREE.Mesh; base: number; ph: number }[] = [];
   for (const poi of pois) {

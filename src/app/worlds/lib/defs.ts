@@ -78,7 +78,7 @@ const NEON_DEF: DistrictDef = {
   eyebrow: "Miraveil Worlds · District 01 · Playable",
   timeline: "Rain · 23:40",
   intro:
-    "A rain-soaked Japanese night district built in real-time 3D. Walk the neon street as your own anime runner, recover six hidden neon shards, visit six spots — ramen counter, arcade, station, viewpoint, vending and the holo gallery — then take a photo of the skyline.",
+    "A rain-soaked Japanese night district built in real-time 3D. Walk the neon street as your own anime runner, recover six hidden neon shards, visit the ramen counter, arcade, station, viewpoint, vending, holo gallery and the night market annex, step inside Midnight Ramen and the Neon Arcade, talk to four residents with daily schedules and build a friendship with each one, then take a photo of the skyline.",
   loadingLabel: "Building Neon Downtown…",
   loadingSub: "Neon Downtown · ネオン・ダウンタウン",
   welcome: "Welcome to Neon Downtown. Follow the street lights.",
@@ -91,15 +91,15 @@ const NEON_DEF: DistrictDef = {
   photoFilePrefix: "miraveil-neon-downtown",
   avatarNote: "change it at the Holo Gallery in-world.",
   introNote: "Runs on your device with Three.js, WebGL and CC0 VRM avatars.",
-  bounds: { ...WORLD_BOUNDS["neon-downtown"], sidewalkX: 7.05, sidewalkLift: 0.26, camZMin: -76, camZMax: 86 },
+  bounds: { ...WORLD_BOUNDS["neon-downtown"], sidewalkX: 7.05, sidewalkLift: 0.26, camZMin: -108, camZMax: 118 },
   spawn: { x: 0, z: 10 },
   center: { x: 0, z: 6 },
   resetLabel: "Return to crossing",
   resetToast: "Returned to Center Crossing",
   teleports: {
-    north: { x: 0, z: -58, toast: "Loop Line arrived: station stop" },
+    north: { x: 0, z: -86, toast: "Loop Line arrived: station stop" },
     center: { x: 0, z: 6, toast: "Loop Line arrived: station stop" },
-    south: { x: 0, z: 58, toast: "Loop Line arrived: station stop" },
+    south: { x: 0, z: 88, toast: "Loop Line arrived: station stop" },
     // Just off the ramen planter, inside the Midnight Ramen prompt ring.
     ramen: { x: 7.4, z: 13.4, toast: "Arrived at Midnight Ramen" },
   },
@@ -124,7 +124,7 @@ const NEON_DEF: DistrictDef = {
   gradeTint: [1, 1, 1],
   ambience: "rain",
   ambienceNote: "Rain, low city hum and a slow synth pad",
-  map: { xScale: 3.1, zScale: 1.5, zCenter: 0, xHalf: 11.4, zHalf: 78, footLeft: "SOUTH", streetTop: "N" },
+  map: { xScale: 3.1, zScale: 1.08, zCenter: 0, xHalf: 11.4, zHalf: 108, footLeft: "SOUTH", streetTop: "N" },
   buildCity: buildNeonCity,
 };
 
@@ -138,7 +138,7 @@ const SAKURA_DEF: DistrictDef = {
   eyebrow: "Miraveil Worlds · District 02 · Playable",
   timeline: "Dusk · 18:20",
   intro:
-    "A warm spring dusk under the cherry trees. Walk the lantern lane as your own anime runner, cross the vermilion bridge over the koi stream, recover six hidden sakura petals, visit the dango stall, tea house, yukata gallery, rickshaw stand and the omikuji shrine, then take a photo of the blossoms.",
+    "A warm spring dusk under the cherry trees. Walk the lantern lane as your own anime runner, cross the vermilion bridge over the koi stream, recover six hidden sakura petals, visit the dango stall, tea house, yukata gallery, rickshaw stand and the omikuji shrine, step inside the tea room and the Yukata Gallery, talk to four residents with daily schedules and build a friendship with each one, then take a photo of the blossoms.",
   loadingLabel: "Planting the cherry trees…",
   loadingSub: "Sakura District · 桜地区",
   welcome: "Welcome to Sakura District. Follow the lanterns to the shrine.",
@@ -197,7 +197,7 @@ const LOFT_DEF: DistrictDef = {
   eyebrow: "Miraveil Worlds · District 03 · Playable",
   timeline: "Night · 00:10",
   intro:
-    "Your own loft above the city. Walk the terrace past the pool and poolside bar, step inside the open loft to hang out in the lounge, cook a late-night snack, change your avatar at the wardrobe corner and place real furniture that stays where you put it. Recover six rooftop stars, then take a photo of the skyline.",
+    "Your own loft above the city. Walk the terrace past the pool and poolside bar, step inside the open loft to hang out in the lounge, cook a late-night snack, change your avatar at the wardrobe corner and place real furniture that stays where you put it. Walk into the Wardrobe Atelier and the Sky Lobby, talk to four residents with daily schedules and build a friendship with each one, recover six rooftop stars, then take a photo of the skyline.",
   loadingLabel: "Opening the rooftop loft…",
   loadingSub: "Rooftop Loft · 屋上ロフト",
   welcome: "Welcome to your rooftop loft. The city is yours tonight.",
@@ -257,7 +257,7 @@ const AETHERVEIL_DEF: DistrictDef = {
   eyebrow: "Miraveil Worlds · District 04 · Playable",
   timeline: "Dusk · 18:40",
   intro:
-    "A rooftop sky terrace above the floating-ring city of Aetherveil. Walk the dusk terrace as one of the seven Aetherveil cast or a CC0 avatar, pass the ASV-9 supercar and the dropships, visit the Cast Hall, Night Market Ramen, Aether Vending, Veil Arcade, Aetherveil Shrine and the Sky Ring Overlook, recover six aether shards, then take a photo of the skyline.",
+    "A rooftop sky terrace above the floating-ring city of Aetherveil. Walk the dusk terrace as one of the seven Aetherveil cast or a CC0 avatar, pass the ASV-9 supercar and the dropships, visit the Cast Hall, Night Market Ramen, Aether Vending, Veil Arcade, Aetherveil Shrine and the Sky Ring Overlook, step inside the Cast Hall and Veil Arcade, meet the seven cast members at their daily spots, recover six aether shards, then take a photo of the skyline.",
   loadingLabel: "Raising the Aetherveil skyline…",
   loadingSub: "Aetherveil · アエターヴェイル",
   welcome: "Welcome to Aetherveil. The cast is waiting on the terrace.",
@@ -271,13 +271,13 @@ const AETHERVEIL_DEF: DistrictDef = {
   avatarNote: "change it at the Cast Hall in-world.",
   introNote:
     "Runs on your device with Three.js, WebGL and the seven original Aetherveil cast figures. The concept art is the supplied Aetherveil gallery.",
-  bounds: { ...WORLD_BOUNDS.aetherveil, sidewalkX: 99, sidewalkLift: 0, camZMin: -68, camZMax: 74 },
+  bounds: { ...WORLD_BOUNDS.aetherveil, sidewalkX: 99, sidewalkLift: 0, camZMin: -90, camZMax: 104 },
   spawn: { x: 0, z: 46 },
   center: { x: 0, z: 40 },
   resetLabel: "Return to the terrace",
   resetToast: "Returned to the Aetherveil terrace",
   teleports: {
-    south: { x: 0, z: 58, toast: "Maglev arrived: South Gate" },
+    south: { x: 0, z: 80, toast: "Maglev arrived: South Gate" },
     cast: { x: 0, z: 25.5, toast: "Arrived at Cast Hall" },
     arcade: { x: 0.4, z: -13, toast: "Arrived at Veil Arcade" },
     overlook: { x: 0, z: -53.6, toast: "Arrived at Sky Ring Overlook" },
@@ -303,7 +303,7 @@ const AETHERVEIL_DEF: DistrictDef = {
   gradeTint: [1.02, 0.99, 1.03],
   ambience: "loft",
   ambienceNote: "Skyline hum, a warm synth pad and slow chimes",
-  map: { xScale: 3.6, zScale: 1.55, zCenter: 2, xHalf: 9.6, zHalf: 68, footLeft: "SOUTH · TERRACE", streetTop: "N · SKY RING" },
+  map: { xScale: 3.6, zScale: 1.42, zCenter: 4, xHalf: 9.6, zHalf: 88, footLeft: "SOUTH · TERRACE", streetTop: "N · SKY RING" },
   buildCity: buildAetherveilCity,
 };
 

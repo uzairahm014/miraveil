@@ -19,7 +19,7 @@ import {
 import type { CityBuildOpts, CityHandle, Collider, Poi, Shard } from "./city-types";
 export type { CityHandle, Collider, Poi, Shard } from "./city-types";
 
-const STREET_HALF = 78;
+const STREET_HALF = 108;
 const CORRIDOR_X = 11.4;
 
 function rng(seed: number) {
@@ -448,11 +448,11 @@ export function buildNeonCity(scene: THREE.Scene, opts: CityBuildOpts): CityHand
   }
 
   /* ---------------- skyline ring ---------------- */
-  const skylineCount = 42;
+  const skylineCount = 56;
   for (let i = 0; i < skylineCount; i++) {
     const a = (i / skylineCount) * Math.PI * 2;
     if (Math.abs(Math.sin(a)) < 0.34) continue; // keep the street corridor clear
-    const r = 92 + rand() * 74;
+    const r = 150 + rand() * 80;
     const h = 26 + rand() * 78;
     const w = 10 + rand() * 16;
     const tex = facadeFor(facadeStyles[i % facadeStyles.length], i * 3);
@@ -892,6 +892,8 @@ export function buildNeonCity(scene: THREE.Scene, opts: CityBuildOpts): CityHand
     { id: "viewpoint", title: "Skyline Viewpoint", subtitle: "Cinematic camera · photo spot", kind: "viewpoint", x: -9.2, z: 36, color: NEON.violet, radius: 2.9 },
     { id: "vending", title: "Smart Vending", subtitle: "DRINK · 24H", kind: "vending", x: 9.4, z: 48.5, color: "#67e8f9", radius: 2.7 },
     { id: "gallery", title: "Holo Gallery", subtitle: "Characters and credits", kind: "gallery", x: -9.4, z: -58, color: NEON.green, radius: 2.8 },
+    { id: "ramen-enter", title: "Midnight Ramen", subtitle: "Step inside the noodle bar", kind: "enter", interior: "neon-ramen", x: 9.4, z: 17.6, color: NEON.amber, radius: 1.8 },
+    { id: "arcade-enter", title: "Neon Arcade", subtitle: "Step inside the game centre", kind: "enter", interior: "neon-arcade", x: -9.4, z: -9.6, color: NEON.pink, radius: 1.8 },
   ];
   for (const poi of pois) {
     const ring = new THREE.Mesh(

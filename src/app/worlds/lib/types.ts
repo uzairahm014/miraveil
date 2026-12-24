@@ -1,6 +1,7 @@
 import type { Poi } from "./city-types";
 import type { FurniturePlacement } from "./furniture";
 import { AETHERVEIL_CAST } from "./cast-data";
+import type { NpcProgress, NpcPrompt } from "./npc-data";
 
 export type QualityLevel = "low" | "medium" | "high" | "ultra";
 export type CameraMode = "third" | "first";
@@ -14,7 +15,7 @@ export type WorldSettings = {
   reducedMotion: boolean;
 };
 
-export type MissionEvent = "shard" | "visit" | "order" | "arcade" | "reflex" | "photo" | "fortune" | "hangout" | "decor";
+export type MissionEvent = "shard" | "visit" | "order" | "arcade" | "reflex" | "photo" | "fortune" | "hangout" | "decor" | "npc";
 
 /** Daily missions state. Resets when the local date changes. */
 export type DailySave = {
@@ -48,6 +49,8 @@ export type WorldSave = {
   furniture: FurniturePlacement[];
   /** Rooftop Loft only: how many times you hung out at the loft lounge. */
   hangouts: number;
+  /** Relationship progress with the residents of this district, keyed by resident id. */
+  npcs: Record<string, NpcProgress>;
   settings: WorldSettings;
   savedAt?: string;
 };
@@ -124,6 +127,7 @@ export function defaultSave(world: DistrictId = "neon-downtown", spawn: { x: num
     photoCount: 0,
     furniture: [],
     hangouts: 0,
+    npcs: {},
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -137,6 +141,8 @@ export type WorldHud = {
   shardCount: number;
   nearPoiId: string | null;
   cinematic: boolean;
+  /** Name of the walk-in interior the player is in, or null on the street. */
+  interior: string | null;
 };
 
 export type WorldEvent =
@@ -148,4 +154,7 @@ export type WorldEvent =
   | { type: "interact"; poi: Poi }
   | { type: "shard"; id: number; count: number }
   | { type: "camera"; mode: CameraMode }
+  | { type: "npc"; npc: NpcPrompt | null }
+  | { type: "talk"; npcId: string }
+  | { type: "interior"; name: string | null }
   | { type: "error"; message: string };

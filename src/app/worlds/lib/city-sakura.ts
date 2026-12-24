@@ -937,6 +937,8 @@ export function buildSakuraCity(scene: THREE.Scene, opts: CityBuildOpts): CityHa
     { id: "gallery", title: "Yukata Gallery", subtitle: "着物 · change avatar", kind: "gallery", x: -5.2, z: -24, color: "#c4b5fd", radius: 2.8 },
     { id: "rickshaw", title: "Rickshaw Stand", subtitle: "人力車 · fast travel", kind: "rickshaw", x: 4.9, z: -40, color: "#fbbf24", radius: 2.8 },
     { id: "fortune", title: "Omikuji Shrine", subtitle: "おみくじ · draw a fortune", kind: "fortune", x: 0, z: -46.9, color: "#f9a8d4", radius: 3.2 },
+    { id: "tea-enter", title: "Sakura Tea House", subtitle: "Step inside the tea room", kind: "enter", interior: "sakura-tea", x: 4.9, z: -9.6, color: "#86efac", radius: 1.8 },
+    { id: "gallery-enter", title: "Yukata Gallery", subtitle: "Step inside the fabric shop", kind: "enter", interior: "sakura-gallery", x: -5.2, z: -27.8, color: "#c4b5fd", radius: 1.8 },
   );
 
   /* ---------------- fireflies ---------------- */

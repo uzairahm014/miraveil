@@ -1,6 +1,7 @@
 import { getSessionUser } from "@/lib/auth";
 import { get, run } from "@/lib/db";
 import { normalizeFurniture } from "@/app/worlds/lib/furniture";
+import { normalizeNpcs } from "@/app/worlds/lib/npc-data";
 import { badgesFor, hasClaim } from "@/lib/worlds-claims";
 import { isWorldId, WORLD_BOUNDS, type WorldId } from "@/lib/worlds-meta";
 
@@ -79,6 +80,7 @@ function cleanSave(raw: unknown, world: WorldId) {
     photoCount: intIn(input.photoCount, 0, 100000, 0),
     furniture: normalizeFurniture(input.furniture),
     hangouts: intIn(input.hangouts, 0, 99999, 0),
+    npcs: normalizeNpcs(input.npcs, world),
     settings: {
       quality,
       soundOn: s.soundOn !== false,

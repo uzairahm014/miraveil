@@ -17,7 +17,9 @@ export type PoiKind =
   | "loft"
   | "decor"
   | "kitchen"
-  | "chill";
+  | "chill"
+  | "enter"
+  | "exit";
 
 export type Poi = {
   id: string;
@@ -28,6 +30,8 @@ export type Poi = {
   z: number;
   color: string;
   radius: number;
+  /** For kind "enter": the key of the walk-in interior behind this spot. */
+  interior?: string;
 };
 
 export type Shard = { id: number; x: number; y: number; z: number };

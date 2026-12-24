@@ -6,11 +6,13 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import type { CityHandle, Poi } from "./city-types";
+import type { CityHandle, Collider, Poi } from "./city-types";
 import type { FurniturePlacement } from "./furniture";
 import type { DistrictDef } from "./defs";
 import { buildNeonEnvironment } from "./textures";
-import { buildCastFigure } from "./cast";
+import { buildCastFigure, type CastFigure } from "./cast";
+import { buildInterior, interiorByKey, type InteriorInstance } from "./interiors";
+import { npcsFor, slotAt, type NpcDef, type NpcPrompt, type NpcSlot } from "./npc-data";
 import { DistrictAmbience } from "./audio";
 import {
   QUALITY_INFO,
@@ -49,6 +51,14 @@ type BoneSet = {
 };
 
 type Base = { x: number; y: number; z: number };
+type NpcRuntime = { def: NpcDef; fig: CastFigure; slot: NpcSlot; phase: number };
+type InsideState = {
+  inst: InteriorInstance;
+  name: string;
+  pois: Poi[];
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  colliders: Collider[];
+};
 type BoneBase = Partial<Record<keyof BoneSet, Base>>;
 
 const GRADE_SHADER = {
@@ -97,6 +107,7 @@ export class WorldEngine {
   private camera: THREE.PerspectiveCamera;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
+  private bloomBase: number;
   private grade: ShaderPass;
   private clock = new THREE.Clock();
   private city: CityHandle;
@@ -159,7 +170,18 @@ export class WorldEngine {
 
   // proximity
   private nearPoi: Poi | null = null;
+  private nearNpc: NpcRuntime | null = null;
+  private promptedNpc: NpcRuntime | null = null;
+  private npcPrimary = false;
   private keyLight: THREE.PointLight;
+
+  // residents + walk-in interiors
+  private npcs: NpcRuntime[] = [];
+  private npcGroup = new THREE.Group();
+  private hour = -1;
+  private inside: InsideState | null = null;
+  private streetReturn = new THREE.Vector3();
+  private interiorCache = new Map<string, InteriorInstance>();
 
   private removeListeners: (() => void)[] = [];
 
@@ -205,6 +227,10 @@ export class WorldEngine {
     this.city = def.buildCity(this.scene, { shadows: this.settings.quality !== "low", furniture: save.furniture ?? [] });
     this.city.shards.forEach((s) => this.city.setShardCollected(s.id, this.collected.has(s.id)));
 
+    this.npcGroup.name = "worlds-residents";
+    this.scene.add(this.npcGroup);
+    this.buildNpcs();
+
     this.avatarRoot.position.copy(this.pos);
     this.avatarRoot.rotation.y = this.facing;
     this.scene.add(this.avatarRoot);
@@ -219,6 +245,7 @@ export class WorldEngine {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), def.palette.bloomStrength, def.palette.bloomRadius, def.palette.bloomThreshold);
+    this.bloomBase = def.palette.bloomStrength;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GRADE_SHADER);
@@ -267,7 +294,159 @@ export class WorldEngine {
   }
 
   requestInteract() {
-    if (this.nearPoi && !this.paused) this.emit({ type: "interact", poi: this.nearPoi });
+    if (this.paused) return;
+    // Whichever is closer wins: a resident or a place of interest. This keeps a shop usable
+    // even when a resident is standing next to its counter.
+    if (this.nearNpc && (this.npcPrimary || !this.nearPoi)) {
+      this.emit({ type: "talk", npcId: this.nearNpc.def.id });
+      return;
+    }
+    if (this.nearPoi) {
+      if (this.nearPoi.kind === "enter" && this.nearPoi.interior) {
+        this.enterInterior(this.nearPoi.interior);
+        return;
+      }
+      if (this.nearPoi.kind === "exit") {
+        this.exitInterior();
+        return;
+      }
+      this.emit({ type: "interact", poi: this.nearPoi });
+      return;
+    }
+    if (this.nearNpc) this.emit({ type: "talk", npcId: this.nearNpc.def.id });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* residents + walk-in interiors                                       */
+  /* ------------------------------------------------------------------ */
+
+  private promptFor(npc: NpcRuntime): NpcPrompt {
+    return { id: npc.def.id, name: npc.def.name, role: npc.def.role, colour: npc.def.colour, activity: npc.slot.activity, place: npc.slot.place };
+  }
+
+  private npcLift(x: number): number {
+    const b = this.def.bounds;
+    return Math.abs(x) > b.sidewalkX ? b.sidewalkLift : 0;
+  }
+
+  private buildNpcs() {
+    this.hour = new Date().getHours();
+    const defs = npcsFor(this.def.id);
+    defs.forEach((def, i) => {
+      try {
+        const fig = buildCastFigure(def.look, { npc: true, phase: i * 1.7 });
+        const slot = slotAt(def, this.hour);
+        fig.scene.position.set(slot.x, this.npcLift(slot.x), slot.z);
+        // Face the middle of the district, with a small personal angle.
+        const yaw = Math.atan2(this.def.center.x - slot.x, this.def.center.z - slot.z) + (i % 2 ? 0.4 : -0.4);
+        fig.scene.rotation.y = yaw;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.5, 0.62, 36),
+          new THREE.MeshBasicMaterial({ color: new THREE.Color(def.colour), transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.04;
+        fig.scene.add(ring);
+        this.npcGroup.add(fig.scene);
+        this.npcs.push({ def, fig, slot, phase: i * 1.7 });
+      } catch {
+        /* a resident that fails to build is skipped; the rest still appear */
+      }
+    });
+  }
+
+  private updateNpcs(dt: number) {
+    const hour = new Date().getHours();
+    if (hour !== this.hour) {
+      this.hour = hour;
+      for (const npc of this.npcs) {
+        const next = slotAt(npc.def, hour);
+        if (next !== npc.slot) {
+          npc.slot = next;
+          npc.fig.scene.position.set(next.x, this.npcLift(next.x), next.z);
+        }
+      }
+    }
+    for (const npc of this.npcs) npc.fig.update(dt);
+  }
+
+  /** Current residents with their spot and activity (used by the HUD and tests). */
+  getNpcs(): (NpcPrompt & { x: number; z: number })[] {
+    return this.npcs.map((n) => ({ ...this.promptFor(n), x: n.slot.x, z: n.slot.z }));
+  }
+
+  isInside(): string | null {
+    return this.inside?.name ?? null;
+  }
+
+  /** Move the runner to a street point (kept for quick travel and tests). */
+  warpTo(x: number, z: number) {
+    if (this.inside) return;
+    const b = this.def.bounds;
+    this.pos.set(clamp(x, -b.xMax, b.xMax), 0, clamp(z, b.zMin, b.zMax));
+    this.camPos.set(this.pos.x, 3.2, this.pos.z + this.camDist);
+  }
+
+  /** Step through an "enter" spot into its walk-in interior. */
+  enterInterior(key: string) {
+    if (this.inside || this.disposed) return;
+    const idef = interiorByKey(key);
+    if (!idef || idef.district !== this.def.id) return;
+    let inst = this.interiorCache.get(key);
+    if (!inst) {
+      inst = buildInterior(idef);
+      this.scene.add(inst.group);
+      this.interiorCache.set(key, inst);
+    }
+    this.streetReturn.set(this.pos.x, 0, this.pos.z);
+    inst.setVisible(true);
+    this.inside = { inst, name: idef.name, pois: inst.pois, bounds: inst.bounds, colliders: inst.colliders };
+    this.npcGroup.visible = false;
+    this.city.setWeatherCount(0);
+    this.pos.set(inst.spawn.x, 0, inst.spawn.z);
+    this.groundY = 0;
+    this.jumpY = 0;
+    this.vy = 0;
+    this.onGround = true;
+    this.moveSpeed = 0;
+    this.moveBlend = 0;
+    this.nearPoi = null;
+    this.nearNpc = null;
+    this.promptedNpc = null;
+    this.npcPrimary = false;
+    this.emit({ type: "poi", poi: null });
+    this.emit({ type: "npc", npc: null });
+    this.emit({ type: "interior", name: idef.name });
+    this.emit({ type: "toast", text: `Entered ${idef.name}` });
+    this.camPos.set(this.pos.x, 2.9, this.pos.z + this.camDist);
+    this.camera.position.copy(this.camPos);
+  }
+
+  /** Step back out to the street point where the player entered. */
+  exitInterior() {
+    if (!this.inside) return;
+    const name = this.inside.name;
+    this.inside.inst.setVisible(false);
+    this.inside = null;
+    this.npcGroup.visible = true;
+    this.city.setWeatherCount((QUALITY_INFO[this.settings.quality] ?? QUALITY_INFO.high).rain);
+    this.pos.set(this.streetReturn.x, 0, this.streetReturn.z);
+    this.groundY = 0;
+    this.jumpY = 0;
+    this.vy = 0;
+    this.onGround = true;
+    this.moveSpeed = 0;
+    this.moveBlend = 0;
+    this.nearPoi = null;
+    this.nearNpc = null;
+    this.promptedNpc = null;
+    this.npcPrimary = false;
+    this.emit({ type: "poi", poi: null });
+    this.emit({ type: "npc", npc: null });
+    this.emit({ type: "interior", name: null });
+    this.emit({ type: "toast", text: `Left ${name}` });
+    this.camPos.set(this.pos.x, 3.2, this.pos.z + this.camDist);
+    this.camera.position.copy(this.camPos);
   }
 
   setCameraMode(mode: CameraMode) {
@@ -315,6 +494,7 @@ export class WorldEngine {
   }
 
   teleport(spot: string) {
+    if (this.inside) this.exitInterior();
     const fallback = this.def.teleports[this.def.stops[0]?.key ?? ""] ?? {
       x: this.def.center.x,
       z: this.def.center.z,
@@ -330,6 +510,7 @@ export class WorldEngine {
 
   /** Put the runner back on the district centre point (used by "return" in settings). */
   warpToCenter() {
+    if (this.inside) this.exitInterior();
     const c = this.def.center;
     this.pos.set(c.x, 0, c.z);
     this.jumpY = 0;
@@ -354,10 +535,12 @@ export class WorldEngine {
   }
 
   getSnapshot(): Partial<WorldSave> {
+    const px = this.inside ? this.streetReturn.x : this.pos.x;
+    const pz = this.inside ? this.streetReturn.z : this.pos.z;
     return {
       characterId: this.characterId,
-      x: Number(this.pos.x.toFixed(2)),
-      z: Number(this.pos.z.toFixed(2)),
+      x: Number(px.toFixed(2)),
+      z: Number(pz.toFixed(2)),
       yaw: Number(this.camYaw.toFixed(3)),
       shards: [...this.collected],
       visited: [...this.visited],
@@ -397,6 +580,13 @@ export class WorldEngine {
     this.removeListeners = [];
     this.ambience.dispose();
     this.disposeAvatar();
+    for (const npc of this.npcs) npc.fig.dispose();
+    for (const inst of this.interiorCache.values()) {
+      this.scene.remove(inst.group);
+      inst.dispose();
+    }
+    this.interiorCache.clear();
+    this.scene.remove(this.npcGroup);
     this.city.dispose();
     this.composer.dispose();
     this.env.dispose();
@@ -412,8 +602,9 @@ export class WorldEngine {
     const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
     this.renderer.setPixelRatio(pr);
     this.bloom.enabled = q.bloom;
+    this.bloomBase = q.bloomStrength;
     this.bloom.strength = q.bloomStrength;
-    this.city.setWeatherCount(q.rain);
+    if (!this.inside) this.city.setWeatherCount(q.rain);
     const moon = this.scene.children.find((o) => (o as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight | undefined;
     if (moon) moon.castShadow = q.shadows;
     if (notify) this.emit({ type: "toast", text: `Graphics: ${q.label} — ${q.note}` });
@@ -463,7 +654,7 @@ export class WorldEngine {
         if (!this.paused) this.jumpRequested = true;
       }
       if (key === "e" || key === "enter") {
-        if (!this.paused && this.nearPoi) this.emit({ type: "interact", poi: this.nearPoi });
+        if (!this.paused) this.requestInteract();
       }
       if (key === "c") {
         // Do not flip the camera behind an open drawer or while the intro is up.
@@ -815,9 +1006,15 @@ export class WorldEngine {
     // bounds + prop collisions (circle vs AABB)
     const r = 0.42;
     const bounds = this.def.bounds;
-    this.pos.x = clamp(this.pos.x, -bounds.xMax, bounds.xMax);
-    this.pos.z = clamp(this.pos.z, bounds.zMin, bounds.zMax);
-    for (const c of this.city.colliders) {
+    if (this.inside) {
+      this.pos.x = clamp(this.pos.x, this.inside.bounds.minX, this.inside.bounds.maxX);
+      this.pos.z = clamp(this.pos.z, this.inside.bounds.minZ, this.inside.bounds.maxZ);
+    } else {
+      this.pos.x = clamp(this.pos.x, -bounds.xMax, bounds.xMax);
+      this.pos.z = clamp(this.pos.z, bounds.zMin, bounds.zMax);
+    }
+    const colliders = this.inside ? this.inside.colliders : this.city.colliders;
+    for (const c of colliders) {
       const nx = clamp(this.pos.x, c.minX, c.maxX);
       const nz = clamp(this.pos.z, c.minZ, c.maxZ);
       const dx = this.pos.x - nx;
@@ -843,14 +1040,15 @@ export class WorldEngine {
       }
     }
 
-    const targetGround = Math.abs(this.pos.x) > bounds.sidewalkX ? bounds.sidewalkLift : 0;
+    const targetGround = this.inside ? 0 : Math.abs(this.pos.x) > bounds.sidewalkX ? bounds.sidewalkLift : 0;
     this.groundY = damp(this.groundY, targetGround, 12, dt);
 
     // POI proximity
     if (!this.paused) {
       let closest: Poi | null = null;
       let best = Infinity;
-      for (const poi of this.city.pois) {
+      const pois = this.inside ? this.inside.pois : this.city.pois;
+      for (const poi of pois) {
         const d = Math.hypot(this.pos.x - poi.x, this.pos.z - poi.z);
         if (d < poi.radius - 0.2 && d < best) {
           best = d;
@@ -861,13 +1059,34 @@ export class WorldEngine {
         this.nearPoi = closest;
         this.emit({ type: "poi", poi: closest });
       }
-      // collect neon shards
-      for (const shard of this.city.shards) {
-        if (this.collected.has(shard.id)) continue;
-        if (Math.hypot(this.pos.x - shard.x, this.pos.z - shard.z) < 1.55) {
-          this.collected.add(shard.id);
-          this.city.setShardCollected(shard.id, true);
-          this.emit({ type: "shard", id: shard.id, count: this.collected.size });
+      // residents on the street (hidden inside walk-in interiors)
+      let nearNpc: NpcRuntime | null = null;
+      let bestN = 2.35;
+      if (!this.inside) {
+        for (const npc of this.npcs) {
+          const d = Math.hypot(this.pos.x - npc.slot.x, this.pos.z - npc.slot.z);
+          if (d < bestN) {
+            bestN = d;
+            nearNpc = npc;
+          }
+        }
+      }
+      this.nearNpc = nearNpc;
+      this.npcPrimary = Boolean(nearNpc && (!closest || bestN <= best));
+      const promptNpc = this.npcPrimary ? nearNpc : null;
+      if (promptNpc !== this.promptedNpc) {
+        this.promptedNpc = promptNpc;
+        this.emit({ type: "npc", npc: promptNpc ? this.promptFor(promptNpc) : null });
+      }
+      // collect shards (street only)
+      if (!this.inside) {
+        for (const shard of this.city.shards) {
+          if (this.collected.has(shard.id)) continue;
+          if (Math.hypot(this.pos.x - shard.x, this.pos.z - shard.z) < 1.55) {
+            this.collected.add(shard.id);
+            this.city.setShardCollected(shard.id, true);
+            this.emit({ type: "shard", id: shard.id, count: this.collected.size });
+          }
         }
       }
     }
@@ -878,6 +1097,11 @@ export class WorldEngine {
   }
 
   private updateCamera(dt: number) {
+    // Inside a room the key light and the room lamps overlap. Lower the key light, bloom strength
+    // and raise the bloom threshold so the avatar's white blouse does not bloom white.
+    this.keyLight.intensity = this.inside ? this.def.palette.keyLightIntensity * 0.28 : this.def.palette.keyLightIntensity;
+    this.bloom.strength = this.inside ? this.bloomBase * 0.5 : this.bloomBase;
+    this.bloom.threshold = this.def.palette.bloomThreshold + (this.inside ? 0.2 : 0);
     if (this.cinematic) {
       const c = this.def.cinematic;
       const a = this.time * 0.06;
@@ -908,9 +1132,15 @@ export class WorldEngine {
       target.y + 0.55 + sp * this.camDist,
       target.z + Math.cos(this.camYaw) * cp * this.camDist,
     );
-    const camBounds = this.def.bounds;
-    desired.x = clamp(desired.x, -camBounds.xMax + 0.2, camBounds.xMax - 0.2);
-    desired.z = clamp(desired.z, camBounds.camZMin, camBounds.camZMax);
+    if (this.inside) {
+      const ib = this.inside.bounds;
+      desired.x = clamp(desired.x, ib.minX + 0.12, ib.maxX - 0.12);
+      desired.z = clamp(desired.z, ib.minZ + 0.12, ib.maxZ - 0.12);
+    } else {
+      const camBounds = this.def.bounds;
+      desired.x = clamp(desired.x, -camBounds.xMax + 0.2, camBounds.xMax - 0.2);
+      desired.z = clamp(desired.z, camBounds.camZMin, camBounds.camZMax);
+    }
     desired.y = Math.max(desired.y, 0.75);
     const k = 1 - Math.exp(-11 * dt);
     this.camPos.lerp(desired, k);
@@ -929,7 +1159,9 @@ export class WorldEngine {
     if (this.started) {
       this.updatePlayer(dt);
       this.updateCamera(dt);
+      this.updateNpcs(dt);
       this.city.update(this.time, dt, this.camera.position);
+      if (this.inside) this.inside.inst.update(this.time, dt);
       this.grade.uniforms.uTime.value = this.time;
       this.composer.render();
 
@@ -954,6 +1186,7 @@ export class WorldEngine {
             shardCount: this.collected.size,
             nearPoiId: this.nearPoi?.id ?? null,
             cinematic: this.cinematic,
+            interior: this.inside?.name ?? null,
           },
         });
         if (!this.errorToastShown && this.fps < 18 && this.time > 6 && this.settings.quality === "ultra") {

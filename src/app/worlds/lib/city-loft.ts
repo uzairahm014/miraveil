@@ -1130,6 +1130,8 @@ export function buildLoftCity(scene: THREE.Scene, opts: CityBuildOpts): CityHand
     { id: "gallery", title: "Wardrobe Corner", subtitle: "衣装 · change avatar", kind: "gallery", x: -8.2, z: -19.2, color: "#c4b5fd", radius: 2.6 },
     { id: "bar", title: "Poolside Bar", subtitle: "プールサイド · cold drinks", kind: "chill", x: 7.8, z: 21.3, color: "#7dd3fc", radius: 2.9 },
     { id: "telescope", title: "Skyline Telescope", subtitle: "展望台 · photo and cinematic camera", kind: "viewpoint", x: 0, z: 35.4, color: "#fde68a", radius: 2.9 },
+    { id: "atelier-enter", title: "Wardrobe Atelier", subtitle: "Step inside the dressing studio", kind: "enter", interior: "loft-atelier", x: -5.6, z: -17.6, color: "#c4b5fd", radius: 1.7 },
+    { id: "lobby-enter", title: "Sky Lobby", subtitle: "Step inside the penthouse lobby", kind: "enter", interior: "loft-lobby", x: 5.6, z: 2.4, color: "#7dd3fc", radius: 1.8 },
   );
 
   /* ---------------- drifting fireflies / lantern glow ---------------- */
