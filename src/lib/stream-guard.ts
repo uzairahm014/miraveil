@@ -37,3 +37,16 @@ export function allowedStreamUrl(raw: string): URL | null {
     return null;
   }
 }
+
+/** True when the URL (or the url= parameter inside a proxy URL) points to an HLS playlist. */
+export function isPlaylistTarget(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.pathname.toLowerCase().endsWith(".m3u8")) return true;
+    const inner = url.searchParams.get("url");
+    if (inner) return new URL(inner).pathname.toLowerCase().endsWith(".m3u8");
+  } catch {
+    /* ignore */
+  }
+  return false;
+}

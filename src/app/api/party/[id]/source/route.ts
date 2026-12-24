@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, Unauthorized } from "@/lib/auth";
 import { get } from "@/lib/db";
 import { resolvePlaybackSource } from "@/lib/stream-source";
+import { rewriteHlsPlaylist } from "@/lib/hls-playlist";
 import { getPartyRoom, partyEnded } from "@/lib/party";
 
 export const runtime = "nodejs";
@@ -57,18 +58,20 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         { status: 404 },
       );
     }
-    return NextResponse.json(
-      {
-        ok: true,
-        kind: "hls",
-        hlsUrl: source.hlsUrl,
-        ref: source.ref ?? "playapi",
-        audioTrack: source.audioTrack ?? null,
-        subtitles: Array.isArray(source.subtitles) ? source.subtitles.slice(0, 4) : [],
-        label: source.label || "HD stream",
-      },
-      { headers: { "cache-control": "no-store" } },
-    );
+    const { masterText } = source;
+    const payload: Record<string, unknown> = {
+      ok: true,
+      kind: "hls",
+      hlsUrl: source.hlsUrl,
+      ref: source.ref ?? "playapi",
+      audioTrack: source.audioTrack ?? null,
+      subtitles: Array.isArray(source.subtitles) ? source.subtitles.slice(0, 4) : [],
+      label: source.label || "HD stream",
+    };
+    if (source.ref === "acdn" && masterText && masterText.includes("#EXTM3U")) {
+      payload.masterPlaylist = rewriteHlsPlaylist(masterText, source.hlsUrl, "acdn");
+    }
+    return NextResponse.json(payload, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof Unauthorized) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
     return NextResponse.json({ error: "The stream source could not be loaded." }, { status: 500 });

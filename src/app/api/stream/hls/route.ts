@@ -1,49 +1,11 @@
 import { NextResponse } from "next/server";
 import { allowedStreamUrl, isPlaylistTarget, streamReferer } from "@/lib/stream-source";
+import { rewriteHlsPlaylist } from "@/lib/hls-playlist";
 
 export const dynamic = "force-dynamic";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
-
-function proxyUrl(raw: string, ref: string): string {
-  const playlist = isPlaylistTarget(raw) ? "&pl=1" : "";
-  return `/api/stream/hls?url=${encodeURIComponent(raw)}&ref=${encodeURIComponent(ref)}${playlist}`;
-}
-
-/**
- * Rewrite every playlist URL to this same-origin proxy so hls.js (and Safari's
- * native HLS) never need to reach a third-party host directly and never hit a
- * missing CORS header or a host that requires a secret referer.
- */
-function rewritePlaylist(text: string, baseUrl: string, ref: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return line;
-      if (trimmed.startsWith("#")) {
-        if (!trimmed.includes('URI="')) return line;
-        return line.replace(/URI="([^"]+)"/g, (match, rawUri: string) => {
-          try {
-            const abs = new URL(rawUri, baseUrl).toString();
-            if (!allowedStreamUrl(abs)) return match;
-            return `URI="${proxyUrl(abs, ref)}"`;
-          } catch {
-            return match;
-          }
-        });
-      }
-      try {
-        const abs = new URL(trimmed, baseUrl).toString();
-        if (!allowedStreamUrl(abs)) return line;
-        return proxyUrl(abs, ref);
-      } catch {
-        return line;
-      }
-    })
-    .join("\n");
-}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -129,7 +91,7 @@ export async function GET(request: Request) {
       !rawMode && (wantsPlaylist || isPlaylistTarget(target.toString()) || contentType.toLowerCase().includes("mpegurl"));
     if (isPlaylist) {
       const text = await upstream.text();
-      const rewritten = text.includes("#EXTM3U") ? rewritePlaylist(text, current, ref) : text;
+      const rewritten = text.includes("#EXTM3U") ? rewriteHlsPlaylist(text, current, ref) : text;
       return new Response(rewritten, {
         status: 200,
         headers: {

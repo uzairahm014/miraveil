@@ -114,6 +114,15 @@ const NATIVE_CSS = `
   @media (max-width: 640px) { .np-volume { display: none; } .np-btn { min-width: 32px; padding: 0 7px; } .np-topbar { padding: 10px 12px; } .np-controls { padding: 28px 10px 8px; } }
 `;
 
+/** Blob playlists have no usable base URL, so proxy paths must be absolute. */
+function absolutePlaylist(text) {
+  if (typeof window === "undefined") return text;
+  const origin = window.location.origin;
+  return text
+    .replace(/URI="(\/api\/stream\/hls\?[^"]+)"/g, (_m, path) => `URI="${origin}${path}"`)
+    .replace(/^(\/api\/stream\/hls\?[^\r\n]+)$/gm, (_m, path) => `${origin}${path}`);
+}
+
 function formatTime(seconds) {
   const value = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   const hrs = Math.floor(value / 3600);
@@ -289,6 +298,14 @@ const NativePlayer = forwardRef(function NativePlayer(
     if (!video || !hlsUrl) return;
 
     const playlistUrl = `/api/stream/hls?url=${encodeURIComponent(hlsUrl)}&ref=${encodeURIComponent(sourceRef)}&pl=1`;
+    // ACDN's protected master playlist travels with the source response, already rewritten
+    // to this proxy. Play it from a blob so the protected master URL is not fetched twice.
+    let masterBlobUrl = "";
+    let loadUrl = playlistUrl;
+    if (Hls.isSupported() && typeof source?.masterPlaylist === "string" && source.masterPlaylist.includes("#EXTM3U")) {
+      masterBlobUrl = URL.createObjectURL(new Blob([absolutePlaylist(source.masterPlaylist)], { type: "application/vnd.apple.mpegurl" }));
+      loadUrl = masterBlobUrl;
+    }
     let hls = null;
     let recoveries = 0;
     const fail = (message) => {
@@ -310,7 +327,7 @@ const NativePlayer = forwardRef(function NativePlayer(
       hlsRef.current = hls;
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-        hls.loadSource(playlistUrl);
+        hls.loadSource(loadUrl);
       });
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         const heights = Array.from(
@@ -368,7 +385,7 @@ const NativePlayer = forwardRef(function NativePlayer(
           // a failed segment just needs startLoad(). Both wait a moment before retrying.
           window.setTimeout(() => {
             if (!hls || hlsRef.current !== hls) return;
-            if (manifestProblem) hls.loadSource(playlistUrl);
+            if (manifestProblem) hls.loadSource(loadUrl);
             else hls.startLoad();
           }, 350 * recoveries);
           return;
@@ -390,6 +407,7 @@ const NativePlayer = forwardRef(function NativePlayer(
 
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (masterBlobUrl) URL.revokeObjectURL(masterBlobUrl);
       if (hls) hls.destroy();
       if (hlsRef.current === hls) hlsRef.current = null;
       try {
@@ -400,7 +418,7 @@ const NativePlayer = forwardRef(function NativePlayer(
         /* noop */
       }
     };
-  }, [hlsUrl, sourceRef, source?.audioTrack]);
+  }, [hlsUrl, sourceRef, source?.audioTrack, source?.masterPlaylist]);
 
   // Apply a chosen quality to the live HLS instance. "auto" lets hls.js pick.
   useEffect(() => {

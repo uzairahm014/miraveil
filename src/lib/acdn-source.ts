@@ -33,6 +33,8 @@ export type AcdnSource = {
   referer: string;
   subtitles: StreamSubtitle[];
   demuxed: boolean;
+  /** Master playlist text already fetched during validation; reused by the player. */
+  masterText: string;
 };
 
 type Found = { streamUrl: string; referer: string; subtitles: StreamSubtitle[] };
@@ -329,21 +331,21 @@ function iframeFromPage(html: string, optionId: string, pageUrl: string): string
 async function inspectPlaylist(
   url: string,
   referer: string,
-): Promise<{ ok: boolean; hasAudio: boolean; demuxed: boolean }> {
+): Promise<{ ok: boolean; hasAudio: boolean; demuxed: boolean; text: string }> {
   try {
     const res = await fetchPublic(url, {
       headers: { accept: "*/*", "user-agent": UA, referer },
       signal: AbortSignal.timeout(10000),
       cache: "no-store",
     });
-    if (!res.ok) return { ok: false, hasAudio: false, demuxed: false };
+    if (!res.ok) return { ok: false, hasAudio: false, demuxed: false, text: "" };
     const text = (await res.text()).slice(0, 200000);
-    if (!text.includes("#EXTM3U")) return { ok: false, hasAudio: false, demuxed: false };
+    if (!text.includes("#EXTM3U")) return { ok: false, hasAudio: false, demuxed: false, text: "" };
     const separateAudio = /#EXT-X-MEDIA:TYPE=AUDIO/i.test(text);
     const muxedAudio = !separateAudio && /CODECS="[^"]*mp4a/i.test(text);
-    return { ok: true, hasAudio: separateAudio || muxedAudio, demuxed: separateAudio };
+    return { ok: true, hasAudio: separateAudio || muxedAudio, demuxed: separateAudio, text };
   } catch {
-    return { ok: false, hasAudio: false, demuxed: false };
+    return { ok: false, hasAudio: false, demuxed: false, text: "" };
   }
 }
 
@@ -395,6 +397,7 @@ export async function resolveAcdnSource(
           referer: resolved.referer,
           subtitles,
           demuxed: info.demuxed,
+          masterText: info.text,
         };
         break outer;
       }

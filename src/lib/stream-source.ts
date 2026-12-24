@@ -9,6 +9,8 @@
 
 import { resolveAcdnSource } from "./acdn-source";
 import { allowedStreamUrl } from "./stream-guard";
+import { isPlaylistTarget } from "./stream-guard";
+export { isPlaylistTarget };
 export { allowedStreamUrl };
 
 export type StreamAudio = "sub" | "dub";
@@ -33,6 +35,8 @@ export type MuxedSource = {
 export type PlaybackSource = MuxedSource & {
   demuxed?: boolean;
   audioTrack?: "jpn" | "eng";
+  /** ACDN only: the validated master playlist text (served to the player as a local blob). */
+  masterText?: string;
 };
 
 const UA =
@@ -64,17 +68,6 @@ export function streamReferer(raw: string): string {
 }
 
 /** True when a URL points at an HLS playlist, including inside the proxy URL. */
-export function isPlaylistTarget(raw: string): boolean {
-  try {
-    const url = new URL(raw);
-    if (url.pathname.toLowerCase().endsWith(".m3u8")) return true;
-    const inner = url.searchParams.get("url");
-    if (inner) return new URL(inner).pathname.toLowerCase().endsWith(".m3u8");
-  } catch {
-    /* ignore */
-  }
-  return false;
-}
 
 export function playApiLabel(server: string): string {
   switch (server) {
@@ -242,6 +235,7 @@ export async function resolvePlaybackSource(
         subtitles: acdn.subtitles,
         demuxed: acdn.demuxed,
         audioTrack: audio === "dub" ? "eng" : "jpn",
+        masterText: acdn.masterText,
       };
     }
   }

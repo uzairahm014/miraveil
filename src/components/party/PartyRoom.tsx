@@ -71,6 +71,7 @@ type Source = {
   url?: string;
   ref?: string;
   audioTrack?: string | null;
+  masterPlaylist?: string;
   subtitles?: { file: string; label?: string }[];
   label?: string;
 };
@@ -516,6 +517,9 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
       return;
     }
     const isHls = source.kind === "hls" || /\.m3u8(?:$|[?#])/i.test(rawUrl);
+    // ACDN's protected master playlist comes with the source response, already rewritten to
+    // this proxy. Play it from a blob so the protected master URL is not fetched twice.
+    let masterBlobUrl = "";
     if (!isHls) {
       video.src = rawUrl;
       video.load();
@@ -524,6 +528,16 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
         source.kind === "hls"
           ? `/api/stream/hls?url=${encodeURIComponent(rawUrl)}&ref=${encodeURIComponent(source.ref || "playapi")}&pl=1`
           : rawUrl;
+      let loadUrl = playlistUrl;
+      if (Hls.isSupported() && source.kind === "hls" && typeof source.masterPlaylist === "string" && source.masterPlaylist.includes("#EXTM3U")) {
+        // Blob playlists have no usable base URL, so proxy paths must be absolute.
+        const origin = window.location.origin;
+        const master = source.masterPlaylist
+          .replace(/URI="(\/api\/stream\/hls\?[^"]+)"/g, (_m, path) => `URI="${origin}${path}"`)
+          .replace(/^(\/api\/stream\/hls\?[^\r\n]+)$/gm, (_m, path) => `${origin}${path}`);
+        masterBlobUrl = URL.createObjectURL(new Blob([master], { type: "application/vnd.apple.mpegurl" }));
+        loadUrl = masterBlobUrl;
+      }
       if (Hls.isSupported()) {
         hls = new Hls({
           enableWorker: true,
@@ -551,7 +565,7 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
         hls.on(Hls.Events.MANIFEST_PARSED, pickAudioTrack);
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, pickAudioTrack);
         hls.attachMedia(video);
-        hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(playlistUrl));
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(loadUrl));
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data?.fatal) setVideoError("The stream stopped loading. Try another episode or reload the room.");
         });
@@ -563,6 +577,7 @@ export default function PartyRoom({ roomId }: { roomId: string }) {
       }
     }
     return () => {
+      if (masterBlobUrl) URL.revokeObjectURL(masterBlobUrl);
       if (hls) hls.destroy();
       if (hlsRef.current === hls) hlsRef.current = null;
       try {
