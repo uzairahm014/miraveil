@@ -22,7 +22,7 @@ type Props = {
   onClose: () => void;
   onToast: (text: string) => void;
   /** Store the new relationship record and bump the resident mission when a first daily talk happens. */
-  onSave: (npcId: string, next: NpcProgress, mission: "talk" | "activity" | null) => void;
+  onSave: (npcId: string, next: NpcProgress, mission: "talk" | null) => void;
 };
 
 function hourLabel(h: number): string {
@@ -48,7 +48,7 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
 
   const talk = () => {
     const first = !talkedToday;
-    const idx = progress.talks % npc.chat.length;
+    const idx = (progress.talks + 1) % npc.chat.length;
     const next: NpcProgress = {
       ...progress,
       points: progress.points + (first ? TALK_POINTS : 0),
@@ -76,7 +76,7 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
       met: progress.met || today,
       lastActivity: today,
     };
-    onSave(npc.id, next, "activity");
+    onSave(npc.id, next, null);
     setLine(npc.activity.done);
     setNote(`Activity done with ${npc.name.split(" ")[0]} · +${ACTIVITY_POINTS} friendship`);
     onToast(`${npc.activity.label} · +${ACTIVITY_POINTS} friendship with ${npc.name}`);

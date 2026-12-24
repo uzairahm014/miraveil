@@ -364,6 +364,8 @@ export class WorldEngine {
         if (next !== npc.slot) {
           npc.slot = next;
           npc.fig.scene.position.set(next.x, this.npcLift(next.x), next.z);
+          // The player may be standing next to this resident: push the new activity and place.
+          if (this.promptedNpc === npc) this.promptedNpc = null;
         }
       }
     }

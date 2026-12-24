@@ -935,11 +935,16 @@ export function buildAetherveilCity(scene: THREE.Scene, opts: CityBuildOpts): Ci
   buildSakura(-7.0, 8, 1.05);
   buildSakura(6.9, -22, 1.0);
   buildSakura(-6.9, -47, 1.0);
+  // south annex (the extended terrace)
+  buildSakura(-6.8, 78.5, 1.0);
+  buildSakura(6.8, 82.5, 1.0);
+  buildSakura(-6.8, 88.0, 0.92);
+  buildSakura(6.8, 75.0, 0.88);
 
   // paper lantern posts along the rails
   const lanternPaper = std(0xffc27a, 0.6, 0.0, 0xffb055, 1.9);
   const lanternPosts: { g: THREE.Group; ph: number }[] = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 15; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const z = -56 + i * 10.4;
     const g = new THREE.Group();

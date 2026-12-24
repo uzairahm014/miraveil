@@ -146,10 +146,10 @@ export default function WorldClient({ district }: { district: DistrictId }) {
   const closeDaily = useCallback(() => setDailyOpen(false), []);
 
   const saveNpc = useCallback(
-    (npcId: string, next: NpcProgress, mission: "talk" | "activity" | null) => {
+    (npcId: string, next: NpcProgress, mission: "talk" | null) => {
       const prev = saveRef.current;
       applySave({ npcs: { ...prev.npcs, [npcId]: next } });
-      if (mission) bumpMission("npc", 1);
+      if (mission === "talk") bumpMission("npc", 1);
     },
     [applySave, bumpMission, saveRef],
   );
