@@ -76,7 +76,7 @@ const KEY_HELP: [string, string][] = [
   ["Esc / P", "Pause"],
 ];
 
-export default function ArenaGame({ signedIn }: { signedIn: boolean }) {
+export default function ArenaGame() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const handleRef = useRef<ArenaHandle | null>(null);
   const stateRef = useRef<ArenaState>(ARENA_DEFAULT_STATE);
@@ -571,15 +571,6 @@ export default function ArenaGame({ signedIn }: { signedIn: boolean }) {
               leaderboard and no daily event yet. Your score is reported by this browser and saved to your account;
               upgrades and core costs are checked on the server. Sign in to keep progress.
             </p>
-            {!signedIn && (
-              <p className="mt-1.5 text-amber-200">
-                You are not signed in, so runs cannot be saved.{" "}
-                <Link href="/login?next=%2Farena" className="underline">
-                  Sign in
-                </Link>
-                .
-              </p>
-            )}
           </div>
         </section>
 

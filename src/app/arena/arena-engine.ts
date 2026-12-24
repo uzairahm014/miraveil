@@ -989,6 +989,9 @@ export function createArena(canvas: HTMLCanvasElement, opts: ArenaOptions): Aren
     const target = ev.target as HTMLElement | null;
     if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
     const code = ev.code;
+    const onControl = Boolean(target && (target.tagName === "BUTTON" || target.tagName === "A"));
+    // Outside a live run, Space and Enter must activate a focused button or link.
+    if (onControl && (code === "Space" || code === "Enter") && G.mode !== "playing") return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) ev.preventDefault();
     if (code === "Escape" || code === "KeyP") {
       if (!ev.repeat) togglePause();

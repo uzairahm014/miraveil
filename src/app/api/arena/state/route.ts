@@ -90,9 +90,15 @@ export async function POST(request: Request) {
     const { state } = await readState(user.id);
 
     if (body.action === "run") {
-      const score = intIn(body.score, 0, ARENA_LIMITS.score);
-      const wave = intIn(body.wave, 0, ARENA_LIMITS.wave);
-      const kills = intIn(body.kills, 0, ARENA_LIMITS.kills);
+      const rawScore = Number(body.score ?? 0);
+      const rawWave = Number(body.wave ?? 0);
+      const rawKills = Number(body.kills ?? 0);
+      if (!Number.isFinite(rawScore) || !Number.isFinite(rawWave) || !Number.isFinite(rawKills) || rawScore < 0 || rawWave < 0 || rawKills < 0) {
+        return NextResponse.json({ error: "Run values must be zero or positive." }, { status: 400 });
+      }
+      const score = intIn(rawScore, 0, ARENA_LIMITS.score);
+      const wave = intIn(rawWave, 0, ARENA_LIMITS.wave);
+      const kills = intIn(rawKills, 0, ARENA_LIMITS.kills);
       if (score <= 0 && wave <= 0) {
         return NextResponse.json({ error: "Finish a run first." }, { status: 400 });
       }

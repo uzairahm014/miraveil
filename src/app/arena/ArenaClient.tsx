@@ -11,6 +11,6 @@ const ArenaGame = dynamic(() => import("./ArenaGame"), {
   ),
 });
 
-export default function ArenaClient({ signedIn }: { signedIn: boolean }) {
-  return <ArenaGame signedIn={signedIn} />;
+export default function ArenaClient() {
+  return <ArenaGame />;
 }

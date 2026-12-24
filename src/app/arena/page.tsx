@@ -13,5 +13,5 @@ export const metadata: Metadata = {
 
 export default async function ArenaPage() {
   const user = await getSessionUser();
-  return <ArenaClient signedIn={Boolean(user)} />;
+  return <ArenaClient />;
 }
