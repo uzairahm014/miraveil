@@ -14,7 +14,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 export const DEFAULT_APPEARANCE: CharacterAppearance = {
-  avatarId: "",
+  // New players start in the CC0 anime avatar "Shibu". The colour-customisable
+  // Nightfall runner is still one tap away in the look editor.
+  avatarId: "builtin:shibu",
   skin: 0xe8b894,
   hair: 0x171b2a,
   eye: 0x7c5cff,
@@ -95,6 +97,28 @@ function inventoryOf(value: unknown): Inventory {
   return out;
 }
 
+/** Default runner look saved before 2.9.1 moves to the CC0 "Shibu" anime avatar; customised runners stay. */
+function migrateAppearance(input: unknown): CharacterAppearance {
+  const look = sanitiseAppearance(input);
+  if (look.avatarId) return look;
+  const raw = (input && typeof input === "object" ? input : {}) as Partial<CharacterAppearance>;
+  const untouched =
+    raw.hairStyle === undefined ||
+    (raw.skin === DEFAULT_APPEARANCE.skin &&
+      raw.hair === DEFAULT_APPEARANCE.hair &&
+      raw.eye === DEFAULT_APPEARANCE.eye &&
+      raw.jacket === DEFAULT_APPEARANCE.jacket &&
+      raw.pants === DEFAULT_APPEARANCE.pants &&
+      raw.accent === DEFAULT_APPEARANCE.accent &&
+      raw.hairStyle === DEFAULT_APPEARANCE.hairStyle &&
+      raw.headphones === true &&
+      !raw.glasses &&
+      !raw.cap &&
+      !raw.apron &&
+      !raw.scarf);
+  return untouched ? { ...look, avatarId: DEFAULT_APPEARANCE.avatarId } : look;
+}
+
 export function sanitiseSave(input: unknown): GameSave | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Partial<GameSave>;
@@ -112,7 +136,7 @@ export function sanitiseSave(input: unknown): GameSave | null {
       yaw: num(player.yaw, spawn.yaw, -Math.PI * 4, Math.PI * 4),
       stamina: num(player.stamina, 100, 0, 100),
     },
-    appearance: sanitiseAppearance(raw.appearance),
+    appearance: migrateAppearance(raw.appearance),
     zone,
     minutes: num(raw.minutes, START_MINUTES, 0, 1439),
     day: num(raw.day, 1, 1, 9999),

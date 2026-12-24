@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { drawPhotoTiled, photoImage, pbrMaterial, pbrParams, type PbrName } from "@/lib/pbr-textures";
 import type { Quality, ZoneId } from "./types";
 
 export type Collider = { minX: number; maxX: number; minZ: number; maxZ: number; tag?: string };
@@ -50,50 +52,132 @@ const track = <T extends THREE.Texture>(texture: T): T => {
 };
 
 function windowTexture(variant: number): THREE.CanvasTexture {
+  const W = 256;
+  const H = 512;
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 512;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const palettes = [
-    ["#ffe2a8", "#ffd27a", "#c9e7ff"],
-    ["#a9d7ff", "#d9f0ff", "#f7c6ff"],
-    ["#ffc9a1", "#ffe6b8", "#b8e0ff"],
+    ["#ffe0a8", "#ffcf7a", "#cfe6ff"],
+    ["#b7dcff", "#f2e2c4", "#ffd0e6"],
+    ["#ffd0b0", "#ffe9c2", "#b9e2ff"],
   ];
   const palette = palettes[variant % palettes.length];
-  ctx.fillStyle = "#070911";
-  ctx.fillRect(0, 0, 256, 512);
-  ctx.fillStyle = "rgba(255,255,255,0.035)";
-  ctx.fillRect(0, 0, 256, 8);
-  const cols = 6;
-  const rows = 18;
-  const padX = 7;
-  const padY = 9;
-  const cellW = (256 - padX * 2) / cols;
-  const cellH = (512 - padY * 2) / rows;
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const lit = seed() > 0.34;
-      if (!lit) continue;
-      const color = palette[Math.floor(seed() * palette.length)];
-      ctx.fillStyle = color;
-      ctx.globalAlpha = 0.5 + seed() * 0.5;
-      ctx.fillRect(padX + col * cellW + 3, padY + row * cellH + 4, cellW - 6, cellH - 8);
+  const wallName: PbrName = variant % 3 === 0 ? "plaster" : variant % 3 === 1 ? "brick" : "concrete";
+  let seq = 1;
+  const rand = () => {
+    seq = (seq * 1664525 + 1013904223) >>> 0;
+    return seq / 4294967296;
+  };
+  const paint = (photo: HTMLImageElement | null) => {
+    seq = ((variant + 1) * 2654435761) >>> 0;
+    ctx.clearRect(0, 0, W, H);
+    if (photo) {
+      // Real CC0 wall photo behind the windows, graded for the night street.
+      drawPhotoTiled(ctx, photo, W, H, 128, 128);
+      const grade = ctx.createLinearGradient(0, 0, 0, H);
+      grade.addColorStop(0, "rgba(9, 11, 24, 0.32)");
+      grade.addColorStop(1, "rgba(5, 6, 14, 0.48)");
+      ctx.fillStyle = grade;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#1b1f30");
+      g.addColorStop(1, "#0b0d17");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
     }
-  }
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = "rgba(0,0,0,0.65)";
-  ctx.lineWidth = 2;
-  for (let col = 1; col < cols; col++) {
-    ctx.beginPath();
-    ctx.moveTo(padX + col * cellW, 0);
-    ctx.lineTo(padX + col * cellW, 512);
-    ctx.stroke();
-  }
+    const cols = 3;
+    const rows = 5;
+    const marginX = 18;
+    const marginY = 12;
+    const slab = 7;
+    const cellW = (W - marginX * 2) / cols;
+    const cellH = (H - marginY * 2) / rows;
+    for (let row = 0; row < rows; row += 1) {
+      const y0 = marginY + row * cellH;
+      // floor slab between storeys
+      ctx.fillStyle = "rgba(8, 9, 16, 0.5)";
+      ctx.fillRect(0, y0 + cellH - slab * 0.5, W, slab);
+      ctx.fillStyle = "rgba(190, 200, 255, 0.08)";
+      ctx.fillRect(0, y0 + cellH - slab * 0.5, W, 1.5);
+      for (let col = 0; col < cols; col += 1) {
+        const x0 = marginX + col * cellW + cellW * 0.14;
+        const winW = cellW * 0.72;
+        const winH = cellH * 0.58;
+        const wy = y0 + cellH * 0.16;
+        // recessed frame and sill
+        ctx.fillStyle = "rgba(6, 7, 13, 0.92)";
+        ctx.fillRect(x0 - 3, wy - 3, winW + 6, winH + 6);
+        ctx.fillStyle = "rgba(200, 206, 230, 0.26)";
+        ctx.fillRect(x0 - 5, wy + winH + 3, winW + 10, 3);
+        const lit = rand() < 0.52;
+        if (lit) {
+          const pick = palette[Math.floor(rand() * palette.length)];
+          const g = ctx.createLinearGradient(x0, wy, x0, wy + winH);
+          g.addColorStop(0, pick);
+          g.addColorStop(1, "rgba(30, 26, 40, 0.85)");
+          ctx.fillStyle = g;
+          ctx.globalAlpha = 0.86 + rand() * 0.14;
+          ctx.fillRect(x0, wy, winW, winH);
+          ctx.globalAlpha = 1;
+          // blinds and a furniture silhouette give each lit room depth
+          if (rand() > 0.45) {
+            ctx.fillStyle = "rgba(12, 10, 20, 0.34)";
+            const blind = winH * (0.18 + rand() * 0.3);
+            ctx.fillRect(x0, wy, winW, blind);
+            ctx.fillStyle = "rgba(255,255,255,0.07)";
+            for (let b = 0; b < blind; b += 5) ctx.fillRect(x0, wy + b, winW, 1);
+          }
+          if (rand() > 0.6) {
+            ctx.fillStyle = "rgba(10, 9, 18, 0.5)";
+            const fw = winW * (0.2 + rand() * 0.2);
+            ctx.fillRect(x0 + rand() * (winW - fw), wy + winH * 0.55, fw, winH * 0.45);
+          }
+        } else {
+          const g = ctx.createLinearGradient(x0, wy, x0 + winW, wy + winH);
+          g.addColorStop(0, "rgba(44, 58, 96, 0.92)");
+          g.addColorStop(0.5, "rgba(12, 16, 32, 0.94)");
+          g.addColorStop(1, "rgba(52, 36, 84, 0.88)");
+          ctx.fillStyle = g;
+          ctx.fillRect(x0, wy, winW, winH);
+          ctx.strokeStyle = "rgba(150, 170, 230, 0.2)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x0 + 3, wy + winH - 4);
+          ctx.lineTo(x0 + winW - 3, wy + 4);
+          ctx.stroke();
+        }
+        // mullions: one vertical, one horizontal
+        ctx.fillStyle = "rgba(8, 9, 16, 0.85)";
+        ctx.fillRect(x0 + winW / 2 - 1.5, wy, 3, winH);
+        ctx.fillRect(x0, wy + winH * 0.42 - 1.5, winW, 3);
+        // a small balcony rail on some windows
+        if (rand() > 0.72) {
+          ctx.strokeStyle = "rgba(10, 12, 20, 0.8)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x0 - 6, wy + winH * 0.72, winW + 12, winH * 0.34);
+        }
+      }
+    }
+    // roof parapet and bottom shadow
+    ctx.fillStyle = "rgba(4, 5, 10, 0.85)";
+    ctx.fillRect(0, 0, W, 8);
+    ctx.fillRect(0, H - 10, W, 10);
+    ctx.fillStyle = "rgba(170, 180, 255, 0.12)";
+    ctx.fillRect(0, 8, W, 2);
+  };
+  paint(null);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 4;
+  photoImage(wallName, (img) => {
+    paint(img);
+    texture.needsUpdate = true;
+  });
   return track(texture);
 }
 
@@ -257,8 +341,8 @@ export function buildWorld(): World {
       map: texture,
       emissiveMap: texture,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 1.08,
-      color: new THREE.Color(variant % 2 === 0 ? 0x11151f : 0x0d1119),
+      emissiveIntensity: 0.62,
+      color: new THREE.Color(variant % 2 === 0 ? 0xd4d9ea : 0xc4cade),
       roughness: 0.72,
       metalness: 0.18,
     });
@@ -398,14 +482,27 @@ export function buildWorld(): World {
   root.add(sun.target);
 
   // ---------- streets ----------
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x080a10, roughness: 0.28, metalness: 0.85 });
+  const asphalt = pbrMaterial("asphalt", 4, 28, { color: 0x8d93a6, roughness: 1, metalness: 0.05 });
+  asphalt.emissiveMap = asphalt.map;
+  asphalt.emissive = new THREE.Color(0x232a3d);
+  asphalt.emissiveIntensity = 0.8;
+  asphalt.needsUpdate = true;
   addBox("street", 0, 0, 14, 96, 0.05, asphalt, { y: -0.07, receive: true });
-  addBox("street", 0, 0, 100, 120, 0.02, new THREE.MeshStandardMaterial({ color: 0x07090e, roughness: 0.8 }), {
+  const farGround = pbrMaterial("concrete", 30, 36, { color: 0x7e849a, roughness: 1 });
+  farGround.emissiveMap = farGround.map;
+  farGround.emissive = new THREE.Color(0x1c2233);
+  farGround.emissiveIntensity = 0.8;
+  farGround.needsUpdate = true;
+  addBox("street", 0, 0, 100, 120, 0.02, farGround, {
     y: -0.04,
     receive: true,
   });
 
-  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x151820, roughness: 0.55, metalness: 0.35 });
+  const sidewalkMat = pbrMaterial("concrete", 2, 44, { color: 0xe6eaf6, roughness: 0.9, metalness: 0.08 });
+  sidewalkMat.emissiveMap = sidewalkMat.map;
+  sidewalkMat.emissive = new THREE.Color(0x2a3044);
+  sidewalkMat.emissiveIntensity = 0.7;
+  sidewalkMat.needsUpdate = true;
   addBox("street", -9, 0, 4.2, 96, 0.16, sidewalkMat, { y: 0.08, receive: true });
   addBox("street", 9, 0, 4.2, 96, 0.16, sidewalkMat, { y: 0.08, receive: true });
   addBox("street", -9, 0, 4.2, 0.3, 0.35, new THREE.MeshStandardMaterial({ color: 0x2a2d38, roughness: 0.6 }), { y: 0.17, rotationY: 0 });
@@ -422,6 +519,21 @@ export function buildWorld(): World {
   reflector.name = "wet-road-reflection";
   root.add(reflector);
 
+  // Real photo asphalt over the wet reflector: the mirror shows through, so the road
+  // reads as rain-slick tarmac with neon reflections instead of a flat mirror.
+  // A slight self-lit term from the same photo map keeps the tarmac readable at night.
+  const wetAsphalt = pbrMaterial("asphalt", 3, 24, { transparent: true, opacity: 0.56, depthWrite: false, color: 0xdfe3ef });
+  wetAsphalt.emissiveMap = wetAsphalt.map;
+  wetAsphalt.emissive = new THREE.Color(0xa8b2e0);
+  wetAsphalt.emissiveIntensity = 1.25;
+  wetAsphalt.needsUpdate = true;
+  const wetRoad = new THREE.Mesh(new THREE.PlaneGeometry(13.8, 94), wetAsphalt);
+  wetRoad.rotation.x = -Math.PI / 2;
+  wetRoad.position.y = 0.02;
+  wetRoad.renderOrder = 1;
+  wetRoad.receiveShadow = true;
+  root.add(wetRoad);
+
   const laneMat = new THREE.MeshBasicMaterial({ color: 0xc8b078, transparent: true, opacity: 0.34, toneMapped: false });
   for (let z = -42; z <= 42; z += 8) {
     addPlane("street", 0, 0.035, z, 0.16, 3.4, laneMat, 0).rotation.x = -Math.PI / 2;
@@ -434,6 +546,102 @@ export function buildWorld(): World {
       stripe.rotation.x = -Math.PI / 2;
     }
   }
+
+  // ---------- parked vehicles ----------
+  // Rounded, textured street vehicles along the curbs: taxi, cars, a delivery van and a bus.
+  const tyreGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 20);
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x8d93a3, roughness: 0.3, metalness: 0.9 });
+  function addVehicle(x: number, z: number, yaw: number, kind: "taxi" | "car" | "van" | "bus", paintColor: number) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = yaw;
+    const bodyMat = new THREE.MeshStandardMaterial({ color: paintColor, roughness: 0.28, metalness: 0.55 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a1424, roughness: 0.06, metalness: 0.9 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x14161e, roughness: 0.55, metalness: 0.45 });
+    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x0a0b10, roughness: 0.95 });
+    const add = (mesh: THREE.Mesh, px: number, py: number, pz: number, rz = 0) => {
+      mesh.position.set(px, py, pz);
+      if (rz) mesh.rotation.z = rz;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const round = (w: number, h: number, d: number, r: number, mat: THREE.Material, px: number, py: number, pz: number) =>
+      add(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), mat), px, py, pz);
+    const wheels = (halfW: number, halfL: number, r = 0.33) => {
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const wheel = add(new THREE.Mesh(tyreGeo, tyreMat), sx * halfW, r, sz * halfL, Math.PI / 2);
+          wheel.scale.setScalar(r / 0.33);
+          add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.26, 14), rimMat), sx * halfW, r, sz * halfL, Math.PI / 2);
+        }
+      }
+    };
+    const lamps = (frontZ: number, backZ: number, y: number, halfW: number) => {
+      for (const sx of [-1, 1]) {
+        add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.06), new THREE.MeshBasicMaterial({ color: 0xe8f6ff, toneMapped: false })), sx * halfW, y, frontZ);
+        add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.06), new THREE.MeshBasicMaterial({ color: 0xff2f4a, toneMapped: false })), sx * halfW, y, backZ);
+      }
+    };
+    let w = 1.8;
+    let len = 4.4;
+    if (kind === "van") {
+      w = 2.0;
+      len = 5.2;
+      round(w, 1.62, len, 0.24, bodyMat, 0, 1.06, 0);
+      round(w - 0.06, 0.42, 1.1, 0.12, trimMat, 0, 0.42, len / 2 - 0.1);
+      round(w - 0.14, 0.56, 0.1, 0.04, glassMat, 0, 1.48, len / 2 - 0.16);
+      for (const sx of [-1, 1]) round(0.06, 0.5, 1.0, 0.03, glassMat, sx * (w / 2 - 0.01), 1.48, len / 2 - 1.35);
+      round(w - 0.2, 0.2, 0.16, 0.05, trimMat, 0, 0.5, -len / 2 + 0.05);
+      wheels(w / 2 - 0.04, len / 2 - 1.05, 0.36);
+      lamps(len / 2 + 0.01, -len / 2 - 0.01, 0.82, w / 2 - 0.34);
+    } else if (kind === "bus") {
+      w = 2.4;
+      len = 7.6;
+      round(w, 2.2, len, 0.26, bodyMat, 0, 1.36, 0);
+      // window band on both sides, front glass, roof units and a cyan route strip
+      for (const sx of [-1, 1]) {
+        round(0.05, 0.78, len - 1.2, 0.02, glassMat, sx * (w / 2 - 0.005), 1.86, -0.1);
+        add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, len - 1.0), new THREE.MeshBasicMaterial({ color: 0x22d3ee, toneMapped: false })), sx * (w / 2 + 0.01), 1.18, 0);
+      }
+      round(w - 0.3, 0.95, 0.08, 0.03, glassMat, 0, 1.86, len / 2 - 0.03);
+      round(w - 0.5, 0.34, 2.6, 0.1, trimMat, 0, 2.58, -0.6);
+      round(w + 0.04, 0.24, 0.2, 0.06, trimMat, 0, 0.62, len / 2 + 0.04);
+      round(w + 0.04, 0.24, 0.2, 0.06, trimMat, 0, 0.62, -len / 2 - 0.04);
+      wheels(w / 2 - 0.02, len / 2 - 1.5, 0.46);
+      lamps(len / 2 + 0.02, -len / 2 - 0.02, 0.78, w / 2 - 0.4);
+    } else {
+      // car / taxi
+      round(w, 0.56, len, 0.2, bodyMat, 0, 0.62, 0);
+      round(w - 0.16, 0.52, len * 0.5, 0.2, glassMat, 0, 1.14, -0.2);
+      round(w - 0.24, 0.1, len * 0.36, 0.08, bodyMat, 0, 1.42, -0.24);
+      round(w + 0.02, 0.2, 0.2, 0.06, trimMat, 0, 0.44, len / 2 + 0.03);
+      round(w + 0.02, 0.2, 0.2, 0.06, trimMat, 0, 0.44, -len / 2 - 0.03);
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xff3b5c, toneMapped: false })), 0, 1.02, -len / 2 - 0.01);
+      wheels(w / 2 - 0.02, len / 2 - 0.95);
+      lamps(len / 2 + 0.01, -len / 2 - 0.01, 0.72, w / 2 - 0.32);
+      if (kind === "taxi") {
+        // roof sign and checker stripe make the taxi easy to tell from the other cars
+        add(new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.17, 0.3), new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false })), 0, 1.56, -0.18);
+        for (let i = 0; i < 6; i++) {
+          add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.2), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x101218 : 0xffd166, toneMapped: false })), (i - 2.5) * 0.2, 0.72, len / 2 + 0.015);
+        }
+      }
+    }
+    root.add(group);
+    const cos = Math.abs(Math.cos(yaw));
+    const sin = Math.abs(Math.sin(yaw));
+    const halfX = (w / 2) * cos + (len / 2) * sin;
+    const halfZ = (w / 2) * sin + (len / 2) * cos;
+    addCollider("street", x - halfX - 0.05, x + halfX + 0.05, z - halfZ - 0.05, z + halfZ + 0.05);
+  }
+  addVehicle(-5.05, 28.5, 0, "taxi", 0xf2c14e);
+  addVehicle(-5.05, -4, 0, "car", 0xb8323f);
+  addVehicle(-5.0, -34.5, 0, "bus", 0xe6e9f2);
+  addVehicle(5.05, 30, Math.PI, "van", 0x2f6f8f);
+  addVehicle(5.05, -24, Math.PI, "car", 0xdfe3ec);
+  addVehicle(5.05, 4, Math.PI, "car", 0x2b2f45);
 
   // ---------- buildings ----------
   building(-18.5, -35, 15, 14, 27, 0, { ground: "office", sign: "AURORA OFFICES", signColour: "#22d3ee" });
@@ -732,21 +940,24 @@ export function buildWorld(): World {
 
   // ---------- interiors ----------
   function roomBase(baseX: number, width: number, depth: number, floorColor: number, wallColor: number, ceilingColor: number, zone: ZoneId) {
-    addBox(zone, baseX, 0, width, depth, 0.12, new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.4, metalness: 0.15 }), {
-      y: 0.06,
-      receive: true,
-    });
-    addBox(zone, baseX, -depth / 2, width, 0.25, 3.4, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 }), {
-      y: 1.7,
-      receive: true,
-    });
-    addBox(zone, baseX, depth / 2, width, 0.25, 3.4, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 }), { y: 1.7 });
-    addBox(zone, baseX - width / 2, 0, 0.25, depth, 3.4, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 }), {
-      y: 1.7,
-    });
-    addBox(zone, baseX + width / 2, 0, 0.25, depth, 3.4, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 }), {
-      y: 1.7,
-    });
+    // Real photo floors and walls: cafe gets warm timber, the lobby and mart get stone tile.
+    const floorPbr = zone === "cafe" ? pbrParams("wood", Math.round(width / 2.6), Math.round(depth / 2.6)) : pbrParams("tile", Math.round(width / 2.2), Math.round(depth / 2.2));
+    const wallPbr = pbrParams("plaster", Math.round(width / 2.8), 2);
+    addBox(
+      zone,
+      baseX,
+      0,
+      width,
+      depth,
+      0.12,
+      new THREE.MeshStandardMaterial({ color: floorPbr.map ? 0xffffff : floorColor, roughness: 0.5, metalness: 0.12, ...floorPbr }),
+      { y: 0.06, receive: true },
+    );
+    const wallMat = new THREE.MeshStandardMaterial({ color: wallPbr.map ? 0xe8e4dd : wallColor, roughness: 0.9, ...wallPbr });
+    addBox(zone, baseX, -depth / 2, width, 0.25, 3.4, wallMat, { y: 1.7, receive: true });
+    addBox(zone, baseX, depth / 2, width, 0.25, 3.4, wallMat, { y: 1.7 });
+    addBox(zone, baseX - width / 2, 0, 0.25, depth, 3.4, wallMat, { y: 1.7 });
+    addBox(zone, baseX + width / 2, 0, 0.25, depth, 3.4, wallMat, { y: 1.7 });
     addBox(zone, baseX, 0, width, depth, 0.2, new THREE.MeshStandardMaterial({ color: ceilingColor, roughness: 0.9 }), { y: 3.35 });
   }
 

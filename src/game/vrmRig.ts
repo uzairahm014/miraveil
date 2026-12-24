@@ -152,7 +152,7 @@ export function buildVrmRig(file: string, onReady: (ok: boolean) => void): Chara
     }
   })();
 
-  const update = (time: number, speed: number, grounded: boolean, sprint: boolean, _pose: Pose, dt: number) => {
+  const update = (time: number, speed: number, grounded: boolean, sprint: boolean, pose: Pose, dt: number) => {
     if (!vrm || disposed) return;
     const step = Math.max(0, dt);
     if (speed > 0.2) walkPhase += step * speed * (sprint ? 1.95 : 2.2);
@@ -163,6 +163,42 @@ export function buildVrmRig(file: string, onReady: (ok: boolean) => void): Chara
       if (!node || !r) return;
       node.rotation.set(r.x + dx, r.y + dy, r.z + dz);
     };
+    const seated = pose === "sit" || pose === "sleep";
+    if (seated) {
+      // Rest on a seat instead of standing through it: bent legs, relaxed arms, low hips.
+      set("leftUpperLeg", -1.32);
+      set("rightUpperLeg", -1.32);
+      set("leftLowerLeg", 1.48);
+      set("rightLowerLeg", 1.48);
+      set("leftFoot", 0.12);
+      set("rightFoot", 0.12);
+      set("leftUpperArm", -0.3);
+      set("rightUpperArm", -0.3);
+      set("leftLowerArm", -0.62);
+      set("rightLowerArm", -0.62);
+      set("spine", 0.07 + Math.sin(time * 0.8) * 0.012);
+      set("chest", Math.sin(time * 0.8) * 0.01);
+      set("neck", 0.02);
+      set("head", pose === "sleep" ? 0.3 : Math.sin(time * 0.32) * 0.09);
+      const hipsSit = bones?.hips;
+      if (hipsSit && base.hips) {
+        if (restHipY === null) restHipY = hipsSit.position.y;
+        hipsSit.position.y = restHipY - 0.4;
+      }
+      blinkTimer -= step;
+      if (blinkTimer <= 0) {
+        blinkValue = 1;
+        blinkTimer = 2.4 + Math.random() * 3.2;
+      }
+      blinkValue = Math.max(0, blinkValue - step * 7);
+      try {
+        vrm.expressionManager?.setValue("blink", pose === "sleep" ? 1 : Math.min(1, Math.max(0, blinkValue)));
+      } catch {
+        /* model has no blink expression */
+      }
+      vrm.update(step);
+      return;
+    }
     const air = !grounded;
     const stride = Math.sin(walkPhase);
     const stride2 = Math.sin(walkPhase + Math.PI);

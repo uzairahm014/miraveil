@@ -140,6 +140,46 @@
 }
 .mvw-hint b { color: #fff; font-weight: 700; }
 
+/* game action dock: real buttons for every action on desktop and touch devices */
+.mvw-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: min(620px, calc(100vw - 24px));
+  z-index: 6;
+}
+.mvw-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 12, 28, 0.68);
+  backdrop-filter: blur(14px);
+  color: #eef1ff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: none;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+.mvw-dock-btn:hover { border-color: rgba(103, 232, 249, 0.55); }
+.mvw-dock-btn:active { transform: scale(0.96); }
+.mvw-dock-btn.on { background: rgba(103, 232, 249, 0.25); border-color: #67e8f9; }
+.mvw-dock-btn.hot {
+  border-color: rgba(103, 232, 249, 0.85);
+  box-shadow: 0 0 22px rgba(103, 232, 249, 0.35);
+}
+.mvw-dock-btn .mvw-kbd { height: 22px; min-width: 22px; padding: 0 6px; font-size: 10px; border-radius: 7px; }
+
 /* interact prompt */
 .mvw-prompt {
   position: absolute;
@@ -468,7 +508,10 @@
 @media (pointer: coarse) {
   .mvw-touch { display: block; }
   .mvw-hint { display: none; }
-  .mvw-prompt { bottom: 172px; }
+  .mvw-prompt { bottom: 236px; }
+  .mvw-dock { bottom: 170px; gap: 6px; }
+  .mvw-dock-btn { padding: 7px 10px; font-size: 10px; border-radius: 12px; }
+  .mvw-dock-btn .mvw-kbd { display: none; }
 }
 @media (max-width: 860px) {
   .mvw-minimap { top: 70px; left: 12px; width: 92px; }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { drawPhotoTiled, photoImage, type PbrName } from "@/lib/pbr-textures";
 
 /* ------------------------------------------------------------------ */
 /* small canvas helpers                                                */
@@ -60,13 +61,26 @@ export function facadeTexture(style: FacadeStyle, seed: number, size: { cw?: num
   const cw = size.cw ?? 6;
   const ch = size.ch ?? 14;
   const { c, ctx } = canvas2d(W, H);
-  const rand = rng(seed);
+  let rand = rng(seed);
   const [top, bottom] = FACADE_BASE[style];
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, top);
-  g.addColorStop(1, bottom);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  const paint = (photo: HTMLImageElement | null) => {
+    rand = rng(seed);
+    ctx.clearRect(0, 0, W, H);
+    if (photo) {
+      // Real CC0 wall photo (steel panels / plaster / brick / concrete) as the building surface.
+      drawPhotoTiled(ctx, photo, W, H, 128, 128);
+      const grade = ctx.createLinearGradient(0, 0, 0, H);
+      grade.addColorStop(0, "rgba(8, 10, 24, 0.5)");
+      grade.addColorStop(1, "rgba(4, 5, 14, 0.68)");
+      ctx.fillStyle = grade;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, top);
+      g.addColorStop(1, bottom);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
 
   // subtle vertical panel seams and grime
   ctx.globalAlpha = 0.16;
@@ -146,7 +160,15 @@ export function facadeTexture(style: FacadeStyle, seed: number, size: { cw?: num
   ctx.fillRect(0, H - 12, W, 12);
   ctx.fillStyle = "rgba(160,170,255,0.14)";
   ctx.fillRect(0, 9, W, 2);
-  return tex(c);
+  };
+  paint(null);
+  const out = tex(c);
+  const wall: PbrName = style === "tower" ? "metal" : style === "hotel" ? "brick" : style === "industrial" ? "concrete" : "plaster";
+  photoImage(wall, (img) => {
+    paint(img);
+    out.needsUpdate = true;
+  });
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -564,16 +586,32 @@ export function roadTextures(): { map: THREE.CanvasTexture; roughnessMap: THREE.
   const H = 2048;
   const { c, ctx } = canvas2d(W, H);
   const { c: rc, ctx: rctx } = canvas2d(W, H);
-  const rand = rng(4242);
-  // wet asphalt
-  const g = ctx.createLinearGradient(0, 0, W, 0);
-  g.addColorStop(0, "#0b0d18");
-  g.addColorStop(0.5, "#10131f");
-  g.addColorStop(1, "#0b0d18");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  rctx.fillStyle = "rgb(70,70,70)";
-  rctx.fillRect(0, 0, W, H);
+  let rand = rng(4242);
+  const paint = (photo: HTMLImageElement | null) => {
+    rand = rng(4242);
+    ctx.clearRect(0, 0, W, H);
+    rctx.clearRect(0, 0, W, H);
+    if (photo) {
+      // Real CC0 asphalt photo tiled four times down the street, graded for the night city.
+      drawPhotoTiled(ctx, photo, W, H, 512, 512);
+      const grade = ctx.createLinearGradient(0, 0, W, 0);
+      grade.addColorStop(0, "rgba(6, 8, 18, 0.34)");
+      grade.addColorStop(0.5, "rgba(8, 10, 22, 0.22)");
+      grade.addColorStop(1, "rgba(6, 8, 18, 0.34)");
+      ctx.fillStyle = grade;
+      ctx.fillRect(0, 0, W, H);
+      rctx.fillStyle = "rgb(96,96,96)";
+      rctx.fillRect(0, 0, W, H);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, "#0b0d18");
+      g.addColorStop(0.5, "#10131f");
+      g.addColorStop(1, "#0b0d18");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      rctx.fillStyle = "rgb(70,70,70)";
+      rctx.fillRect(0, 0, W, H);
+    }
   for (let i = 0; i < 9000; i++) {
     const x = rand() * W;
     const y = rand() * H;
@@ -623,10 +661,17 @@ export function roadTextures(): { map: THREE.CanvasTexture; roughnessMap: THREE.
   // lane arrows / wear
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   for (let i = 0; i < 800; i++) ctx.fillRect(rand() * W, rand() * H, 2 + rand() * 14, 1 + rand() * 2);
+  };
+  paint(null);
   const map = tex(c);
   map.wrapT = THREE.RepeatWrapping;
   const roughnessMap = tex(rc, false);
   roughnessMap.wrapT = THREE.RepeatWrapping;
+  photoImage("asphalt", (img) => {
+    paint(img);
+    map.needsUpdate = true;
+    roughnessMap.needsUpdate = true;
+  });
   return { map, roughnessMap };
 }
 
@@ -634,36 +679,71 @@ export function pavementTexture(): { map: THREE.CanvasTexture; roughnessMap: THR
   const S = 512;
   const { c, ctx } = canvas2d(S, S);
   const { c: rc, ctx: rctx } = canvas2d(S, S);
-  const rand = rng(9191);
-  ctx.fillStyle = "#101320";
-  ctx.fillRect(0, 0, S, S);
-  rctx.fillStyle = "rgb(96,96,96)";
-  rctx.fillRect(0, 0, S, S);
+  let rand = rng(9191);
   const tile = 64;
-  for (let gy = 0; gy < S; gy += tile) {
-    for (let gx = 0; gx < S; gx += tile) {
-      const shade = 18 + Math.floor(rand() * 14);
-      ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 16})`;
-      ctx.fillRect(gx + 2, gy + 2, tile - 4, tile - 4);
-      ctx.fillStyle = "rgba(150,165,255,0.05)";
-      ctx.fillRect(gx + 2, gy + 2, tile - 4, 2);
-      const wet = rand() > 0.62;
-      rctx.fillStyle = wet ? "rgb(34,34,34)" : `rgb(${90 + Math.floor(rand() * 60)},${90 + Math.floor(rand() * 60)},${90 + Math.floor(rand() * 60)})`;
-      rctx.fillRect(gx + 3, gy + 3, tile - 6, tile - 6);
-      if (wet) {
-        ctx.fillStyle = "rgba(120,150,255,0.08)";
-        ctx.fillRect(gx + 8, gy + 8, tile - 16, tile - 16);
+  const paint = (photo: HTMLImageElement | null) => {
+    rand = rng(9191);
+    ctx.clearRect(0, 0, S, S);
+    rctx.clearRect(0, 0, S, S);
+    if (photo) {
+      // Real CC0 concrete floor tiles, night-graded like the rest of the street.
+      drawPhotoTiled(ctx, photo, S, S, 256, 256);
+      const grade = ctx.createLinearGradient(0, 0, 0, S);
+      grade.addColorStop(0, "rgba(8, 10, 22, 0.42)");
+      grade.addColorStop(1, "rgba(6, 8, 18, 0.56)");
+      ctx.fillStyle = grade;
+      ctx.fillRect(0, 0, S, S);
+      rctx.fillStyle = "rgb(104,104,104)";
+      rctx.fillRect(0, 0, S, S);
+    } else {
+      ctx.fillStyle = "#101320";
+      ctx.fillRect(0, 0, S, S);
+      rctx.fillStyle = "rgb(96,96,96)";
+      rctx.fillRect(0, 0, S, S);
+    }
+    for (let gy = 0; gy < S; gy += tile) {
+      for (let gx = 0; gx < S; gx += tile) {
+        const wet = rand() > 0.62;
+        if (!photo) {
+          const shade = 18 + Math.floor(rand() * 14);
+          ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 16})`;
+          ctx.fillRect(gx + 2, gy + 2, tile - 4, tile - 4);
+        }
+        ctx.fillStyle = "rgba(150,165,255,0.05)";
+        ctx.fillRect(gx + 2, gy + 2, tile - 4, 2);
+        rctx.fillStyle = wet ? "rgb(34,34,34)" : `rgb(${90 + Math.floor(rand() * 60)},${90 + Math.floor(rand() * 60)},${90 + Math.floor(rand() * 60)})`;
+        rctx.globalAlpha = photo ? 0.55 : 1;
+        rctx.fillRect(gx + 3, gy + 3, tile - 6, tile - 6);
+        rctx.globalAlpha = 1;
+        if (wet) {
+          ctx.fillStyle = "rgba(120,150,255,0.08)";
+          ctx.fillRect(gx + 8, gy + 8, tile - 16, tile - 16);
+        }
       }
     }
-  }
-  // joints
-  ctx.strokeStyle = "rgba(3,4,10,0.85)";
-  ctx.lineWidth = 3;
-  for (let p = 0; p <= S; p += tile) {
-    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
-  }
-  return { map: tex(c), roughnessMap: tex(rc, false) };
+    // joints
+    ctx.strokeStyle = "rgba(3,4,10,0.85)";
+    ctx.lineWidth = 3;
+    for (let p = 0; p <= S; p += tile) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, S);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(S, p);
+      ctx.stroke();
+    }
+  };
+  paint(null);
+  const map = tex(c);
+  const roughnessMap = tex(rc, false);
+  photoImage("concrete", (img) => {
+    paint(img);
+    map.needsUpdate = true;
+    roughnessMap.needsUpdate = true;
+  });
+  return { map, roughnessMap };
 }
 
 /* ------------------------------------------------------------------ */

@@ -493,6 +493,66 @@ export default function WorldClient({ district }: { district: DistrictId }) {
             </button>
           )}
 
+          {!overlayOpen && (
+            <div className="mvw-dock" role="toolbar" aria-label="Game actions" data-testid="game-dock">
+              <button
+                type="button"
+                className={`mvw-dock-btn${nearPoi ? " hot" : ""}`}
+                data-testid="dock-interact"
+                aria-label="Interact with the nearby place"
+                onClick={() => engineRef.current?.requestInteract()}
+              >
+                <b>Interact</b>
+                <span className="mvw-kbd">E</span>
+              </button>
+              <button type="button" className="mvw-dock-btn" data-testid="dock-jump" aria-label="Jump" onClick={() => engineRef.current?.requestJump()}>
+                <b>Jump</b>
+                <span className="mvw-kbd">Space</span>
+              </button>
+              <button
+                type="button"
+                className="mvw-dock-btn"
+                data-testid="dock-sprint"
+                aria-label="Hold to sprint"
+                onPointerDown={(ev) => {
+                  ev.currentTarget.classList.add("on");
+                  engineRef.current?.setSprint(true);
+                }}
+                onPointerUp={(ev) => {
+                  ev.currentTarget.classList.remove("on");
+                  engineRef.current?.setSprint(false);
+                }}
+                onPointerCancel={(ev) => {
+                  ev.currentTarget.classList.remove("on");
+                  engineRef.current?.setSprint(false);
+                }}
+                onPointerLeave={(ev) => {
+                  ev.currentTarget.classList.remove("on");
+                  engineRef.current?.setSprint(false);
+                }}
+              >
+                <b>Sprint</b>
+                <span className="mvw-kbd">Shift</span>
+              </button>
+              <button
+                type="button"
+                className="mvw-dock-btn"
+                data-testid="dock-camera"
+                aria-label="Switch camera between third person and first person"
+                onClick={() => engineRef.current?.toggleCameraMode()}
+              >
+                <b>Camera</b>
+                <span className="mvw-kbd">C</span>
+              </button>
+              <button type="button" className="mvw-dock-btn" data-testid="dock-missions" aria-label="Daily missions" onClick={openDaily}>
+                <b>Missions</b>
+              </button>
+              <button type="button" className="mvw-dock-btn" data-testid="dock-photo" aria-label="Take a photo" onClick={takePhoto}>
+                <b>Photo</b>
+              </button>
+            </div>
+          )}
+
           <div className="mvw-toasts" aria-live="polite">
             {toasts.map((t) => (
               <div key={t.id} className="mvw-toast mvw-glass">{t.text}</div>

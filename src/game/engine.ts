@@ -21,6 +21,20 @@ import {
 } from "./state";
 import { avatarById, type CharacterAppearance, type DialogueOption, type DialogueView, type GameSave, type GameSettings, type HudSnapshot, type NpcDef, type ZoneId } from "./types";
 
+
+/** CC0 Miraveil Worlds VRM avatars worn by the seven Kisetsu Ward residents, smallest file first. */
+const NPC_VRM: Record<string, string> = {
+  mei: "/models/LadyKoi.vrm",
+  kaito: "/models/Vita.vrm",
+  sora: "/models/Sendagaya_Shino.vrm",
+  ren: "/models/Sendagaya_Shibu.vrm",
+  aiko: "/models/Vivi.vrm",
+  // Cat Eye and Cool Heart are mascots, so two residents share a human avatar instead.
+  taro: "/models/Vita.vrm",
+  yuna: "/models/LadyKoi.vrm",
+};
+const NPC_VRM_ORDER = ["mei", "kaito", "sora", "ren", "aiko", "taro", "yuna"];
+
 const MOVE_KEYS: Record<string, string> = {
   KeyW: "forward",
   ArrowUp: "forward",
@@ -163,6 +177,7 @@ export class NightfallEngine {
       rig.group.add(marker);
       this.markers.set(npc.id, marker);
     }
+    void this.loadNpcAvatars();
 
     this.cat = buildCat();
     this.cat.group.position.set(-10.15, 0.16, 6.05);
@@ -1081,6 +1096,59 @@ export class NightfallEngine {
     this.rebuildPlayer();
     this.persistLocal();
     return this.save.appearance;
+  }
+
+  /**
+   * Swap the seven street residents to real CC0 VRM anime avatars from Miraveil Worlds.
+   * Files stream one at a time (smallest first) so the ward stays playable while they load.
+   * The toon figures stay in place for any resident whose model cannot load.
+   */
+  private async loadNpcAvatars() {
+    try {
+      const { buildVrmRig } = await import("./vrmRig");
+      if (this.destroyed) return;
+      for (const id of NPC_VRM_ORDER) {
+        if (this.destroyed) return;
+        const file = NPC_VRM[id];
+        const old = this.npcRigs.get(id);
+        if (!file || !old) continue;
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          let rig: CharacterRig | null = null;
+          rig = buildVrmRig(file, (ok) => {
+            try {
+              if (this.destroyed || !ok || !rig) {
+                rig?.dispose();
+                return;
+              }
+              const previous = this.npcRigs.get(id);
+              if (!previous || previous !== old) {
+                rig.dispose();
+                return;
+              }
+              const marker = this.markers.get(id);
+              rig.group.position.copy(old.group.position);
+              rig.group.rotation.copy(old.group.rotation);
+              rig.group.visible = old.group.visible;
+              if (marker) rig.group.add(marker);
+              this.scene.remove(old.group);
+              old.dispose();
+              this.scene.add(rig.group);
+              this.npcRigs.set(id, rig);
+            } finally {
+              finish();
+            }
+          });
+        });
+      }
+    } catch {
+      /* keep the toon figures when the VRM loader is not available */
+    }
   }
 
   /** Stream the selected Worlds avatar in as the player. The runner stays visible until it is ready. */

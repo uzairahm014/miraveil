@@ -1,7 +1,25 @@
 {
-  "updatedAt": "2026-12-24T16:59:37.966Z",
-  "latest": "2.9.0",
+  "updatedAt": "2026-12-24T18:38:29.466Z",
+  "latest": "2.9.1",
   "entries": [
+    {
+      "version": "2.9.1",
+      "title": "Worlds and Nightfall visual upgrade: real CC0 textures, VRM residents, street vehicles and a full game button dock",
+      "date": "2026-12-24",
+      "summary": "This release replaces the flat colour surfaces in Nightfall (Kisetsu Ward) and Miraveil Worlds with real CC0 photo textures, swaps the seven Nightfall residents to the CC0 VRM anime avatars, adds six street vehicles to Kisetsu Ward and adds a real button dock to every Worlds district. It is a visual and controls upgrade, not a new game engine: the worlds are the same size and they are not AAA graphics.",
+      "features": [
+        "Real photo textures in Kisetsu Ward (Nightfall): the street now uses a CC0 Poly Haven asphalt photo set (colour, normal and roughness maps) laid over the wet mirror so rain-slick neon reflections still show through. Sidewalks and the outer ground use a concrete photo set, buildings show real plaster, brick or concrete wall photos behind their lit windows, and the café, Lumen Apartments lobby and Akari Mart use real timber, stone tile and plaster textures. The facades were rebuilt with fewer, larger windows, floor slabs, sills, mullions and balconies so buildings read as buildings instead of a grid of colour blocks.",
+        "Real photo textures in Miraveil Worlds: road and pavement textures in Neon Downtown, Sakura District, Rooftop Loft and Aetherveil now draw real CC0 asphalt and concrete photos under their painted lines, puddles, joints and roughness maps. Building facades use real steel-panel, brick, concrete or plaster wall photos behind their window grids and neon signs. All textures are streamed in after first paint so a slow connection never blocks the world from starting.",
+        "Credits: the eight texture sets are 1k JPG from Poly Haven (polyhaven.com), CC0 1.0 public domain. They ship in public/game/textures (24 files, 12.75 MB) and load through one shared helper (src/lib/pbr-textures.ts) used by Worlds and Nightfall.",
+        "Nightfall residents are real anime characters now: the seven Kisetsu Ward NPCs (Aiko, Ren, Mei, Kaito, Sora, Yuna, Taro) wear the CC0 VRM avatars from Miraveil Worlds (Shibu, Shino, Vita, Vivi and Lady Koi) instead of toon capsule figures. They keep their schedules, wandering, facing the player and dialogue. New players start as the Shibu VRM avatar; the colour-customisable Nightfall runner is still one tap away in the look editor and existing saves are not changed.",
+        "No more standing through seats: the VRM rig now has sit and sleep poses (bent legs, relaxed arms, lowered hips, closed eyes when asleep) for residents who sit in the lobby, read, or sleep in their rooms. Walking, running, jumping and idle breathing use the same bones as before.",
+        "Kisetsu Ward street vehicles: six parked vehicles line the curbs — a yellow taxi with roof sign and checker stripe, a delivery van, a white-and-cyan city bus, and three cars in different paint colours. Each has rounded bodywork, dark glass, tyres with rims, headlights, tail lights and a collider. They sit clear of the shop doors, plaza, ramen cart and NPC paths.",
+        "Real game buttons in Miraveil Worlds: a new action dock is visible on every district on desktop and touch devices. It has buttons for Interact (E), Jump (Space), Sprint (hold, Shift), Camera (C, switch third/first person), Missions and Photo. Interact glows when a place is in reach. The touch joystick and Act/Run/Jump buttons stay, and the existing top-bar shortcuts stay.",
+        "Checks for this release: local world screenshot pass — Nightfall loaded 18 texture files and the VRM avatars with no failed request and no console error; Neon Downtown loaded its textures, showed all six dock buttons and switched camera both ways. Typecheck and production build pass. Existing Aetherveil probe rerun (see release notes).",
+        "Honest limits: this is still a browser Three.js game, not AAA or Unreal Engine 5 quality. World size is unchanged and there are no new districts, no NPCs added to the Worlds districts, no dialogue trees for the Nightfall residents beyond the existing dialogue, no drivable vehicles and no new AI features. The AI companion, the 20 apps, Watch Anime, Watch Party and the other parts of the 25-section brief are unchanged by this release and the full brief is still not finished."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.9.0",
       "title": "Aetherveil (District 04) with 7 original cast figures, working watch player and safe controls on every start path",
