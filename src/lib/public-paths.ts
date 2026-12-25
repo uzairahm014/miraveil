@@ -19,6 +19,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/intel", priority: 0.8, changeFrequency: "weekly" },
   { path: "/detective", priority: 0.8, changeFrequency: "weekly" },
   { path: "/worlds", priority: 0.8, changeFrequency: "weekly" },
+  { path: "/aetherveil", priority: 0.8, changeFrequency: "weekly" },
 ];
 
 /** Public metadata and official-link viewing routes do not require accounts. */

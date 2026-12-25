@@ -445,7 +445,11 @@ async function fetchKitsu(filter, search) {
   else if (filter === "top") args = `type: ANIME, sort: SCORE_DESC`;
   else args = `type: ANIME, sort: POPULARITY_DESC`;
 
-  const query = `query ($search: String) { Page(page: 1, perPage: 24) { media(${args}) { ${AL} } } }`;
+  // AniList rejects a query with a declared variable that is not used (HTTP 400),
+  // so declare $search only when the search term is part of the filter.
+  const query = search
+    ? `query ($search: String) { Page(page: 1, perPage: 24) { media(${args}) { ${AL} } } }`
+    : `query { Page(page: 1, perPage: 24) { media(${args}) { ${AL} } } }`;
   const r = await fetch("https://graphql.anilist.co", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -458,35 +462,10 @@ async function fetchKitsu(filter, search) {
   return media.map(fromAniList);
 }
 
+// Fallback feed. The old browser-side AI request had no key and always failed
+// with a CORS error. Use the same public AniList feed instead.
 async function fetchFromAI(filter, search) {
-  const topic = search
-    ? `anime related to "${search}"`
-    : filter === "now"
-      ? "anime currently airing in 2025"
-      : filter === "upcoming"
-        ? "upcoming anime releasing in late 2025 or 2026"
-        : filter === "top"
-          ? "all-time top-rated anime"
-          : "most popular anime of all time";
-
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 2000,
-      messages: [
-        {
-          role: "user",
-          content: `List 20 ${topic}. Return ONLY a valid JSON array, no markdown fences, no extra text. Each item: {"id":"unique_slug","title":"English title","title_english":"English title","score":8.5,"episodes":24,"status":"Airing","synopsis":"One sentence synopsis.","type":"TV","startDate":"2025-01","genres":["Action","Fantasy"]}`,
-        },
-      ],
-    }),
-  });
-  const d = await res.json();
-  const text = d.content?.find((c) => c.type === "text")?.text || "[]";
-  const clean = text.replace(/```json|```/gi, "").trim();
-  return JSON.parse(clean).map(fromAI);
+  return fetchKitsu(filter, search);
 }
 
 /* ---- Trending anime card ---- */
@@ -723,7 +702,7 @@ function TrendingAnimeView() {
         <>
           {source === "ai" && (
             <p className="mono-label text-dim mb-4">
-              Showing AI-generated data (live API unavailable)
+              Showing the AniList fallback feed
             </p>
           )}
           {list.length === 0 ? (

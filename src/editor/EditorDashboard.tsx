@@ -439,7 +439,7 @@ export default function EditorDashboard({
                         </Link>
                       )}
                       <p className="mt-1 flex items-center gap-1.5 text-[0.68rem] text-[#7c7d90]">
-                        <Clock3 size={11} /> {ago(project.updatedAt)}
+                        <Clock3 size={11} /> <span suppressHydrationWarning>{ago(project.updatedAt)}</span>
                       </p>
                     </div>
                   </div>

@@ -29,6 +29,7 @@ export const NAV_GROUPS = [
       { href: "/wallpapers", label: "Wallpapers", icon: "Image" },
       { href: "/wallpapers/live", label: "Live Wallpapers", icon: "Waves" },
       { href: "/worlds", label: "Miraveil Worlds", icon: "Globe2" },
+      { href: "/aetherveil", label: "Aetherveil Coming Soon", icon: "Sparkles" },
       { href: "/apps", label: "All Apps", icon: "Sparkles" },
     ],
   },

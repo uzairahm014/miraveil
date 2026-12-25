@@ -1,7 +1,25 @@
 {
-  "updatedAt": "2026-12-25T11:09:30.290Z",
-  "latest": "2.9.3",
+  "updatedAt": "2026-12-25T12:11:21.576Z",
+  "latest": "2.9.4",
   "entries": [
+    {
+      "version": "2.9.4",
+      "title": "Aetherveil Coming Soon tab, new key art, and site-wide sweep fixes",
+      "date": "2026-12-25",
+      "summary": "Miraveil has a new Aetherveil Coming Soon tab and page with original key art. The page says what is playable now in Aetherveil and what is in development. A full site sweep of 70 routes and 214 button and tab clicks found and fixed broken Anime Stream feeds and a signed-in header problem on static pages.",
+      "features": [
+        "Aetherveil Coming Soon tab: a new tab in the sidebar and the mobile menu, 'Aetherveil Coming Soon', with a 'Soon' badge. It opens /aetherveil. The page is in the sitemap.",
+        "Aetherveil Coming Soon page: hero key art, Playable now cards, In development cards (Aetherveil chapter, Nightfall, Night Streets), a key art gallery, the 4 supplied Aetherveil concept pieces and a roadmap with no dates.",
+        "New key art: 3 original wide pieces made for this page: the Aetherveil sky terrace at dusk, the rain-soaked Neon Downtown crossing, and Nightfall at the midnight train platform. They follow the earlier Aetherveil art direction (floating ring, pagoda city, cast, supercar).",
+        "Anime Stream fix: the Trending feed sent an AniList query with a variable it did not use. AniList refused it with HTTP 400 and the tab showed no cards. The query now matches its variables, so the feed loads live titles again.",
+        "Removed a browser-side AI call: the Stream view fallback sent a request from your browser to an AI endpoint with no key, so it always failed. It now uses the same free AniList feed, and the dead code is gone.",
+        "Signed-in header fix: a direct load of a static page (About, Terms, Privacy, Aetherveil) showed 'Sign in / Join' in the top bar while you were signed in. The header now asks the server for your session once on load and shows your name and avatar.",
+        "Editor hydration fix: the Editor project list shows a relative time such as '12 min ago'. If the minute changed between the server render and the browser load, React logged a hydration error (#418). That text now renders without the error.",
+        "Deep sweep: a local browser sweep opened 70 routes signed in and checked page errors, failed requests, broken images, error text, tabs and safe buttons (214 clicks). After the fixes, the repeat sweep shows no page errors or failed requests.",
+        "Honest limits: Aetherveil Chapter One and Nightfall are still in development and are not playable. The playable game is still the browser Three.js Worlds build; there are no AAA graphics and no Nightfall combat yet."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.9.3",
       "title": "Worlds update: residents walk to their next spot, gifts, and residents inside the rooms",

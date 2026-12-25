@@ -25,7 +25,7 @@ function ActiveLink({
   icon: string;
   active: boolean;
   onClick?: () => void;
-  badge?: boolean;
+  badge?: boolean | string;
 }) {
   const Icon = ICONS[icon] ?? ICONS.Home;
   return (
@@ -35,9 +35,9 @@ function ActiveLink({
       {badge ? (
         <span
           className="ml-auto inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--t-accent-2)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--t-accent-2)_16%,transparent)] px-1.5 py-0.5 text-[0.52rem] font-semibold uppercase tracking-[0.1em] text-[color:color-mix(in_srgb,var(--t-accent-2)_72%,white)]"
-          data-testid="update-badge"
+          data-testid={typeof badge === "string" ? "nav-soon-badge" : "update-badge"}
         >
-          New
+          {typeof badge === "string" ? badge : "New"}
         </span>
       ) : null}
     </Link>
@@ -65,7 +65,7 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
 }
 
 export default function Shell({
-  user,
+  user: initialUser,
   initialMembers,
   serverless = false,
   children,
@@ -79,6 +79,23 @@ export default function Shell({
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+  // Static pages (about, terms, privacy, aetherveil) render the Shell with no user at build time.
+  // Ask the server once on mount so a signed-in header does not show Sign in / Join.
+  const [user, setUser] = useState<PublicUser | null>(initialUser);
+  useEffect(() => {
+    setUser(initialUser);
+    if (initialUser) return;
+    let dead = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { user?: PublicUser | null } | null) => {
+        if (!dead && data?.user) setUser(data.user);
+      })
+      .catch(() => undefined);
+    return () => {
+      dead = true;
+    };
+  }, [initialUser]);
 
   const allHrefs = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
   const best = allHrefs
@@ -269,7 +286,7 @@ export default function Shell({
               <div key={group.label}>
                 <div className="nav-group-label">{group.label}</div>
                 {group.items.map((item) => (
-                  <ActiveLink key={item.href} {...item} active={best === item.href} badge={item.href === "/updates" && hasUpdate} />
+                  <ActiveLink key={item.href} {...item} active={best === item.href} badge={item.href === "/updates" && hasUpdate ? true : item.href === "/aetherveil" ? "Soon" : undefined} />
                 ))}
               </div>
             ))}
@@ -416,7 +433,7 @@ export default function Shell({
                 <div key={group.label}>
                   <div className="nav-group-label">{group.label}</div>
                   {group.items.map((item) => (
-                    <ActiveLink key={item.href} {...item} active={best === item.href} onClick={() => setDrawer(false)} badge={item.href === "/updates" && hasUpdate} />
+                    <ActiveLink key={item.href} {...item} active={best === item.href} onClick={() => setDrawer(false)} badge={item.href === "/updates" && hasUpdate ? true : item.href === "/aetherveil" ? "Soon" : undefined} />
                   ))}
                 </div>
               ))}
