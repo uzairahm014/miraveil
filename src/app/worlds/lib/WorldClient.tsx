@@ -532,7 +532,7 @@ export default function WorldClient({ district }: { district: DistrictId }) {
               <span>
                 Talk to {nearNpc.name}
                 <small>
-                  {nearNpc.role} · {nearNpc.activity}
+                  {nearNpc.moving ? `On the way to ${nearNpc.place}` : `${nearNpc.role} · ${nearNpc.activity}`}
                 </small>
               </span>
             </button>

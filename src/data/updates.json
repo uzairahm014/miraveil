@@ -1,7 +1,23 @@
 {
-  "updatedAt": "2026-12-24T20:08:11.673Z",
-  "latest": "2.9.2",
+  "updatedAt": "2026-12-25T11:09:30.290Z",
+  "latest": "2.9.3",
   "entries": [
+    {
+      "version": "2.9.3",
+      "title": "Worlds update: residents walk to their next spot, gifts, and residents inside the rooms",
+      "date": "2026-12-25",
+      "summary": "Residents in all four Miraveil Worlds districts now walk along the street to their next schedule spot when the hour changes, instead of jumping there. You can also give each resident a gift once a day, and residents whose schedule says they are in a shop or hall are now inside that room when you step in. Schedules, dialogue, relationship points and saves work as before, and gift counts are saved to your account too.",
+      "features": [
+        "Residents walk between spots: when the local hour moves into a resident's next schedule block, the resident walks to the new place at about walking pace (3.6 m/s). In Neon Downtown and Sakura District the path steps to the kerb-side lane, follows the street, then steps across to the spot. In Rooftop Loft and Aetherveil the open terrace is walked in a straight line. The resident turns to face the walking direction and bobs slightly, and stops at the spot until the next hour block.",
+        "Walking prompt: while a resident is on the way, the prompt near them says 'On the way to <place>'. Walking pauses while a panel is open and continues when you close it. Schedule, dialogue lines, talk points, daily activities and saving are unchanged.",
+        "Resident gifts: the resident panel has a new 'Give a gift' section with the district's gifts. Each resident likes one gift best (marked with a heart); giving that gift gives +4 friendship and any other gift gives +2. You can give one gift per resident per day. The gift count and last gift date are stored per resident in your world save and sync to your account through /api/worlds/save, so gifts work across devices. Old saves load without the new fields and start at 0 gifts.",
+        "Residents inside rooms: each of the 8 walk-in rooms now has floor spots for residents. When you enter a room, residents whose current schedule block is that place stand inside the room, face the door and can be talked to, gifted and joined for their daily activity from inside. Midnight Ramen can have up to three residents (Mika, Aya, Ken), the Sakura Tea House two (Hana, Yui), the Cast Hall two or three, and the arcade rooms the residents on shift. If the hour changes while you are inside, the residents of that room update to match the new hour.",
+        "Emi Sorano schedule change (Rooftop Loft): 00:00-07:00 she naps on the sofa in the Sky Lobby and 07:00-13:00 she tries on outfits at the Wardrobe Atelier, so both Loft rooms can be visited with a resident inside. Her street spots sit outside the door spot radius, so the door prompt still works. Her evening blocks are unchanged.",
+        "Checks for this release: typecheck and production build pass; a local browser probe drives all four districts, checks walking between two set hours (position changes, prompt shows the walk, arrival at the exact next spot), gives the favourite gift and confirms points and gift count in the account save, and enters a room where a resident is on duty, talks to that resident inside and leaves again.",
+        "Honest limits: this is still a browser Three.js game with stylized characters, not AAA or Ananta-level graphics. Street walking uses a simple three-point path; it does not avoid street props or other residents, and residents do not walk inside rooms (they stand at fixed floor spots). No romance, gifts between residents or cross-district visits. AI companion, the 20 apps, Watch Anime, Watch Party, Labs, editor and Nightfall are unchanged. Phone touch layout, Safari and sit/sleep poses were not checked."
+      ],
+      "source": "This computer + Freebuff chat"
+    },
     {
       "version": "2.9.2",
       "title": "Worlds update: living residents in all four districts, relationships saved to the account, walk-in interiors and longer districts",

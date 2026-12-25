@@ -171,6 +171,29 @@ export const INTERIORS: InteriorDef[] = [
   },
 ];
 
+/**
+ * Local floor spots where visiting residents stand in each room, kept clear of
+ * furniture and colliders. The engine picks one spot per resident on duty.
+ */
+const NPC_SPOTS: Record<string, { x: number; z: number }[]> = {
+  "neon-ramen": [{ x: 0, z: 0.4 }, { x: -2.3, z: 1.2 }, { x: 2.3, z: 0.9 }],
+  "neon-arcade": [{ x: 0, z: 0.2 }, { x: -2.8, z: -0.2 }, { x: 2.8, z: -0.2 }],
+  "sakura-tea": [{ x: 0, z: 0.4 }, { x: -1.5, z: -2.0 }, { x: 1.5, z: -2.0 }],
+  "sakura-gallery": [{ x: 0, z: 0.2 }, { x: -1.8, z: -1.4 }, { x: 1.6, z: -1.4 }],
+  "loft-atelier": [{ x: 0, z: 0.2 }, { x: -1.5, z: 0.9 }, { x: 1.3, z: -0.9 }],
+  "loft-lobby": [{ x: 0, z: -0.8 }, { x: -2.0, z: -2.0 }, { x: 1.0, z: -2.4 }],
+  "aether-hall": [{ x: 2.6, z: -0.8 }, { x: -2.6, z: -0.8 }, { x: 2.8, z: 1.8 }],
+  "aether-arcade": [{ x: 0, z: 0.4 }, { x: -2.6, z: 0.0 }, { x: 2.6, z: 0.0 }],
+};
+
+/** World position for the n-th resident standing inside this room, or null. */
+export function interiorNpcSpot(key: string, index: number): { x: number; z: number } | null {
+  const spots = NPC_SPOTS[key];
+  if (!spots || spots.length === 0) return null;
+  const spot = spots[Math.min(Math.max(0, index), spots.length - 1)];
+  return { x: INTERIOR_ORIGIN.x + spot.x, z: INTERIOR_ORIGIN.z + spot.z };
+}
+
 export function interiorByKey(key: string): InteriorDef | undefined {
   return INTERIORS.find((i) => i.key === key);
 }

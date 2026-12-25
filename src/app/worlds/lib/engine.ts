@@ -11,8 +11,8 @@ import type { FurniturePlacement } from "./furniture";
 import type { DistrictDef } from "./defs";
 import { buildNeonEnvironment } from "./textures";
 import { buildCastFigure, type CastFigure } from "./cast";
-import { buildInterior, interiorByKey, type InteriorInstance } from "./interiors";
-import { npcsFor, slotAt, type NpcDef, type NpcPrompt, type NpcSlot } from "./npc-data";
+import { buildInterior, interiorByKey, interiorNpcSpot, type InteriorInstance } from "./interiors";
+import { interiorForSlot, npcsFor, slotAt, type NpcDef, type NpcPrompt, type NpcSlot } from "./npc-data";
 import { DistrictAmbience } from "./audio";
 import {
   QUALITY_INFO,
@@ -51,7 +51,17 @@ type BoneSet = {
 };
 
 type Base = { x: number; y: number; z: number };
-type NpcRuntime = { def: NpcDef; fig: CastFigure; slot: NpcSlot; phase: number };
+type NpcRuntime = {
+  def: NpcDef;
+  fig: CastFigure;
+  slot: NpcSlot;
+  phase: number;
+  /** Current street or room position and the waypoints left to walk. */
+  x: number;
+  z: number;
+  yaw: number;
+  path: { x: number; z: number }[];
+};
 type InsideState = {
   inst: InteriorInstance;
   name: string;
@@ -178,7 +188,10 @@ export class WorldEngine {
   // residents + walk-in interiors
   private npcs: NpcRuntime[] = [];
   private npcGroup = new THREE.Group();
+  private indoorNpcs: NpcRuntime[] = [];
+  private indoorGroup = new THREE.Group();
   private hour = -1;
+  private hourOverride: number | null = null;
   private inside: InsideState | null = null;
   private streetReturn = new THREE.Vector3();
   private interiorCache = new Map<string, InteriorInstance>();
@@ -229,6 +242,9 @@ export class WorldEngine {
 
     this.npcGroup.name = "worlds-residents";
     this.scene.add(this.npcGroup);
+    this.indoorGroup.name = "worlds-room-residents";
+    this.indoorGroup.visible = false;
+    this.scene.add(this.indoorGroup);
     this.buildNpcs();
 
     this.avatarRoot.position.copy(this.pos);
@@ -321,7 +337,15 @@ export class WorldEngine {
   /* ------------------------------------------------------------------ */
 
   private promptFor(npc: NpcRuntime): NpcPrompt {
-    return { id: npc.def.id, name: npc.def.name, role: npc.def.role, colour: npc.def.colour, activity: npc.slot.activity, place: npc.slot.place };
+    return {
+      id: npc.def.id,
+      name: npc.def.name,
+      role: npc.def.role,
+      colour: npc.def.colour,
+      activity: npc.slot.activity,
+      place: npc.slot.place,
+      moving: npc.path.length > 0,
+    };
   }
 
   private npcLift(x: number): number {
@@ -329,8 +353,23 @@ export class WorldEngine {
     return Math.abs(x) > b.sidewalkX ? b.sidewalkLift : 0;
   }
 
+  /** Local clock hour, or the hour set by the QA hook. */
+  private localHour(): number {
+    return this.hourOverride ?? new Date().getHours();
+  }
+
+  private addNpcRing(fig: CastFigure, colour: string) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 0.62, 36),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(colour), transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    fig.scene.add(ring);
+  }
+
   private buildNpcs() {
-    this.hour = new Date().getHours();
+    this.hour = this.localHour();
     const defs = npcsFor(this.def.id);
     defs.forEach((def, i) => {
       try {
@@ -340,52 +379,164 @@ export class WorldEngine {
         // Face the middle of the district, with a small personal angle.
         const yaw = Math.atan2(this.def.center.x - slot.x, this.def.center.z - slot.z) + (i % 2 ? 0.4 : -0.4);
         fig.scene.rotation.y = yaw;
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.5, 0.62, 36),
-          new THREE.MeshBasicMaterial({ color: new THREE.Color(def.colour), transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.04;
-        fig.scene.add(ring);
+        this.addNpcRing(fig, def.colour);
         this.npcGroup.add(fig.scene);
-        this.npcs.push({ def, fig, slot, phase: i * 1.7 });
+        this.npcs.push({ def, fig, slot, phase: i * 1.7, x: slot.x, z: slot.z, yaw, path: [] });
       } catch {
         /* a resident that fails to build is skipped; the rest still appear */
       }
     });
   }
 
+  /**
+   * Simple street path from the current point to a spot: step onto the curb-side
+   * lane of the target side, walk along the street, then step across to the spot.
+   * Open terraces (Loft, Aetherveil) walk straight.
+   */
+  private streetPath(fx: number, fz: number, tx: number, tz: number): { x: number; z: number }[] {
+    const b = this.def.bounds;
+    const out: { x: number; z: number }[] = [];
+    if (b.sidewalkX < 50) {
+      const lane = Math.min(b.xMax - 0.9, b.sidewalkX + 1.0) * (tx >= 0 ? 1 : -1);
+      if (Math.abs(fx - lane) > 0.05) out.push({ x: lane, z: fz });
+      if (Math.abs(fz - tz) > 0.05) out.push({ x: lane, z: tz });
+    }
+    out.push({ x: tx, z: tz });
+    return out;
+  }
+
+  /** The hour changed: give every resident with a new slot a walking path to it. */
+  private transitionNpcs(hour: number) {
+    for (const npc of this.npcs) {
+      const next = slotAt(npc.def, hour);
+      if (next === npc.slot) continue;
+      npc.slot = next;
+      npc.path = this.streetPath(npc.x, npc.z, next.x, next.z);
+      // The player may be standing next to this resident: push the new activity and place.
+      if (this.promptedNpc === npc) this.promptedNpc = null;
+    }
+    if (this.inside) {
+      // Residents of this room follow the new hour too: rebuild who is inside and clear a stale prompt.
+      this.buildIndoorNpcs(this.inside.inst.def.key);
+      this.nearNpc = null;
+      this.promptedNpc = null;
+      this.npcPrimary = false;
+      this.emit({ type: "npc", npc: null });
+    }
+  }
+
+  private clearIndoorNpcs() {
+    for (const npc of this.indoorNpcs) {
+      this.indoorGroup.remove(npc.fig.scene);
+      npc.fig.dispose();
+    }
+    this.indoorNpcs = [];
+    this.indoorGroup.visible = false;
+  }
+
+  /** Put the residents whose schedule says they are in this room inside the room. */
+  private buildIndoorNpcs(key: string) {
+    this.clearIndoorNpcs();
+    const hour = this.localHour();
+    const inst = this.inside?.inst;
+    const defs = npcsFor(this.def.id).filter((d) => interiorForSlot(slotAt(d, hour)) === key);
+    defs.forEach((def, i) => {
+      const spot = interiorNpcSpot(key, i);
+      if (!spot) return;
+      try {
+        const fig = buildCastFigure(def.look, { npc: true, phase: i * 1.7 });
+        fig.scene.position.set(spot.x, 0, spot.z);
+        const faceX = inst ? inst.spawn.x : spot.x;
+        const faceZ = inst ? inst.spawn.z : spot.z + 2;
+        const yaw = Math.atan2(faceX - spot.x, faceZ - spot.z);
+        fig.scene.rotation.y = yaw;
+        this.addNpcRing(fig, def.colour);
+        this.indoorGroup.add(fig.scene);
+        this.indoorNpcs.push({ def, fig, slot: slotAt(def, hour), phase: i * 1.7, x: spot.x, z: spot.z, yaw, path: [] });
+      } catch {
+        /* skip a resident that fails to build */
+      }
+    });
+    this.indoorGroup.visible = this.indoorNpcs.length > 0;
+  }
+
   private updateNpcs(dt: number) {
-    const hour = new Date().getHours();
+    const hour = this.localHour();
     if (hour !== this.hour) {
       this.hour = hour;
-      for (const npc of this.npcs) {
-        const next = slotAt(npc.def, hour);
-        if (next !== npc.slot) {
-          npc.slot = next;
-          npc.fig.scene.position.set(next.x, this.npcLift(next.x), next.z);
-          // The player may be standing next to this resident: push the new activity and place.
-          if (this.promptedNpc === npc) this.promptedNpc = null;
+      this.transitionNpcs(hour);
+    }
+    // Walking speed on the street in metres per second. Residents hold still while a panel is open.
+    const speed = 3.6;
+    const move = this.paused ? 0 : dt;
+    for (const npc of this.npcs) {
+      let step = speed * move;
+      while (step > 0 && npc.path.length) {
+        const wp = npc.path[0];
+        const dx = wp.x - npc.x;
+        const dz = wp.z - npc.z;
+        const d = Math.hypot(dx, dz);
+        if (d <= 0.001) {
+          npc.path.shift();
+          continue;
+        }
+        npc.yaw = Math.atan2(dx, dz);
+        if (d <= step) {
+          npc.x = wp.x;
+          npc.z = wp.z;
+          step -= d;
+          npc.path.shift();
+        } else {
+          npc.x += (dx / d) * step;
+          npc.z += (dz / d) * step;
+          step = 0;
         }
       }
+      const moving = npc.path.length > 0;
+      const bob = moving ? Math.abs(Math.sin(this.time * 8 + npc.phase)) * 0.035 : 0;
+      const scene = npc.fig.scene;
+      scene.position.set(npc.x, this.npcLift(npc.x) + bob, npc.z);
+      scene.rotation.y = lerpAngle(scene.rotation.y, npc.yaw, 1 - Math.exp(-9 * dt));
+      npc.fig.update(dt);
     }
-    for (const npc of this.npcs) npc.fig.update(dt);
+    for (const npc of this.indoorNpcs) npc.fig.update(dt);
   }
 
   /** Current residents with their spot and activity (used by the HUD and tests). */
   getNpcs(): (NpcPrompt & { x: number; z: number })[] {
-    return this.npcs.map((n) => ({ ...this.promptFor(n), x: n.slot.x, z: n.slot.z }));
+    return this.npcs.map((n) => ({ ...this.promptFor(n), x: n.x, z: n.z }));
+  }
+
+  /** Residents inside the room you are in (empty on the street). */
+  getIndoorNpcs(): (NpcPrompt & { x: number; z: number })[] {
+    return this.indoorNpcs.map((n) => ({ ...this.promptFor(n), x: n.x, z: n.z }));
+  }
+
+  /** QA hook: set the local clock hour, or null to return to the real clock. */
+  debugSetHour(hour: number | null) {
+    if (hour === null) {
+      this.hourOverride = null;
+      return;
+    }
+    const h = ((Math.floor(hour) % 24) + 24) % 24;
+    this.hourOverride = h;
+    this.hour = h;
+    this.transitionNpcs(h);
   }
 
   isInside(): string | null {
     return this.inside?.name ?? null;
   }
 
-  /** Move the runner to a street point (kept for quick travel and tests). */
+  /** Move the runner to a street point, or a floor point inside the current room (kept for quick travel and tests). */
   warpTo(x: number, z: number) {
-    if (this.inside) return;
-    const b = this.def.bounds;
-    this.pos.set(clamp(x, -b.xMax, b.xMax), 0, clamp(z, b.zMin, b.zMax));
+    if (this.inside) {
+      const b = this.inside.bounds;
+      this.pos.set(clamp(x, b.minX, b.maxX), 0, clamp(z, b.minZ, b.maxZ));
+    } else {
+      const b = this.def.bounds;
+      this.pos.set(clamp(x, -b.xMax, b.xMax), 0, clamp(z, b.zMin, b.zMax));
+    }
     this.camPos.set(this.pos.x, 3.2, this.pos.z + this.camDist);
   }
 
@@ -405,6 +556,7 @@ export class WorldEngine {
     this.inside = { inst, name: idef.name, pois: inst.pois, bounds: inst.bounds, colliders: inst.colliders };
     this.npcGroup.visible = false;
     this.city.setWeatherCount(0);
+    this.buildIndoorNpcs(idef.key);
     this.pos.set(inst.spawn.x, 0, inst.spawn.z);
     this.groundY = 0;
     this.jumpY = 0;
@@ -430,6 +582,7 @@ export class WorldEngine {
     const name = this.inside.name;
     this.inside.inst.setVisible(false);
     this.inside = null;
+    this.clearIndoorNpcs();
     this.npcGroup.visible = true;
     this.city.setWeatherCount((QUALITY_INFO[this.settings.quality] ?? QUALITY_INFO.high).rain);
     this.pos.set(this.streetReturn.x, 0, this.streetReturn.z);
@@ -583,6 +736,8 @@ export class WorldEngine {
     this.ambience.dispose();
     this.disposeAvatar();
     for (const npc of this.npcs) npc.fig.dispose();
+    this.clearIndoorNpcs();
+    this.scene.remove(this.indoorGroup);
     for (const inst of this.interiorCache.values()) {
       this.scene.remove(inst.group);
       inst.dispose();
@@ -1061,16 +1216,15 @@ export class WorldEngine {
         this.nearPoi = closest;
         this.emit({ type: "poi", poi: closest });
       }
-      // residents on the street (hidden inside walk-in interiors)
+      // residents: inside the room you are in, or on the street
       let nearNpc: NpcRuntime | null = null;
       let bestN = 2.35;
-      if (!this.inside) {
-        for (const npc of this.npcs) {
-          const d = Math.hypot(this.pos.x - npc.slot.x, this.pos.z - npc.slot.z);
-          if (d < bestN) {
-            bestN = d;
-            nearNpc = npc;
-          }
+      const roster = this.inside ? this.indoorNpcs : this.npcs;
+      for (const npc of roster) {
+        const d = Math.hypot(this.pos.x - npc.x, this.pos.z - npc.z);
+        if (d < bestN) {
+          bestN = d;
+          nearNpc = npc;
         }
       }
       this.nearNpc = nearNpc;

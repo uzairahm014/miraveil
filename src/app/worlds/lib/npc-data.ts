@@ -22,6 +22,8 @@ export type NpcDef = {
   jp: string;
   role: string;
   colour: string;
+  /** The gift this resident likes best, from NPC_GIFTS[district]. */
+  favourite: string;
   /** Four slots that cover the whole day. */
   schedule: NpcSlot[];
   chat: string[];
@@ -29,9 +31,9 @@ export type NpcDef = {
   look: CastMember;
 };
 
-export type NpcProgress = { points: number; talks: number; met: string; lastTalk: string; lastActivity: string };
+export type NpcProgress = { points: number; talks: number; met: string; lastTalk: string; lastActivity: string; gifts: number; lastGift: string };
 
-export type NpcPrompt = { id: string; name: string; role: string; colour: string; activity: string; place: string };
+export type NpcPrompt = { id: string; name: string; role: string; colour: string; activity: string; place: string; moving: boolean };
 
 export const NPC_LEVELS: { name: string; min: number }[] = [
   { name: "Stranger", min: 0 },
@@ -61,6 +63,35 @@ export function hourInSlot(hour: number, from: number, to: number): boolean {
 export function slotAt(def: NpcDef, hour: number): NpcSlot {
   const h = ((Math.floor(hour) % 24) + 24) % 24;
   return def.schedule.find((s) => hourInSlot(h, s.from, s.to)) ?? def.schedule[0];
+}
+
+/** Schedule places that are also walk-in rooms. A resident scheduled in a room is inside that room while you visit. */
+export const PLACE_INTERIOR: Record<string, string> = {
+  "Midnight Ramen": "neon-ramen",
+  "Neon Arcade": "neon-arcade",
+  "Sakura Tea House": "sakura-tea",
+  "Yukata Gallery": "sakura-gallery",
+  "Wardrobe Atelier": "loft-atelier",
+  "Sky Lobby": "loft-lobby",
+  "Cast Hall": "aether-hall",
+  "Veil Arcade": "aether-arcade",
+};
+
+/** Interior key for a schedule slot, or null when the resident is outdoors. */
+export function interiorForSlot(slot: NpcSlot): string | null {
+  return PLACE_INTERIOR[slot.place] ?? null;
+}
+
+/** Gifts you can give the residents of each district. Every resident has one favourite. */
+export const NPC_GIFTS: Record<DistrictId, string[]> = {
+  "neon-downtown": ["Yuzu ramen bowl", "Melon soda", "Arcade token", "Neon postcard"],
+  "sakura-district": ["Matcha sweets", "Dango skewer", "Paper charm", "Sakura branch"],
+  "rooftop-loft": ["Iced latte", "Pool float ring", "Lo-fi record", "Manga volume"],
+  aetherveil: ["Star chart", "Frost charm", "Spicy ramen", "Signal mic", "Tea tin"],
+};
+
+export function giftsFor(district: DistrictId): string[] {
+  return NPC_GIFTS[district] ?? [];
 }
 
 /* ------------------------------------------------------------------ */
@@ -131,10 +162,11 @@ const NEON_NPCS: NpcDef[] = [
     jp: "小野ミカ",
     role: "Midnight Ramen cook",
     colour: "#ffb347",
+    favourite: "Yuzu ramen bowl",
     schedule: [
       s(0, 5, 9.0, 10.8, "Midnight Ramen", "Simmering the midnight broth"),
       s(5, 11, -9.0, 32.4, "Skyline Viewpoint", "Watching the sunrise over the ward"),
-      s(11, 17, 9.0, 44.8, "Smart Vending", "Restocking the vending machine"),
+      s(11, 17, 8.8, 44.5, "Smart Vending", "Restocking the vending machine"),
       s(17, 24, 9.2, 10.2, "Midnight Ramen", "Cooking the evening rush"),
     ],
     chat: [
@@ -152,10 +184,11 @@ const NEON_NPCS: NpcDef[] = [
     jp: "パク・ジュン",
     role: "Neon Arcade champion",
     colour: "#ff4fd8",
+    favourite: "Arcade token",
     schedule: [
       s(0, 4, -9.0, -1.8, "Neon Arcade", "Chasing a high score on the cabinets"),
-      s(4, 12, -8.8, -45.6, "Loop Line Station", "Waiting for the first train"),
-      s(12, 18, 9.2, 44.8, "Smart Vending", "Grabbing a cold melon soda"),
+      s(4, 12, -8.6, -45.9, "Loop Line Station", "Waiting for the first train"),
+      s(12, 18, 8.9, 44.6, "Smart Vending", "Grabbing a cold melon soda"),
       s(18, 24, -8.4, -2.8, "Neon Arcade", "Hosting High / Low card nights"),
     ],
     chat: [
@@ -173,11 +206,12 @@ const NEON_NPCS: NpcDef[] = [
     jp: "藤本アヤ",
     role: "Night photographer",
     colour: "#a78bfa",
+    favourite: "Neon postcard",
     schedule: [
       s(0, 6, -9.2, -54.4, "Holo Gallery", "Developing night shots at the gallery"),
       s(6, 12, -9.2, 32.4, "Skyline Viewpoint", "Shooting the morning skyline"),
       s(12, 18, 7.6, 16.6, "Midnight Ramen", "Lunch at Midnight Ramen"),
-      s(18, 24, -9.2, 39.4, "Skyline Viewpoint", "Shooting the neon skyline"),
+      s(18, 24, -10.2, 40, "Skyline Viewpoint", "Shooting the neon skyline"),
     ],
     chat: [
       "Stand there. No, a step left. The pink sign lines up with your shoulder like that.",
@@ -194,11 +228,12 @@ const NEON_NPCS: NpcDef[] = [
     jp: "佐藤ケンジ",
     role: "Night courier",
     colour: "#4ade80",
+    favourite: "Melon soda",
     schedule: [
       s(0, 8, 8.4, -45.6, "Loop Line Station", "Sorting parcels on the night shift"),
-      s(8, 14, 9.2, 44.8, "Smart Vending", "Refilling the vending machine"),
+      s(8, 14, 8.9, 44.6, "Smart Vending", "Refilling the vending machine"),
       s(14, 20, 9.3, 10.6, "Midnight Ramen", "Dinner break at Midnight Ramen"),
-      s(20, 24, 8.2, -45.8, "Loop Line Station", "Meeting the last train"),
+      s(20, 24, 8.5, -45.6, "Loop Line Station", "Meeting the last train"),
     ],
     chat: [
       "Fourteen deliveries tonight. Thirteen done. The last one is right here, actually.",
@@ -222,6 +257,7 @@ const SAKURA_NPCS: NpcDef[] = [
     jp: "水木ハナ",
     role: "Sakura Tea House owner",
     colour: "#86efac",
+    favourite: "Matcha sweets",
     schedule: [
       s(0, 6, 4.8, -2.6, "Sakura Tea House", "Closing the tea house for the night"),
       s(6, 11, 0, 22.8, "Vermilion Bridge", "Carrying spring water from the bridge"),
@@ -243,10 +279,11 @@ const SAKURA_NPCS: NpcDef[] = [
     jp: "武田リョウ",
     role: "Dango vendor",
     colour: "#fda4af",
+    favourite: "Dango skewer",
     schedule: [
       s(0, 7, -4.4, 13.2, "Hanami Dango Stall", "Cleaning up the dango stall"),
       s(7, 13, -4.4, 6.8, "Hanami Dango Stall", "Grilling dango skewers on the stall"),
-      s(13, 19, 2.9, 24.7, "Vermilion Bridge", "Watching the koi from the bridge"),
+      s(13, 19, 2.5, 24.7, "Vermilion Bridge", "Watching the koi from the bridge"),
       s(19, 24, -4.6, 13.4, "Hanami Dango Stall", "Serving warm dango in the lantern light"),
     ],
     chat: [
@@ -264,6 +301,7 @@ const SAKURA_NPCS: NpcDef[] = [
     jp: "坂本ユイ",
     role: "Shrine maiden",
     colour: "#f9a8d4",
+    favourite: "Paper charm",
     schedule: [
       s(0, 6, 1.6, -50.6, "Omikuji Shrine", "Tending the shrine before dawn"),
       s(6, 12, -4.6, -20.6, "Yukata Gallery", "Folding yukata at the gallery"),
@@ -285,10 +323,11 @@ const SAKURA_NPCS: NpcDef[] = [
     jp: "石川トモ",
     role: "Rickshaw puller",
     colour: "#fbbf24",
+    favourite: "Sakura branch",
     schedule: [
-      s(0, 6, 4.4, -36.6, "Rickshaw Stand", "Resting at the rickshaw stand"),
-      s(6, 12, 4.6, -36.4, "Rickshaw Stand", "Waiting for fares at the rickshaw stand"),
-      s(12, 18, -2.9, 24.7, "Vermilion Bridge", "Taking a break by the bridge"),
+      s(0, 6, 3.6, -37.2, "Rickshaw Stand", "Resting at the rickshaw stand"),
+      s(6, 12, 5.6, -35.8, "Rickshaw Stand", "Waiting for fares at the rickshaw stand"),
+      s(12, 18, -2.5, 24.7, "Vermilion Bridge", "Taking a break by the bridge"),
       s(18, 24, -3.8, 13.4, "Hanami Dango Stall", "Evening snack at the dango stall"),
     ],
     chat: [
@@ -313,6 +352,7 @@ const LOFT_NPCS: NpcDef[] = [
     jp: "天城レイ",
     role: "Rooftop DJ",
     colour: "#7dd3fc",
+    favourite: "Lo-fi record",
     schedule: [
       s(0, 6, 6.2, 17.8, "Poolside Bar", "Packing up the decks at the Poolside Bar"),
       s(6, 12, 0, 31.6, "Skyline Telescope", "Watching the sunrise from the telescope"),
@@ -334,11 +374,12 @@ const LOFT_NPCS: NpcDef[] = [
     jp: "春名ミオ",
     role: "Loft chef",
     colour: "#86efac",
+    favourite: "Iced latte",
     schedule: [
-      s(0, 8, 7.4, -28.8, "Loft Kitchen", "Cleaning down the loft kitchen"),
-      s(8, 16, 7.0, -28.4, "Loft Kitchen", "Cooking late breakfast in the loft kitchen"),
+      s(0, 8, 6.6, -28.8, "Loft Kitchen", "Cleaning down the loft kitchen"),
+      s(8, 16, 6.8, -28.1, "Loft Kitchen", "Cooking late breakfast in the loft kitchen"),
       s(16, 22, 6.4, 17.2, "Poolside Bar", "Serving snacks at the Poolside Bar"),
-      s(22, 24, 7.4, -28.9, "Loft Kitchen", "Prepping midnight snacks in the loft kitchen"),
+      s(22, 24, 6.6, -28.9, "Loft Kitchen", "Prepping midnight snacks in the loft kitchen"),
     ],
     chat: [
       "There is always something warm on the stove. Sit. I will bring you a plate.",
@@ -355,10 +396,11 @@ const LOFT_NPCS: NpcDef[] = [
     jp: "西村カイ",
     role: "Pool attendant",
     colour: "#67e8f9",
+    favourite: "Pool float ring",
     schedule: [
       s(0, 6, 0, 31.2, "Skyline Telescope", "Counting the city lights from the rail"),
-      s(6, 12, -1.8, 15.2, "Pool Deck", "Skimming the pool before the sun is up"),
-      s(12, 18, -4.6, 8.4, "Fire Pit Terrace", "Folding towels by the fire pit"),
+      s(6, 12, -1, 15.2, "Pool Deck", "Skimming the pool before the sun is up"),
+      s(12, 18, -4.6, 6.8, "Fire Pit Terrace", "Folding towels by the fire pit"),
       s(18, 24, 3.6, 14.0, "Pool Deck", "Watching the pool lights after dark"),
     ],
     chat: [
@@ -376,9 +418,10 @@ const LOFT_NPCS: NpcDef[] = [
     jp: "空野エミ",
     role: "Neighbour from downstairs",
     colour: "#f472b6",
+    favourite: "Manga volume",
     schedule: [
-      s(0, 7, -6.0, -29.4, "The Loft Lounge", "Napping on the cloud sofa"),
-      s(7, 13, -1.6, -31.4, "The Loft Lounge", "Reading manga in the Loft Lounge"),
+      s(0, 7, 4.4, 0.6, "Sky Lobby", "Napping on the sofa in the Sky Lobby"),
+      s(7, 13, -3.4, -19.8, "Wardrobe Atelier", "Trying on outfits at the Wardrobe Atelier"),
       s(13, 19, 0, 31.2, "Skyline Telescope", "Sketching the skyline at the rail"),
       s(19, 24, -4.6, -22.8, "The Loft Lounge", "Hanging out in the Loft Lounge"),
     ],
@@ -404,11 +447,12 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "相沢レン",
     role: "The Veilwalker",
     colour: "#35d6ff",
+    favourite: "Star chart",
     schedule: [
       s(0, 5, 0.8, -52.2, "Sky Ring Overlook", "Keeping watch at the Sky Ring Overlook"),
       s(5, 11, -6.0, 18.6, "Cast Hall", "Reading old records in the Cast Hall"),
-      s(11, 17, 5.4, 13.2, "Night Market Ramen", "Lunch at Night Market Ramen"),
-      s(17, 24, -1.4, -53.6, "Sky Ring Overlook", "Watching the sky ring turn"),
+      s(11, 17, 4.6, 13.2, "Night Market Ramen", "Lunch at Night Market Ramen"),
+      s(17, 24, -1.7, -53.4, "Sky Ring Overlook", "Watching the sky ring turn"),
     ],
     chat: [
       "The city floats because nobody down there ever looked up. Keep looking up.",
@@ -425,8 +469,9 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "白銀カグヤ",
     role: "Frost Oracle",
     colour: "#bfe6ff",
+    favourite: "Frost charm",
     schedule: [
-      s(0, 6, -6.0, 19.8, "Cast Hall", "Reading frost charts in the Cast Hall"),
+      s(0, 6, -6.3, 19.6, "Cast Hall", "Reading frost charts in the Cast Hall"),
       s(6, 12, 5.0, -32.8, "Aetherveil Shrine", "Morning prayers at Aetherveil Shrine"),
       s(12, 18, -6.4, 18.4, "Cast Hall", "Receiving visitors at the Cast Hall"),
       s(18, 24, -3.2, -52.6, "Sky Ring Overlook", "Gazing at the first stars"),
@@ -446,11 +491,12 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "夜羽スミレ",
     role: "Violet Edge",
     colour: "#a78bfa",
+    favourite: "Spicy ramen",
     schedule: [
       s(0, 6, -5.0, -12.4, "Veil Arcade", "Testing builds in Veil Arcade"),
       s(6, 12, 1.2, -52.8, "Sky Ring Overlook", "Morning drills at the Sky Ring Overlook"),
-      s(12, 18, 5.2, 13.6, "Night Market Ramen", "Spicy ramen at Night Market Ramen"),
-      s(18, 24, -5.4, -12.8, "Veil Arcade", "Challenging all comers at Veil Arcade"),
+      s(12, 18, 4.9, 13.4, "Night Market Ramen", "Spicy ramen at Night Market Ramen"),
+      s(18, 24, -5.2, -13.1, "Veil Arcade", "Challenging all comers at Veil Arcade"),
     ],
     chat: [
       "Fast hands win card games. Steady hands win everything else.",
@@ -467,6 +513,7 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "リリス・アストラル",
     role: "Veil Arcanist",
     colour: "#c084fc",
+    favourite: "Star chart",
     schedule: [
       s(0, 7, 4.6, -32.6, "Aetherveil Shrine", "Reading the night sky at Aetherveil Shrine"),
       s(7, 13, -6.6, 19.4, "Cast Hall", "Sorting charms in the Cast Hall"),
@@ -488,11 +535,12 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "葛城ハヤテ",
     role: "Skyline Driver",
     colour: "#35d6ff",
+    favourite: "Spicy ramen",
     schedule: [
       s(0, 6, 5.2, 53.6, "Aetherveil Maglev", "Night shift at the Aetherveil Maglev"),
       s(6, 12, 5.0, 52.8, "Aetherveil Maglev", "Driving the morning maglev"),
       s(12, 18, -4.6, -12.4, "Veil Arcade", "Racing the simulators at Veil Arcade"),
-      s(18, 24, 5.8, 13.0, "Night Market Ramen", "Dinner at Night Market Ramen"),
+      s(18, 24, 4.8, 13.6, "Night Market Ramen", "Dinner at Night Market Ramen"),
     ],
     chat: [
       "The maglev is the fastest way across the terrace. I should know. I drive it.",
@@ -509,6 +557,7 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "白夜ソウジ",
     role: "Blade of the Gate",
     colour: "#3f7cff",
+    favourite: "Tea tin",
     schedule: [
       s(0, 6, -3.6, -51.8, "Sky Ring Overlook", "Guarding the Sky Ring Overlook"),
       s(6, 12, 5.6, -32.2, "Aetherveil Shrine", "Sweeping the shrine steps"),
@@ -530,6 +579,7 @@ const AETHER_NPCS: NpcDef[] = [
     jp: "緑川ノア",
     role: "Signal Idol",
     colour: "#2fe0d0",
+    favourite: "Signal mic",
     schedule: [
       s(0, 7, -5.6, 19.0, "Cast Hall", "Streaming late-night radio from the Cast Hall"),
       s(7, 13, 5.4, -1.8, "Aether Vending", "Filming a vending machine review"),
@@ -562,7 +612,7 @@ export function npcById(district: DistrictId, id: string): NpcDef | undefined {
 }
 
 export function emptyProgress(): NpcProgress {
-  return { points: 0, talks: 0, met: "", lastTalk: "", lastActivity: "" };
+  return { points: 0, talks: 0, met: "", lastTalk: "", lastActivity: "", gifts: 0, lastGift: "" };
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -590,11 +640,15 @@ export function normalizeNpcs(raw: unknown, district: DistrictId): Record<string
       met: date(e.met),
       lastTalk: date(e.lastTalk),
       lastActivity: date(e.lastActivity),
+      gifts: int(e.gifts, 100000),
+      lastGift: date(e.lastGift),
     };
   }
   return out;
 }
 
-/** Points for a first talk of the day and for joining the daily activity. */
+/** Points for a first talk of the day, joining the daily activity and for a gift. */
 export const TALK_POINTS = 1;
 export const ACTIVITY_POINTS = 3;
+export const GIFT_POINTS = 2;
+export const GIFT_FAVOURITE_POINTS = 4;

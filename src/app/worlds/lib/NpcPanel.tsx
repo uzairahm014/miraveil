@@ -5,8 +5,11 @@ import type { DistrictDef } from "./defs";
 import { todayKey } from "./missions";
 import {
   ACTIVITY_POINTS,
+  GIFT_FAVOURITE_POINTS,
+  GIFT_POINTS,
   TALK_POINTS,
   emptyProgress,
+  giftsFor,
   levelFor,
   npcsFor,
   slotAt,
@@ -45,6 +48,9 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
 
   const talkedToday = progress.lastTalk === today;
   const joinedToday = progress.lastActivity === today;
+  const giftedToday = progress.lastGift === today;
+  const first = npc.name.split(" ")[0];
+  const gifts = giftsFor(npc.district);
 
   const talk = () => {
     const first = !talkedToday;
@@ -82,6 +88,30 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
     onToast(`${npc.activity.label} · +${ACTIVITY_POINTS} friendship with ${npc.name}`);
   };
 
+  const giveGift = (gift: string) => {
+    if (giftedToday) {
+      setNote(`You already gave ${first} a gift today. Gifts come back tomorrow.`);
+      return;
+    }
+    const fav = gift === npc.favourite;
+    const pts = fav ? GIFT_FAVOURITE_POINTS : GIFT_POINTS;
+    const next: NpcProgress = {
+      ...progress,
+      points: progress.points + pts,
+      gifts: (progress.gifts ?? 0) + 1,
+      met: progress.met || today,
+      lastGift: today,
+    };
+    onSave(npc.id, next, null);
+    setLine(
+      fav
+        ? `${first} lights up. "This is my favourite. You remembered."`
+        : `${first} turns the gift over. "Thank you. I will keep it."`,
+    );
+    setNote(`Gift: ${gift}${fav ? " · favourite" : ""} · +${pts} friendship`);
+    onToast(`Gave ${gift} to ${npc.name} · +${pts} friendship`);
+  };
+
   const residents = npcsFor(def.id);
 
   return (
@@ -115,7 +145,7 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
 
       <div className="mvw-npc-actions">
         <button type="button" className="mvw-btn" data-testid="npc-talk" onClick={talk}>
-          Talk to {npc.name.split(" ")[0]} <span style={{ opacity: 0.7 }}>{talkedToday ? "· chat" : `· +${TALK_POINTS}`}</span>
+          Talk to {first} <span style={{ opacity: 0.7 }}>{talkedToday ? "· chat" : `· +${TALK_POINTS}`}</span>
         </button>
         <button
           type="button"
@@ -128,6 +158,29 @@ export default function NpcPanel({ def, npc, progress, all, onClose, onToast, on
         </button>
       </div>
       <p className="mvw-npc-hint">{npc.activity.note}</p>
+
+      <h3>Give a gift</h3>
+      <div className="mvw-npc-gifts">
+        {gifts.map((gift, i) => (
+          <button
+            key={gift}
+            type="button"
+            className="mvw-btn mvw-btn-ghost"
+            data-testid={`npc-gift-${i}`}
+            data-fav={gift === npc.favourite ? "1" : undefined}
+            onClick={() => giveGift(gift)}
+            disabled={giftedToday}
+          >
+            {gift}
+            {gift === npc.favourite ? " ♥" : ""}
+          </button>
+        ))}
+      </div>
+      <p className="mvw-npc-hint" data-testid="npc-gift-hint">
+        {giftedToday
+          ? `You already gave ${first} a gift today. Gifts come back tomorrow.`
+          : `${first} likes ${npc.favourite} best (+${GIFT_FAVOURITE_POINTS}). Any other gift gives +${GIFT_POINTS}. One gift a day.`}
+      </p>
 
       <h3>Relationship</h3>
       <div className="mvw-npc-rel">
